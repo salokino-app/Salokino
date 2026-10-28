@@ -30,7 +30,7 @@ Contexts refer to the project brief (`EpiKodi_FR.pdf`). ADR-001 to ADR-014 come 
 | [022](022-screen-reader-and-text-input.md) | Screen reader and text input without a mouse | Accepted | System screen readers; on-screen keyboard; optional typing from the phone |
 | [023](023-network-share-discovery-and-failures.md) | Network share discovery and failure handling | Accepted | Manual SMB source mandatory; mDNS detection best effort; explicit source states and delays |
 | [024](024-lyrics-source.md) | Lyrics source | Accepted | Audio tags and sidecar `.lrc` files only |
-| [025](025-contributor-onboarding-15-minutes.md) | Contributor onboarding: the 15-minute test | To be defined (to discuss as a team) | Bootstrap script per OS; CI measurement; pre-filled metadata cache |
+| [025](025-contributor-onboarding-15-minutes.md) | Contributor onboarding: the 15-minute test | To be defined (to discuss as a team) | Bootstrap script per OS; CI measurement; pre-filled metadata cache; compile time not counted |
 | [026](026-performance-measurement.md) | Performance measurement | Accepted; budgets to be defined | Local indexing measured separately from enrichment; synthetic 1,000-file library |
 | [027](027-repository-licence.md) | Repository licence | Accepted | GPL-3.0 |
 | [028](028-documentation-and-interface-language.md) | Documentation and interface language | Accepted | English everywhere; i18n-ready interface |

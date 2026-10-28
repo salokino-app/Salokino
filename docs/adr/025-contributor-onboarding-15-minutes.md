@@ -11,6 +11,7 @@ An external developer clones the repository and, with the README only, must run 
 Scope:
 
 * The 15 minutes cover the media center, the demo library and the tests. The mobile application is only documented (launching it on an emulator).
+* Compile time is not counted in the 15 minutes. This is the team's reading of the brief, which does not mention build time. The 15 minutes measure what the contributor does: installing the prerequisites, downloading the demo library, launching the media center and running the tests (the compilation these steps trigger is not counted).
 
 Machine and installation:
 
@@ -18,11 +19,11 @@ Machine and installation:
 * B. A devcontainer or Docker.
   * Cons: a fullscreen application with video and sound is hard to run in a container.
 
-Main risk, the cold build of Rust and Tauri (5 to 10 minutes on a laptop), with no cache on a fresh clone. Candidate mitigations:
+The cold build of Rust and Tauri (5 to 10 minutes on a laptop, with no cache on a fresh clone) is not counted in the 15 minutes, but it must stay reasonable and be stated. Candidate measures:
 
-* A CI job that measures the end-to-end time (bootstrap, build, demo, tests) on a clean runner, from M1.
-* Lean dependencies and a build profile shared between the application and the tests.
-* The README states the expected time and the reference machine.
+* A CI job on a clean runner that measures the hands-on time (bootstrap, demo download, launch, tests) and reports the build time separately, from M1.
+* Lean dependencies and a build profile shared between the application and the tests, to keep the build time down.
+* The README states the expected build time and the reference machine.
 
 External services and demo media:
 
@@ -33,4 +34,5 @@ External services and demo media:
 
 **A, as a proposal. To be discussed as a team.**
 
+* Compile time is excluded from the 15 minutes; the README states it separately.
 * TODO: agree on the bootstrap scripts, the measurement job and the expected build time.

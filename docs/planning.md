@@ -20,7 +20,7 @@
 
 * Targets: desktop on Linux and Windows, mobile on Android only.
 * Packaging: AppImage (Linux), NSIS `-setup.exe` (Windows), APK (Android). libmpv DLLs must be bundled on Windows; libmpv is found through `pkg-config` on Linux.
-* Contributor setup within 15 minutes (§03-B), with Bash and PowerShell scripts (ADR-025).
+* Contributor setup within 15 minutes, compile time not counted (§03-B), with Bash and PowerShell scripts (ADR-025).
 * Tests run without access to external APIs (`wiremock` mocks and recorded responses).
 * Accessibility: Orca (Linux), NVDA (Windows), TalkBack and Accessibility Scanner (Android), with axe-core as a complement.
 * GitHub releases are published on version tags; installable artifacts are produced on every merge to `main`.

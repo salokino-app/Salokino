@@ -1,6 +1,7 @@
 name: User Story
 description: A meaningful capability that provides value to a user
 title: "US-XX - "
+labels: ["type: story"]
 body:
   - type: textarea
     id: story

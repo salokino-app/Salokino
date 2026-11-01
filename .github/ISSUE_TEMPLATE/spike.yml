@@ -1,0 +1,52 @@
+name: Spike
+description: A time-boxed investigation that ends with a decision
+labels: ["type: spike"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What do we need to find out, and which ADR does it affect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: options
+    attributes:
+      label: Options
+      description: The candidates to compare.
+      value: |
+        - A.
+        - B.
+    validations:
+      required: false
+
+  - type: input
+    id: time-box
+    attributes:
+      label: Time-box
+      description: Maximum time spent before a decision is taken.
+      placeholder: e.g. 2 days
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ]
+        - [ ]
+        - [ ] The decision and its reasons are recorded in ADR-0XX.
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Write "None" or "Blocked by #N", and also set the relationship in the issue sidebar.
+      value: |
+        None
+    validations:
+      required: true

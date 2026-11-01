@@ -1,0 +1,32 @@
+name: Task
+description: Technical, documentation or design work needed to build the product
+labels: ["type: task"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What must be done and why.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ]
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Write "None" or "Blocked by #N", and also set the relationship in the issue sidebar.
+      value: |
+        None
+    validations:
+      required: true

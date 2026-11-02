@@ -20,13 +20,3 @@ body:
         - [ ]
     validations:
       required: true
-
-  - type: textarea
-    id: dependencies
-    attributes:
-      label: Dependencies
-      description: Write "None" or "Blocked by #N", and also set the relationship in the issue sidebar.
-      value: |
-        None
-    validations:
-      required: true

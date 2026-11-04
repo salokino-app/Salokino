@@ -14,6 +14,7 @@ flowchart LR
     CORE --> MPV[libmpv]
     CORE --> DB[(SQLite)]
     CORE --> SCAN[Library scanner]
+    CORE --> DOWNLOAD[Download manager]
     CORE --> META[Metadata services]
     CORE --> EXT[Extension host / Wasmtime]
 ```
@@ -26,5 +27,7 @@ All components except the mobile app belong to the desktop. Arrows show main con
 |---|---|
 | [Components](components.md) | Responsibilities, runtimes and ADR links. |
 | [Interfaces](interfaces.md) | Tauri commands, events and shared rules. |
+| [Users and permissions](users-and-permissions.md) | Local accounts, admin/viewer roles and access checks. |
+| [Offline downloads](offline-downloads.md) | Saving media locally through the Rust download manager. |
 | [Main flows](flows.md) | Five short diagrams covering the main actions. |
 | [Open points](open-points.md) | Decisions and validation still needed. |

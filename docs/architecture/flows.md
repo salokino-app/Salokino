@@ -35,7 +35,7 @@ flowchart LR
     C --> D[Store device token]
 ```
 
-The phone verifies the desktop certificate fingerprint and proves authorization before receiving a token, stored using Android Keystore. The TV trust exchange is still to be specified; discovery alone is not authentication ([ADR-006](../adr/006-remote-control-transport.md), [ADR-007](../adr/007-mdns-zeroconf.md), [ADR-008](../adr/008-credential-storage-and-cryptography.md)).
+The phone verifies the desktop certificate fingerprint and proves authorization before receiving a token, stored using Android Keystore. Pairing grants no admin session. The TV trust exchange is still to be specified; discovery alone is not authentication ([ADR-006](../adr/006-remote-control-transport.md), [ADR-007](../adr/007-mdns-zeroconf.md), [ADR-008](../adr/008-credential-storage-and-cryptography.md)).
 
 ## Send a command
 
@@ -52,9 +52,9 @@ The API returns the result; WSS pushes state changes to the phone. Navigation co
 
 ```mermaid
 flowchart LR
-    A[Choose ZIP] --> B[Validate package]
+    A[Admin chooses ZIP] --> B[Validate package]
     B --> C[Accept permissions]
     C --> D[Run in Wasmtime]
 ```
 
-Rust inspects the manifest and Wasm module, checking the catalogue checksum when available. Only the validated package with approved permissions runs; rejection leaves it inactive. The host enforces permissions and resource limits, and supports updates, disabling and removal without restarting ([ADR-009](../adr/009-extension-execution.md), [ADR-018](../adr/018-extension-system-design.md)).
+Rust verifies [admin access](users-and-permissions.md), then inspects the manifest, module and catalogue checksum when available. Only the validated package with approved permissions runs; rejection leaves it inactive. The host enforces permissions and resource limits, and supports updates, disabling and removal without restarting ([ADR-009](../adr/009-extension-execution.md), [ADR-018](../adr/018-extension-system-design.md)).

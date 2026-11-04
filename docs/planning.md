@@ -20,7 +20,7 @@
 
 * Targets: desktop on Linux and Windows, mobile on Android only.
 * Packaging: AppImage (Linux), NSIS `-setup.exe` (Windows), APK (Android). libmpv DLLs must be bundled on Windows; libmpv is found through `pkg-config` on Linux.
-* Contributor setup within 15 minutes, compile time not counted (§03-B), with Bash and PowerShell scripts (ADR-025).
+* Contributor setup within 15 minutes, compile time not counted (§03-B), with Bash and PowerShell scripts (PD-004).
 * Tests run without access to external APIs (`wiremock` mocks and recorded responses).
 * Accessibility: Orca (Linux), NVDA (Windows), TalkBack and Accessibility Scanner (Android), with axe-core as a complement.
 * GitHub releases are published on version tags; installable artifacts are produced on every merge to `main`.
@@ -38,7 +38,7 @@ To be validated. Each epic is split into issues that follow the Scrumban rules (
 | 5 | Security and credentials | `keyring` with an encrypted-vault fallback, RustCrypto (Argon2id, chacha20poly1305), parental PIN |
 | 6 | Recognition and metadata | Filename parsing (regex), audio tags (`lofty`), TMDB, MusicBrainz, Cover Art Archive, podcast RSS (`rss`), offline cache |
 | 7 | Remote-control API | HTTPS + JSON + secure WebSocket, pushed playback state, pairing and authentication, pinned certificate fingerprint |
-| 8 | Network discovery | Advertising the service (`_epikodi._tcp` is a placeholder until ADR-020): Avahi (Linux), DNS-SD (Windows), NsdManager (Android) |
+| 8 | Network discovery | Advertising the service (`_epikodi._tcp` is a placeholder until PD-002): Avahi (Linux), DNS-SD (Windows), NsdManager (Android) |
 | 9 | Android mobile app | Discovery, pairing, remote control, send to TV, accessibility, native modules (mDNS, keychain, pinning) |
 | 10 | Extensions | Wasmtime host, host API, permissions, lifecycle, CPU and memory limits |
 | 11 | Themes | JSON schema, two complete themes, live switching (CSS variables and layout components) |

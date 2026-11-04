@@ -1,4 +1,4 @@
-# ADR-020: Product name and graphic charter
+# PD-002: Product name and graphic charter
 
 **Status:** To be defined
 
@@ -8,7 +8,7 @@ The product has its own brand: "EpiKodi" is the name of the subject, not of the 
 
 The product name will appear in many places: the Tauri identifier, the Android `applicationId`, the mDNS service type (`_epikodi._tcp` in ADR-007), the package names and the home screen.
 
-## Technology choices
+## Options
 
 * A. Choose the name now.
 * B. Choose the name after the organization and the backlog are in place.
@@ -19,6 +19,6 @@ Whether the repository can keep the name "EpiKodi" is not stated by the brief.
 
 **B. Deferred until after the organization and the backlog.**
 
-* The charter and the themes (ADR-021) depend on the name.
+* The charter and the themes (PD-003) depend on the name.
 * TODO: choose the product name, decide the repository name, then write the mini charter (1 to 2 pages).
 * TODO: replace the `_epikodi._tcp` placeholder in ADR-007.

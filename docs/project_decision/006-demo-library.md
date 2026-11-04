@@ -1,4 +1,4 @@
-# ADR-030: Demo library
+# PD-006: Demo library
 
 **Status:** To be defined
 
@@ -6,7 +6,7 @@
 
 The brief requires a legal, ready-to-use demo library: at least 10 films, one series with several episodes, 50 tracks and 3 podcasts, including deliberately difficult file names to demonstrate recognition and manual correction. A script downloads and installs it automatically, with the licence of each media (§02-G, p. 6). Only legal content is allowed: free of rights or under a free licence (§01-C, p. 2).
 
-## Technology choices
+## Options
 
 Sources to explore, with the licence checked media by media:
 
@@ -15,7 +15,7 @@ Sources to explore, with the licence checked media by media:
 * Music (at least 50 tracks): ccMixter, Jamendo and Free Music Archive (filter on CC BY or CC BY-SA, verify track by track), Kevin MacLeod, Musopen.
 * Podcasts (3): public feeds under a free or public-domain licence. To verify.
 
-Need: at least one track with lyrics, in tags or in an `.lrc` file (ADR-024).
+Need: at least one track with lyrics, in tags or in an `.lrc` file (ADR-021).
 
 Proposed by the team and on hold: Minecraft music.
 

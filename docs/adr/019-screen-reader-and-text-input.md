@@ -1,4 +1,4 @@
-# ADR-022: Screen reader and text input without a mouse
+# ADR-019: Screen reader and text input without a mouse
 
 **Status:** Accepted
 

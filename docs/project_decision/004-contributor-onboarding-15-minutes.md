@@ -1,4 +1,4 @@
-# ADR-025: Contributor onboarding: the 15-minute test
+# PD-004: Contributor onboarding: the 15-minute test
 
 **Status:** To be defined (to discuss as a team)
 
@@ -6,7 +6,7 @@
 
 An external developer clones the repository and, with the README only, must run the media center with the demo library and the tests in under 15 minutes (§03-B, p. 7). The "new arrival" is an external developer (a contributor), not an end user. Installing from a package belongs to the user documentation (§03-C, p. 9).
 
-## Technology choices
+## Options
 
 Scope:
 

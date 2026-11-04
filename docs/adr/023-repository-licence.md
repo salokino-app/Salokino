@@ -1,4 +1,4 @@
-# ADR-027: Repository licence
+# ADR-023: Repository licence
 
 **Status:** Accepted
 

@@ -16,12 +16,12 @@ Sources may be SMB shares or direct HTTP(S) media. Only sources offering a finit
 
 ## Responsibilities
 
-| Part | Responsibility |
-|---|---|
-| React | Shows Download, progress, Cancel, Retry, Remove and disk usage. |
-| Rust download manager | Queues transfers, checks access, handles failures and enforces the configured download folder and storage limit. |
-| SQLite | Stores job owner, media/source IDs, status, byte counts, local path and errors; retains library metadata for offline browsing. |
-| Source adapter | Resolves authorized media access; the download manager chooses the local destination. |
+| Part                  | Responsibility                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| React                 | Shows Download, progress, Cancel, Retry, Remove and disk usage.                                                                |
+| Rust download manager | Queues transfers, checks access, handles failures and enforces the configured download folder and storage limit.               |
+| SQLite                | Stores job owner, media/source IDs, status, byte counts, local path and errors; retains library metadata for offline browsing. |
+| Source adapter        | Resolves authorized media access; the download manager chooses the local destination.                                          |
 
 ## Rules
 

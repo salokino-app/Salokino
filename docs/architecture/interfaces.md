@@ -6,12 +6,12 @@ React owns presentation state, such as focus and open panels. Rust owns the libr
 
 ## Tauri boundary
 
-| Direction | Mechanism | Examples |
-|---|---|---|
-| React → Rust | Commands | Query library, play/seek, update watchlist, select profile, authenticate, manage users, scan source, pair phone, install extension. |
-| React → Rust | Download commands | Start, cancel, retry or remove a download; query downloads and disk usage. |
-| Rust → React | Command results | Library data, current state, errors or a background job ID. |
-| Rust → React | Events | Playback changes, scan/download progress and completion, source status, pairing status, extension updates and navigation requests. |
+| Direction    | Mechanism         | Examples                                                                                                                            |
+| ------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| React → Rust | Commands          | Query library, play/seek, update watchlist, select profile, authenticate, manage users, scan source, pair phone, install extension. |
+| React → Rust | Download commands | Start, cancel, retry or remove a download; query downloads and disk usage.                                                          |
+| Rust → React | Command results   | Library data, current state, errors or a background job ID.                                                                         |
+| Rust → React | Events            | Playback changes, scan/download progress and completion, source status, pairing status, extension updates and navigation requests.  |
 
 Commands carry structured data such as media IDs and seek positions. Long tasks return a job ID and report progress through events. Exact command names and payloads remain to be defined.
 

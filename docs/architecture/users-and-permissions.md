@@ -8,16 +8,16 @@ Accounts are local to one desktop installation. Each account has a profile and a
 
 ## Permissions
 
-| Action | Viewer | Admin |
-|---|---|---|
-| Browse and play allowed media | Yes | Yes |
-| Manage own watchlist, favourites, playlists and progress | Yes | Yes |
-| Download allowed media and manage own downloads | Yes | Yes |
-| Use installed extensions within granted permissions | Yes | Yes |
-| Create, disable or change accounts and roles | No | Yes |
-| Install, update, enable, disable or remove extensions; change their grants | No | Yes |
-| Manage sources, scans, parental rules and application settings | No | Yes |
-| Set download folder/limits or remove any user's download | No | Yes |
+| Action                                                                     | Viewer | Admin |
+| -------------------------------------------------------------------------- | ------ | ----- |
+| Browse and play allowed media                                              | Yes    | Yes   |
+| Manage own watchlist, favourites, playlists and progress                   | Yes    | Yes   |
+| Download allowed media and manage own downloads                            | Yes    | Yes   |
+| Use installed extensions within granted permissions                        | Yes    | Yes   |
+| Create, disable or change accounts and roles                               | No     | Yes   |
+| Install, update, enable, disable or remove extensions; change their grants | No     | Yes   |
+| Manage sources, scans, parental rules and application settings             | No     | Yes   |
+| Set download folder/limits or remove any user's download                   | No     | Yes   |
 
 ## Enforcement
 

@@ -1,8 +1,8 @@
 # Main flows
 
-[← Overview](overview.md)
+[<-- Overview](overview.md)
 
-These diagrams show only the main steps. Return values and errors use the [shared interfaces](interfaces.md).
+These diagrams show only the main steps. Return values and errors use the [Architecture > Interfaces](interfaces.md).
 
 ## Play a file
 
@@ -57,4 +57,4 @@ flowchart LR
     C --> D[Run in Wasmtime]
 ```
 
-Rust verifies [admin access](users-and-permissions.md), then inspects the manifest, module and catalogue checksum when available. Only the validated package with approved permissions runs; rejection leaves it inactive. The host enforces permissions and resource limits, and supports updates, disabling and removal without restarting ([ADR-009](../adr/009-extension-execution.md), [ADR-018](../adr/018-extension-system-design.md)).
+Rust verifies [Architecture > Admin & Permissions](users-and-permissions.md), then inspects the manifest, module and catalogue checksum when available. Only the validated package with approved permissions runs; rejection leaves it inactive. The host enforces permissions and resource limits, and supports updates, disabling and removal without restarting ([ADR-009](../adr/009-extension-execution.md), [ADR-018](../adr/018-extension-system-design.md)).

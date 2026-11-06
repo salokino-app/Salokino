@@ -1,8 +1,6 @@
 # Users and permissions
 
-[← Overview](overview.md)
-
-**Proposed addition to [ADR-017](../adr/017-profiles-resume-and-parental-control.md); teammate review pending.**
+[<-- Overview](overview.md)
 
 Accounts are local to one desktop installation. Each account has a profile and an `admin` or `viewer` role. Central accounts shared across installations are outside this design.
 
@@ -27,6 +25,6 @@ Accounts are local to one desktop installation. Each account has a profile and a
 - **Phones** follow the TV's active profile for media control. Selecting a profile or pairing a phone does not create an admin session; admin actions require explicit authentication in Rust.
 - **Extensions** must satisfy both their granted capabilities and the acting user's permissions. Background calls cannot inherit admin privileges from installation ([ADR-018](../adr/018-extension-system-design.md)).
 - **Age restrictions** remain separate from roles. An adult viewer is not an admin; account switching must enforce profile locks and child-mode restrictions.
-- **Offline copies** retain the same access restrictions as their library items ([downloads](offline-downloads.md)).
+- **Offline copies** retain the same access restrictions as their library items ([Architecture > Downloads](offline-downloads.md)).
 
 Credential handling follows [ADR-008](../adr/008-credential-storage-and-cryptography.md). Admin sessions must end on logout or account switch. First-admin setup, authentication details, session expiry and recovery remain to be specified.

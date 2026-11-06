@@ -1,8 +1,12 @@
 # Architecture overview
 
-**Proposed design — teammate approval pending.**
+The desktop app runs on Linux and Windows.
 
-The desktop app runs on Linux and Windows. Rust owns application state; React displays it. The Android app controls the desktop over the local network.
+Rust: manages application state
+
+React: UI
+
+Android: application remote
 
 ```mermaid
 flowchart LR
@@ -19,7 +23,9 @@ flowchart LR
     CORE --> EXT[Extension host / Wasmtime]
 ```
 
-All components except the mobile app belong to the desktop. Arrows show main connections; dotted arrows show discovery. Backend components are modules of the Rust application, not separate servers.
+Dotted arrows signify "discovery".
+"Rust core" encompass all of the backend components as different modules.
+All but the "Mobile App" are part of the desktop app.
 
 ## Specifications
 
@@ -29,5 +35,5 @@ All components except the mobile app belong to the desktop. Arrows show main con
 | [Interfaces](interfaces.md)                       | Tauri commands, events and shared rules.                |
 | [Users and permissions](users-and-permissions.md) | Local accounts, admin/viewer roles and access checks.   |
 | [Offline downloads](offline-downloads.md)         | Saving media locally through the Rust download manager. |
-| [Main flows](flows.md)                            | Five short diagrams covering the main actions.          |
-| [Open points](open-points.md)                     | Decisions and validation still needed.                  |
+| [Main flows](flows.md)                            | Diagrams covering the main actions.                     |
+| [Open points](open-points.md)                     | Decisions and validation that needs to be resolved.     |

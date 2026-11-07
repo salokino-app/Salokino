@@ -1,0 +1,39 @@
+# Architecture overview
+
+The desktop app runs on Linux and Windows.
+
+Rust: manages application state
+
+React: UI
+
+Android: application remote
+
+```mermaid
+flowchart LR
+    UI[React interface] <-->|Tauri| CORE[Rust core]
+    PHONE[Mobile app] <-->|HTTPS / WSS| API[Remote-control API server]
+    PHONE -.->|Discover| MDNS[mDNS discovery]
+    MDNS -.-> API
+    API <--> CORE
+    CORE --> MPV[libmpv]
+    CORE --> DB[(SQLite)]
+    CORE --> SCAN[Library scanner]
+    CORE --> DOWNLOAD[Download manager]
+    CORE --> META[Metadata services]
+    CORE --> EXT[Extension host / Wasmtime]
+```
+
+Dotted arrows signify "discovery".
+"Rust core" encompass all of the backend components as different modules.
+All but the "Mobile App" are part of the desktop app.
+
+## Specifications
+
+| File                                              | Contents                                                |
+| ------------------------------------------------- | ------------------------------------------------------- |
+| [Components](components.md)                       | Responsibilities, runtimes and ADR links.               |
+| [Interfaces](interfaces.md)                       | Tauri commands, events and shared rules.                |
+| [Users and permissions](users-and-permissions.md) | Local accounts, admin/viewer roles and access checks.   |
+| [Offline downloads](offline-downloads.md)         | Saving media locally through the Rust download manager. |
+| [Main flows](flows.md)                            | Diagrams covering the main actions.                     |
+| [Open points](open-points.md)                     | Decisions and validation that needs to be resolved.     |

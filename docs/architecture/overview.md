@@ -32,6 +32,7 @@ All but the "Mobile App" are part of the desktop app.
 | File                                              | Contents                                                |
 | ------------------------------------------------- | ------------------------------------------------------- |
 | [Components](components.md)                       | Responsibilities, runtimes and ADR links.               |
+| [Repository layout](repository-layout.md)         | Folder roles, workspace boundaries and naming rules.    |
 | [Interfaces](interfaces.md)                       | Tauri commands, events and shared rules.                |
 | [Users and permissions](users-and-permissions.md) | Local accounts, admin/viewer roles and access checks.   |
 | [Offline downloads](offline-downloads.md)         | Saving media locally through the Rust download manager. |

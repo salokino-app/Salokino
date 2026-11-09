@@ -1,8 +1,8 @@
 # Product name shortlist
 
-**Status:** Draft, to be discussed with the team. Not approved yet.
+**Status:** Decided: the product name is **Salokino**. The checks in app stores, trademark databases and domain names are still to be done.
 
-Issue: #5 "Choose the product name". Related: [ADR-020](../adr/020-product-name-and-graphic-charter.md), [ADR-007](../adr/007-mdns-zeroconf.md).
+Issue: #5 "Choose the product name". Related: [PD-002](../project_decision/002-product-name-and-graphic-charter.md), [ADR-007](../adr/007-mdns-zeroconf.md).
 
 "EpiKodi" is the name of the subject, not of the product. The name of Kodi and any reference to Epitech must not be reused, and no existing brand may be imitated.
 
@@ -12,7 +12,15 @@ Issue: #5 "Choose the product name". Related: [ADR-020](../adr/020-product-name-
 * Works as a technical identifier: short, ASCII, no spaces, lowercase-friendly. It is used for the mDNS service type (`_<name>._tcp`, 15 characters at most, RFC 6763), the Android `applicationId` and the package names.
 * No conflict found on the web, in app stores, among existing media-center projects, and on GitHub.
 
-## Candidates
+## Decision: Salokino
+
+| Name | Idea | Identifier | GitHub repos | npm / crates.io | Web | Risks |
+|---|---|---|---|---|---|---|
+| Salokino | *Salon* (living room) plus *kino* (cinema): the cinema of the living room | `salokino` (8) | 2 (0★), both owned by a GitHub user named `salokino` | free / free | no product with this name found | The GitHub account name `salokino` is taken, so the organization needs another handle. App stores, trademarks and domains are not checked yet. |
+
+It follows the rules above: no "Kodi" or "Epitech", no imitated brand, ASCII, no spaces, and the mDNS service type `_salokino._tcp` fits in the 15-character limit. It was chosen directly by the team and was not part of the 8 candidates below, which are kept as the record of the research.
+
+## Candidates considered before the decision
 
 | # | Name | Idea | Identifier | GitHub repos (most starred) | npm / crates.io | Risks |
 |---|---|---|---|---|---|---|
@@ -43,23 +51,24 @@ None of the 8 contains "Kodi" or "Epitech". Web searches found no product with t
 | Plinth, Fireside | Too common (430 and 1,546 GitHub repos). |
 | Hearth, Marquee, Tessera, Salon, Lumen, Lounge | Saturated on GitHub (from 4,122 to 61,093 repos). |
 
-## Proposed shortlist (to approve)
+## Shortlist that was proposed before the decision
 
-1. **Kinora**: the most distinctive; to confirm once the `kinora-dev/kinora` repo is checked.
+1. **Kinora**: the most distinctive.
 2. **Couchlight**: the most evocative of the use case (watching from the sofa).
 3. **Salotto**: the shortest and warmest.
 
-## Still to check before the decision
+## Still to check
 
-* [ ] App stores: Google Play (priority, because of the `applicationId`), App Store, Microsoft Store.
+* [ ] App stores for Salokino: Google Play (priority, because of the `applicationId`), App Store, Microsoft Store.
 * [ ] Trademark databases: INPI, EUIPO, USPTO.
-* [ ] Domain names and the GitHub account or organization name.
-* [ ] What `kinora-dev/kinora` is, if Kinora stays in the shortlist.
-* [ ] Team vote and approval by a teammate.
+* [ ] Domain names and a free GitHub organization handle.
+* [ ] Approval of the decision by a teammate.
 
-## When the name is chosen
+## Applying the name
 
-Apply it across the project (issue #5, last criterion): replace the `_epikodi._tcp` placeholder in ADR-007 and `planning.md`, update ADR-020 and `todo.md` (TODO-1), set the Tauri identifier and window title (issue #19), the Android `applicationId` (issue #20), and decide whether the repository is renamed.
+Done in this change (issue #5, last criterion): README titles and licence line, the `_salokino._tcp` service type in ADR-007 and `planning.md`, PD-002 and its index, `todo.md` (TODO-1) and the naming rule in the repository layout.
+
+Still to do elsewhere: rename the repository if the team wants it, set the Tauri identifier and window title (issue #19) and the Android `applicationId` (issue #20) from `salokino`, and use the name in the logo and the graphic charter (issues #7 and #8). The brief file name `EpiKodi_FR.pdf` and the project name "EpiKodi" used for the subject stay unchanged.
 
 ## Method and AI usage
 

@@ -2,7 +2,7 @@
 
 Everything that must be reviewed or defined once the decisions are validated. Each item points to the document it comes from.
 
-- [ ] **TODO-1 Branding**: product name, repository name and a 1 to 2 page mini charter. It impacts `_epikodi._tcp` (ADR-007), the Tauri identifier, the Android `applicationId` and the package names. See [PD-002](project_decision/002-product-name-and-graphic-charter.md).
+- [ ] **TODO-1 Branding**: the product name is decided (Salokino); still to do: the repository name, the app identifiers (Tauri identifier, Android `applicationId`, package names, all based on `salokino`) when the apps are created, and a 1 to 2 page mini charter. See [PD-002](project_decision/002-product-name-and-graphic-charter.md).
 - [ ] **TODO-2 Documentation**: add a "Consequences" section to every ADR (required by the brief, §03-C, p. 10); fix the inconsistencies in the decision records (ADR-013 refers to an open point of ADR-001 that is decided; ADR-012 and ADR-014 still list macOS and iOS options); write the user, remote-control and extension-developer documentation in `docs/`.
 - [ ] **TODO-3 Extension limits**: adjust the stop limits (5 s per call, 64 MB of memory, 10 MB of storage, 3 consecutive failures) after measurements. Label `to define`. See [ADR-018](adr/018-extension-system-design.md).
 - [ ] **TODO-4 Themes**: define the two themes, the default theme being one of them, through backlog tasks. See [PD-003](project_decision/003-themes.md).

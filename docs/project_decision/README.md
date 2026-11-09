@@ -9,7 +9,7 @@ Delivered extensions (PD-001) and the documentation and interface language (PD-0
 | Decision | Title | Status | Decision summary |
 |----------|-------|--------|------------------|
 | [PD-001](001-delivered-extensions.md) | Delivered extensions | Accepted | Internet Archive catalog; TVmaze; sleep timer |
-| [PD-002](002-product-name-and-graphic-charter.md) | Product name and graphic charter | To be defined | Deferred until after the organization and the backlog |
+| [PD-002](002-product-name-and-graphic-charter.md) | Product name and graphic charter | Name accepted; charter to be defined | Product name: Salokino (`salokino`); charter defined through backlog tasks |
 | [PD-003](003-themes.md) | Themes | To be defined | Two themes with a starting proposal; defined through backlog tasks |
 | [PD-004](004-contributor-onboarding-15-minutes.md) | Contributor onboarding: the 15-minute test | To be defined (to discuss as a team) | Bootstrap script per OS; CI measurement; pre-filled metadata cache; compile time not counted |
 | [PD-005](005-documentation-and-interface-language.md) | Documentation and interface language | Accepted | English everywhere; i18n-ready interface |

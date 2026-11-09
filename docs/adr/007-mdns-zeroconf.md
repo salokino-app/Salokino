@@ -8,7 +8,7 @@ Automatic local discovery through mDNS/Zeroconf is required. The implementation 
 
 ## Technology choices
 
-The desktop application advertises a service (for example `_epikodi._tcp`) and the mobile app browses for it. Because ADR-003 chose React Native, the mobile side always uses the platform's native API (NsdManager on Android, Bonjour on iOS) through a community package or a project-owned native module. The real choice is on the desktop side.
+The desktop application advertises a service (`_salokino._tcp`, see PD-002) and the mobile app browses for it. Because ADR-003 chose React Native, the mobile side always uses the platform's native API (NsdManager on Android, Bonjour on iOS) through a community package or a project-owned native module. The real choice is on the desktop side.
 
 * A. Platform-native services: Avahi on Linux, Windows DNS Service Discovery APIs on Windows, Bonjour on macOS/iOS, and Android NsdManager on Android. Requires platform adapters for the selected targets.
   * Pros: cooperates with the system's own responder, so there is no conflict on UDP port 5353; the most reliable behavior on each OS.

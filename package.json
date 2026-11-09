@@ -1,0 +1,10 @@
+{
+  "name": "workspace-root",
+  "private": true,
+  "packageManager": "pnpm@10.28.1",
+  "scripts": {
+    "desktop:dev": "pnpm --filter desktop-app tauri dev",
+    "desktop:build": "pnpm --filter desktop-app tauri build",
+    "desktop:test": "pnpm --filter desktop-app test"
+  }
+}

@@ -1,4 +1,4 @@
-# ADR-028: Documentation and interface language
+# PD-005: Documentation and interface language
 
 **Status:** Accepted
 
@@ -6,7 +6,7 @@
 
 The documentation can be written in any language, but it must be the same everywhere (§03-C, p. 9). The wiki is already in English.
 
-## Technology choices
+## Options
 
 * A. English everywhere: code, commits, issues, documentation and README.
 * B. French everywhere.

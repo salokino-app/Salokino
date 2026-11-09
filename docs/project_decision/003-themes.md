@@ -1,4 +1,4 @@
-# ADR-021: Themes
+# PD-003: Themes
 
 **Status:** To be defined
 
@@ -6,7 +6,7 @@
 
 ADR-011 chose JSON theme definitions. The brief asks for a carefully designed default theme for a television screen (§02-A, p. 3) and at least two complete themes that can be swapped live: colors, typography and home-screen layout (§02-E, p. 5). The brief does not say whether the default theme is one of the two or a third one.
 
-## Technology choices
+## Options
 
 Starting proposal, not validated and indicative only:
 
@@ -17,6 +17,6 @@ Starting proposal, not validated and indicative only:
 
 ## Decision
 
-**To be defined through backlog tasks, together with the graphic charter (ADR-020).**
+**To be defined through backlog tasks, together with the graphic charter (PD-002).**
 
 * TODO: create the tasks that define the two themes.

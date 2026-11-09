@@ -24,11 +24,16 @@ Classification source:
 
 ## Decision
 
-**Selection: A. Classification: A.**
+**Selection: A.**
 
-* Everything must stay possible with the arrow keys, Enter and Back (§02-B).
+**Classification: A.**
+
 * Progress is stored per profile in the media center database (ADR-004) and read by the TV and the phone through the API.
 * It is used to resume a movie or an episode at the right moment, to propose the next episode of a series, to fill a "continue watching" row on the home screen and to chain the next episode automatically (§02-D, p. 4).
-* Synchronization between several media centers is a bonus of the brief and out of scope.
 * Unrated content is hidden for a child profile; an adult can correct a rating by hand.
 * The PIN is hashed with Argon2id (ADR-008). It is used to leave the child profile, to change parental settings and to open a PIN-locked profile.
+
+## Notes
+
+* Everything must stay possible with the arrow keys, Enter and Back (§02-B).
+* Synchronization between several media centers is a bonus of the brief and out of scope.

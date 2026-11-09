@@ -1,4 +1,4 @@
-# ADR-023: Network share discovery and failure handling
+# ADR-020: Network share discovery and failure handling
 
 **Status:** Accepted
 
@@ -24,5 +24,5 @@ Discovery:
   * Four source states: online, offline, credentials refused, share not found (different from server unreachable).
 * An offline source stays browsable from the SQLite cache; its items are greyed out, playing one shows a clear message, the application retries every 30 s and offers a "Retry" button.
 * A file moved during playback stops playback cleanly with a message and returns to the library; the incremental scan marks the file as missing.
-* Refused credentials are asked again with the on-screen keyboard (ADR-022).
+* Refused credentials are asked again with the on-screen keyboard (ADR-019).
 * For the demonstration, the share is simulated with a Samba server under Docker.

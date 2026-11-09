@@ -1,20 +1,28 @@
-# Documentation
+# EpiKodi documentation
 
-Working draft written from the project brief and the wiki, submitted to the team for review.
+Project documentation is maintained in the repository's `docs/` directory, the source of truth following migration from the wiki. Propose updates through pull requests; see [Contributing](../CONTRIBUTING.md).
 
-## Conventions
+## Planning and open work
+
+* [Planning](planning.md): calendar, milestones, constraints and proposed epics.
+* [Open work](todo.md): decisions to review, details to define and backlog preparation.
+
+## Decisions
+
+* [Architecture decisions](adr/README.md): 23 technical records covering the applications, media, networking, extensions and delivery.
+* [Project decisions](project_decision/README.md): six records covering delivered extensions, branding, themes, onboarding, language and the demo library.
+
+Each index lists the decision status and summary. ADRs use the `ADR` prefix; project decisions use `PD`.
+
+## Architecture
+
+* [Overview](architecture/overview.md): components, interfaces and application flows.
+* [Repository layout](architecture/repository-layout.md): folder roles, workspaces and naming rules.
+
+## Team conventions
 
 * [Branches](conventions/branches.md)
 * [Commits](conventions/commits.md)
 * [Pull requests](conventions/pull-requests.md)
 * [Scrumban](conventions/scrumban.md)
 * [AI usage](conventions/ai-usage.md)
-
-## Decisions
-
-* [Technology ADR choices](adr/README.md): the 14 ADRs from the wiki and the 16 decisions taken while reading the brief against them.
-
-## Planning
-
-* [Planning](planning.md): calendar, milestones, constraints and proposed epics.
-* [TODO](todo.md): everything that is still to be defined or reviewed.

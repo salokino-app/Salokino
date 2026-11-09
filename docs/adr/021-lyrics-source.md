@@ -1,4 +1,4 @@
-# ADR-024: Lyrics source
+# ADR-021: Lyrics source
 
 **Status:** Accepted
 
@@ -23,5 +23,5 @@ The brief asks to display lyrics when available (§02-D, p. 4) without saying wh
 **A.**
 
 * Lyrics come from audio tags and `.lrc` files only; no external lyrics API.
-* The demo library includes a few freely licensed tracks with lyrics in tags or in `.lrc` files (ADR-030).
+* The demo library includes a few freely licensed tracks with lyrics in tags or in `.lrc` files (PD-006).
 * C is an interesting bonus, not a priority.

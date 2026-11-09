@@ -30,8 +30,11 @@ Trigger: a "paste a link" field and an audio-file picker in the application, or 
 
 ## Decision
 
-**Video link: A. Music: A. Trigger: in-app "paste a link" field, plus the file picker for music.**
-
+**Video link: A.**
 * Direct URLs only; no YouTube.
+
+**Music: A.**
 * Music is uploaded to the media center through the authenticated API.
+
+**Trigger: in-app "paste a link" field, plus the file picker for music.**
 * The Android share intent is not retained for now; it stays an optional extra.

@@ -1,4 +1,4 @@
-# ADR-019: Delivered extensions
+# PD-001: Delivered extensions
 
 **Status:** Accepted
 
@@ -6,7 +6,7 @@
 
 The brief requires three delivered extensions of different types: a content source, an information provider, and a widget or service of our choice (§02-E, p. 5).
 
-## Technology choices
+## Options
 
 Content source:
 
@@ -17,7 +17,7 @@ Content source:
 Information provider:
 
 * A. TVmaze for series: summaries, cast and episodes.
-  * Pros: no API key; keeps the repository free of secrets and the 15-minute test simple (ADR-025).
+  * Pros: no API key; keeps the repository free of secrets and the 15-minute test simple (PD-004).
   * Cons: attribution must be displayed.
 
 Widget or service:

@@ -14,6 +14,11 @@ Project documentation is maintained in the repository's `docs/` directory, the s
 
 Each index lists the decision status and summary. ADRs use the `ADR` prefix; project decisions use `PD`.
 
+## Architecture
+
+* [Overview](architecture/overview.md): components, interfaces and application flows.
+* [Repository layout](architecture/repository-layout.md): folder roles, workspaces and naming rules.
+
 ## Team conventions
 
 * [Branches](conventions/branches.md)

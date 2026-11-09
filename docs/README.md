@@ -1,4 +1,4 @@
-# EpiKodi documentation
+# Salokino documentation
 
 Project documentation is maintained in the repository's `docs/` directory, the source of truth following migration from the wiki. Propose updates through pull requests; see [Contributing](../CONTRIBUTING.md).
 

@@ -2,7 +2,7 @@
 
 Architecture decision records (ADRs) describe the technical choices for the desktop application, mobile remote and shared services. Product, design and contributor-workflow choices are listed in [Project decisions](../project_decision/README.md).
 
-Contexts refer to the project brief (`EpiKodi_FR.pdf`). Options are unranked; choices that depend on another ADR remain conditional.
+Contexts refer to the project brief. Options are unranked; choices that depend on another ADR remain conditional.
 
 All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits (ADR-018) and performance budgets (ADR-022) remain open. The Rust server framework (ADR-006), SMB client (ADR-005) and mobile end-to-end tool (ADR-013) still need to be selected. See [Open work](../todo.md) for follow-up tasks.
 

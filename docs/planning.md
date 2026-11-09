@@ -38,7 +38,7 @@ To be validated. Each epic is split into issues that follow the Scrumban rules (
 | 5 | Security and credentials | `keyring` with an encrypted-vault fallback, RustCrypto (Argon2id, chacha20poly1305), parental PIN |
 | 6 | Recognition and metadata | Filename parsing (regex), audio tags (`lofty`), TMDB, MusicBrainz, Cover Art Archive, podcast RSS (`rss`), offline cache |
 | 7 | Remote-control API | HTTPS + JSON + secure WebSocket, pushed playback state, pairing and authentication, pinned certificate fingerprint |
-| 8 | Network discovery | Advertising the service (`_epikodi._tcp` is a placeholder until PD-002): Avahi (Linux), DNS-SD (Windows), NsdManager (Android) |
+| 8 | Network discovery | Advertising the service (`_salokino._tcp`, see PD-002): Avahi (Linux), DNS-SD (Windows), NsdManager (Android) |
 | 9 | Android mobile app | Discovery, pairing, remote control, send to TV, accessibility, native modules (mDNS, keychain, pinning) |
 | 10 | Extensions | Wasmtime host, host API, permissions, lifecycle, CPU and memory limits |
 | 11 | Themes | JSON schema, two complete themes, live switching (CSS variables and layout components) |

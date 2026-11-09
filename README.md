@@ -13,19 +13,27 @@ The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr
 
 * [rustup](https://rustup.rs) — `rust-toolchain.toml` selects a recent stable toolchain (Rust 1.90 or later).
 * Node.js 24 and pnpm (`corepack enable`).
-* Linux only: `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf` (Debian/Ubuntu).
-* Windows only: Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 11).
+* Ubuntu LTS: `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf`.
+* Windows 11: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload. WebView2 is preinstalled.
 
 ### Run, test and package
 
+The same commands work in a Bash terminal on Ubuntu and in PowerShell on Windows, from the repository root:
+
 ```sh
-pnpm install
-pnpm desktop:dev     # start the app with hot reload
+pnpm install         # once, after cloning
+pnpm desktop:dev     # open the app window with hot reload
 pnpm desktop:test    # run the frontend tests
 pnpm desktop:build   # build the installer for the current OS
 ```
 
+The first `pnpm desktop:dev` compiles the Rust backend, which takes a few minutes.
+
 Installers are written to `target/release/bundle/`: an AppImage on Linux and an NSIS `-setup.exe` on Windows ([ADR-014](docs/adr/014-ci-and-package-delivery.md)). CI builds both on every pull request touching the desktop app and on every push to `main`; download them from the workflow run's artifacts.
+
+### Rename the product
+
+The product name is a placeholder until [PD-002](docs/project_decision/002-product-name-and-graphic-charter.md) is decided. It is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (window title, installer name, the name shown on the home screen) and `identifier`, the reverse-domain form of the same name.
 
 ### Install
 

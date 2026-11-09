@@ -4,7 +4,7 @@
 
 ## Context
 
-The product has its own brand. The name, logo and interface of Kodi, and any reference to Epitech, must not be reused (§01-C, p. 2). The brief expects an original name, logo and graphic charter, plus a mini charter of 1 to 2 pages (§02-A, p. 3).
+The product has its own brand. The name, logo and interface must be original and must not reuse any existing brand (§01-C, p. 2). The brief expects an original name, logo and graphic charter, plus a mini charter of 1 to 2 pages (§02-A, p. 3).
 
 The product name appears in many places: the Tauri identifier, the Android `applicationId`, the mDNS service type (`_salokino._tcp` in ADR-007), the package names and the home screen.
 

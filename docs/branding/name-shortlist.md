@@ -4,11 +4,11 @@
 
 Issue: #5 "Choose the product name". Related: [PD-002](../project_decision/002-product-name-and-graphic-charter.md), [ADR-007](../adr/007-mdns-zeroconf.md).
 
-The name of Kodi and any reference to Epitech must not be reused, and no existing brand may be imitated.
+The name must be original: no existing brand may be reused or imitated.
 
 ## Rules a name must follow
 
-* Does not contain "Kodi" or "Epitech" and does not imitate an existing brand (this excludes any "-flix" name, which imitates Netflix).
+* Is original and does not imitate an existing brand (this excludes any "-flix" name, which imitates Netflix).
 * Works as a technical identifier: short, ASCII, no spaces, lowercase-friendly. It is used for the mDNS service type (`_<name>._tcp`, 15 characters at most, RFC 6763), the Android `applicationId` and the package names.
 * No conflict found on the web, in app stores, among existing media-center projects, and on GitHub.
 
@@ -18,7 +18,7 @@ The name of Kodi and any reference to Epitech must not be reused, and no existin
 |---|---|---|---|---|---|---|
 | Salokino | *Salon* (living room) plus *kino* (cinema): the cinema of the living room | `salokino` (8) | 2 (0★), both owned by a GitHub user named `salokino` | free / free | no product with this name found | The GitHub account name `salokino` is taken, so the organization needs another handle. App stores, trademarks and domains are not checked yet. |
 
-It follows the rules above: no "Kodi" or "Epitech", no imitated brand, ASCII, no spaces, and the mDNS service type `_salokino._tcp` fits in the 15-character limit. It was chosen directly by the team and was not part of the 8 candidates below, which are kept as the record of the research.
+It follows the rules above: original, no imitated brand, ASCII, no spaces, and the mDNS service type `_salokino._tcp` fits in the 15-character limit. It was chosen directly by the team and was not part of the 8 candidates below, which are kept as the record of the research.
 
 ## Candidates considered before the decision
 
@@ -33,7 +33,7 @@ It follows the rules above: no "Kodi" or "Epitech", no imitated brand, ASCII, no
 | 7 | Reelnest | A nest for films | `reelnest` (8) | 21 (1★) | free / free | Small projects named ReelNest exist. |
 | 8 | Cinelume | Cinema plus light | `cinelume` (8) | 22 (2★) | free / free | Small projects named CineLume exist; the spelling can be confused with "cinema". |
 
-None of the 8 contains "Kodi" or "Epitech". Web searches found no product with the same name in the media-center space. All identifiers fit in the 15-character mDNS limit.
+None of the 8 imitates an existing brand. Web searches found no product with the same name in the media-center space. All identifiers fit in the 15-character mDNS limit.
 
 ## Names that were considered and rejected
 

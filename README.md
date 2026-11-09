@@ -31,14 +31,14 @@ The first `pnpm desktop:dev` compiles the Rust backend, which takes a few minute
 
 Installers are written to `target/release/bundle/`: an AppImage on Linux and an NSIS `-setup.exe` on Windows ([ADR-014](docs/adr/014-ci-and-package-delivery.md)). CI builds both on every pull request touching the desktop app and on every push to `main`; download them from the workflow run's artifacts.
 
-### Rename the product
+### Product name
 
-The product name is a placeholder until [PD-002](docs/project_decision/002-product-name-and-graphic-charter.md) is decided. It is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (window title, installer name, the name shown on the home screen) and `identifier`, the reverse-domain form of the same name.
+The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.
 
 ### Install
 
-* Linux: `chmod +x EpiKodi_*.AppImage && ./EpiKodi_*.AppImage`.
-* Windows: run `EpiKodi_*-setup.exe` and follow the installer.
+* Linux: `chmod +x Salokino_*.AppImage && ./Salokino_*.AppImage`.
+* Windows: run `Salokino_*-setup.exe` and follow the installer.
 
 ## AI usage
 

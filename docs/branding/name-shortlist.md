@@ -4,7 +4,7 @@
 
 Issue: #5 "Choose the product name". Related: [PD-002](../project_decision/002-product-name-and-graphic-charter.md), [ADR-007](../adr/007-mdns-zeroconf.md).
 
-"EpiKodi" is the name of the subject, not of the product. The name of Kodi and any reference to Epitech must not be reused, and no existing brand may be imitated.
+The name of Kodi and any reference to Epitech must not be reused, and no existing brand may be imitated.
 
 ## Rules a name must follow
 
@@ -68,8 +68,7 @@ None of the 8 contains "Kodi" or "Epitech". Web searches found no product with t
 
 Done in this change (issue #5, last criterion): README titles and licence line, the `_salokino._tcp` service type in ADR-007 and `planning.md`, PD-002 and its index, `todo.md` (TODO-1) and the naming rule in the repository layout.
 
-Still to do elsewhere: rename the repository if the team wants it, set the Tauri identifier and window title (issue #19) and the Android `applicationId` (issue #20) from `salokino`, and use the name in the logo and the graphic charter (issues #7 and #8). The brief file name `EpiKodi_FR.pdf` and the project name "EpiKodi" used for the subject stay unchanged.
-
+Still to do elsewhere: rename the repository if the team wants it, set the Tauri identifier and window title (issue #19) and the Android `applicationId` (issue #20) from `salokino`, and use the name in the logo and the graphic charter (issues #7 and #8).
 ## Method and AI usage
 
 The checks were run on 2026-11-02: GitHub repository search by name, npm and crates.io lookups, and general web searches. The research and this draft were prepared with an AI assistant (Claude Code), in line with [AI usage](../conventions/ai-usage.md). The results are counts at that date and do not replace a trademark search.

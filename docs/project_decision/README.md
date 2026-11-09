@@ -1,6 +1,6 @@
 # Project decisions
 
-Project decisions (PDs) cover product scope, visual design, contributor onboarding and documentation. Technical implementation choices are listed in [Architecture decisions](../adr/README.md). Contexts refer to the project brief (`EpiKodi_FR.pdf`).
+Project decisions (PDs) cover product scope, visual design, contributor onboarding and documentation. Technical implementation choices are listed in [Architecture decisions](../adr/README.md). Contexts refer to the project brief.
 
 Records are numbered sequentially from PD-001. Their `PD` prefix distinguishes them from architecture decisions.
 

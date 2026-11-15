@@ -8,6 +8,8 @@ on:
       - "Cargo.lock"
       - "package.json"
       - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".npmrc"
       - "rust-toolchain.toml"
       - ".github/workflows/desktop.yml"
   push:
@@ -68,7 +70,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! needs the built frontend before Clippy runs.
       - run: pnpm --filter desktop-app build
+      # Formatting and lints do not depend on the OS, so they run only once.
       - name: Rust checks
+        if: runner.os == 'Linux'
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --locked -- -D warnings

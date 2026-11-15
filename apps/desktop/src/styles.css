@@ -60,3 +60,65 @@ body {
 .player__info {
   margin-left: 12px;
 }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.a11y__menu {
+  display: flex;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+}
+
+.a11y button,
+.a11y input {
+  padding: 8px 14px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #2a2a2a;
+  color: inherit;
+  font: inherit;
+}
+
+.a11y button:focus-visible,
+.a11y input:focus-visible {
+  border-color: #ffd54a;
+  outline: none;
+}
+
+.a11y__dialog {
+  min-width: 420px;
+  border: none;
+  border-radius: 10px;
+  background: #1c1c1c;
+  color: #f5f5f5;
+}
+
+.a11y__dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.a11y__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.a11y__error {
+  margin: 0;
+  color: #ff8a80;
+}
+
+.a11y__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

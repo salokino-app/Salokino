@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Announcer } from "./Announcer";
 import {
   onPlayerState,
   playerCommand,
@@ -40,6 +41,13 @@ export function PlayerSpike() {
   const [duration, setDuration] = useState(0);
   const [filename, setFilename] = useState("");
   const [lastKey, setLastKey] = useState("");
+  // Spoken by screen readers. Only discrete events go here, never the clock,
+  // which changes several times per second.
+  const [announcement, setAnnouncementState] = useState({ message: "", id: 0 });
+  const setAnnouncement = (message: string) =>
+    setAnnouncementState((previous) => ({ message, id: previous.id + 1 }));
+  const position$ = useRef(0);
+  const duration$ = useRef(0);
 
   useEffect(() => {
     refreshVideos(setLibrary, setLibraryError);
@@ -47,15 +55,21 @@ export function PlayerSpike() {
       switch (state.name) {
         case "pause":
           setPaused(state.value);
+          setAnnouncement(
+            state.value ? `Paused at ${formatTime(position$.current)}` : "Playing",
+          );
           break;
         case "time-pos":
+          position$.current = state.value;
           setPosition(state.value);
           break;
         case "duration":
+          duration$.current = state.value;
           setDuration(state.value);
           break;
         case "filename":
           setFilename(state.value);
+          setAnnouncement(`Loaded ${state.value}`);
           break;
       }
     };
@@ -70,19 +84,35 @@ export function PlayerSpike() {
     };
   }, []);
 
+  const seek = (seconds: number) => {
+    void playerCommand("seek", [String(seconds), "relative+exact"]).then(() =>
+      // Let mpv report the new position before announcing it.
+      setTimeout(
+        () =>
+          setAnnouncement(
+            `${formatTime(position$.current)} of ${formatTime(duration$.current)}`,
+          ),
+        300,
+      ),
+    );
+  };
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       setLastKey(event.key);
-      if (event.target instanceof HTMLButtonElement && event.key === " ") return;
+      const target = event.target;
+      // Keys typed in a form or a dialog belong to it, not to the player.
+      if (target instanceof HTMLElement && target.closest("input, dialog")) return;
+      if (target instanceof HTMLButtonElement && event.key === " ") return;
       switch (event.key) {
         case " ":
           void playerCommand("cycle", ["pause"]);
           break;
         case "ArrowLeft":
-          void playerCommand("seek", ["-5", "relative+exact"]);
+          seek(-5);
           break;
         case "ArrowRight":
-          void playerCommand("seek", ["5", "relative+exact"]);
+          seek(5);
           break;
         case "f":
           void toggleFullscreen();
@@ -121,13 +151,13 @@ export function PlayerSpike() {
         ))}
       </ul>
       <div className="player__bar">
-        <button type="button" onClick={() => void playerCommand("seek", ["-5", "relative+exact"])}>
+        <button type="button" onClick={() => seek(-5)} aria-label="Back 5 seconds">
           −5 s
         </button>
         <button type="button" onClick={() => void playerCommand("cycle", ["pause"])}>
           {paused ? "Play" : "Pause"}
         </button>
-        <button type="button" onClick={() => void playerCommand("seek", ["5", "relative+exact"])}>
+        <button type="button" onClick={() => seek(5)} aria-label="Forward 5 seconds">
           +5 s
         </button>
         <button type="button" onClick={() => void playerCommand("stop")}>
@@ -136,11 +166,12 @@ export function PlayerSpike() {
         <button type="button" onClick={() => void toggleFullscreen()}>
           Fullscreen
         </button>
-        <span className="player__info" aria-live="polite">
+        <span className="player__info">
           {filename || "No file"} · {formatTime(position)} / {formatTime(duration)}
         </span>
         <span className="player__info">Last key: {lastKey || "none"}</span>
       </div>
+      <Announcer message={announcement.message} id={announcement.id} />
     </section>
   );
 }

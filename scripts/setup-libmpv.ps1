@@ -10,7 +10,12 @@ $ErrorActionPreference = "Stop"
 
 # Pinned build of mpv for Windows (GPL, x86_64), compatible with the GPL-3.0 licence (ADR-023).
 $Version = "20261115-git-3d73d07e6c"
-$Url = "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-15-3d73d07e6c/mpv-dev-x86_64-$Version.7z"
+$File = "mpv-dev-x86_64-$Version.7z"
+# zhongfly/mpv-winbuild only keeps about a month of builds, so the archive is
+# mirrored in a release of our (private) repository, read through the gh CLI.
+$MirrorRepo = "salokino-app/Salokino"
+$MirrorTag = "deps-libmpv-20261115"
+$UpstreamUrl = "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-15-3d73d07e6c/$File"
 $Sha256 = "70eaceeb9164d1faf127a313e67125077ada8682a61b174be12954a5cece4045"
 
 $Root = Split-Path -Parent $PSScriptRoot
@@ -22,14 +27,23 @@ if ((Test-Path $Stamp) -and ((Get-Content $Stamp) -eq $Version)) {
     exit 0
 }
 
-$Archive = Join-Path ([System.IO.Path]::GetTempPath()) "mpv-dev-$Version.7z"
+$TempDir = [System.IO.Path]::GetTempPath()
+$Archive = Join-Path $TempDir $File
+if (Test-Path $Archive) { Remove-Item $Archive }
+
 Write-Host "Downloading libmpv $Version..."
-Invoke-WebRequest -Uri $Url -OutFile $Archive -UseBasicParsing
+if (Get-Command gh -ErrorAction SilentlyContinue) {
+    gh release download $MirrorTag --repo $MirrorRepo --pattern $File --dir $TempDir --clobber
+}
+if (-not (Test-Path $Archive)) {
+    Write-Host "Mirror unavailable (is gh installed and logged in?), trying $UpstreamUrl"
+    Invoke-WebRequest -Uri $UpstreamUrl -OutFile $Archive -UseBasicParsing
+}
 
 $Actual = (Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLower()
 if ($Actual -ne $Sha256) {
     Remove-Item $Archive
-    throw "Checksum mismatch for $Url (expected $Sha256, got $Actual)"
+    throw "Checksum mismatch for $File (expected $Sha256, got $Actual)"
 }
 
 if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }

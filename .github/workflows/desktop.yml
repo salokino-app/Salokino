@@ -71,6 +71,8 @@ jobs:
       - name: Set up libmpv (Windows)
         if: runner.os == 'Windows'
         run: powershell -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! needs the built frontend before Clippy runs.
       - run: pnpm --filter desktop-app build

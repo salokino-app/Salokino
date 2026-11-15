@@ -4,6 +4,8 @@ import App from "./App";
 
 let emitUptime: (seconds: number) => void = () => {};
 
+vi.mock("./PlayerSpike", () => ({ PlayerSpike: () => null }));
+
 vi.mock("./api/app", () => ({
   getAppInfo: vi.fn(() => Promise.resolve({ name: "Placeholder", version: "0.1.0" })),
   onUptime: vi.fn((handler: (seconds: number) => void) => {

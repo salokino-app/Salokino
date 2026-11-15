@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
+import { PlayerSpike } from "./PlayerSpike";
 
 function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -28,6 +29,7 @@ function App() {
         </p>
       )}
       <p>Running for {uptime} s</p>
+      <PlayerSpike />
     </main>
   );
 }

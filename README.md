@@ -13,8 +13,8 @@ The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr
 
 * [rustup](https://rustup.rs) — `rust-toolchain.toml` selects a recent stable toolchain (Rust 1.90 or later).
 * Node.js 24 and pnpm (`corepack enable`).
-* Ubuntu LTS: `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf`.
-* Windows 11: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload. WebView2 is preinstalled.
+* Ubuntu LTS: `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libmpv-dev`.
+* Windows 11: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload. WebView2 is preinstalled. libmpv for Windows is not set up yet (#41).
 
 ### Run, test and package
 

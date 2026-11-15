@@ -1,0 +1,169 @@
+//! Spike for #41: libmpv draws the video natively inside the main window,
+//! beneath the transparent webview (ADR-015, option A).
+
+#[cfg(target_os = "linux")]
+mod linux;
+
+use std::{
+    sync::{Arc, Mutex},
+    thread,
+};
+
+use libmpv2::{events::Event, events::PropertyData, Format, Mpv};
+#[cfg(not(target_os = "linux"))]
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+
+/// Event emitted when an observed playback property changes.
+pub const PLAYER_STATE_EVENT: &str = "player-state";
+
+/// Holds the libmpv instance once it has been attached to the main window.
+#[derive(Default)]
+pub struct Player(Mutex<Option<Arc<Mpv>>>);
+
+/// A playback property change sent to the frontend.
+#[derive(Clone, Serialize)]
+#[serde(tag = "name", content = "value", rename_all = "kebab-case")]
+pub enum PlayerState {
+    Pause(bool),
+    TimePos(f64),
+    Duration(f64),
+    Filename(String),
+    Idle(bool),
+}
+
+/// Returns the native handle that mpv draws into, passed as its `wid` option.
+#[cfg(not(target_os = "linux"))]
+fn window_id(window: &WebviewWindow) -> Result<i64, String> {
+    let handle = window.window_handle().map_err(|e| e.to_string())?;
+    match handle.as_raw() {
+        RawWindowHandle::Win32(h) => Ok(h.hwnd.get() as i64),
+        other => Err(format!("unsupported window handle: {other:?}")),
+    }
+}
+
+/// Creates the libmpv instance, attaches it to the main window and starts
+/// forwarding property changes to the frontend.
+pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(not(target_os = "linux"))]
+    let wid = window_id(window)?;
+    // libmpv refuses to start unless numbers are formatted the C way, and GTK
+    // has already applied the user's locale (for example fr_FR) at this point.
+    #[cfg(unix)]
+    // SAFETY: called on the main thread during setup, before any other thread
+    // that could read the locale is started.
+    unsafe {
+        libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
+    }
+    let mpv = Mpv::with_initializer(|init| {
+        // Windows: mpv draws into the window itself. Linux: the render API
+        // draws into a GL area beneath the webview (see `linux.rs`).
+        #[cfg(not(target_os = "linux"))]
+        {
+            init.set_option("wid", wid)?;
+            init.set_option("vo", "gpu")?;
+        }
+        #[cfg(target_os = "linux")]
+        init.set_option("vo", "libmpv")?;
+        init.set_option("hwdec", "auto-safe")?;
+        init.set_option("keep-open", "yes")?;
+        init.set_option("idle", "yes")?;
+        // The React interface handles all input and on-screen controls.
+        init.set_option("input-default-bindings", "no")?;
+        init.set_option("input-vo-keyboard", "no")?;
+        init.set_option("osc", "no")?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())?;
+    let mpv = Arc::new(mpv);
+
+    for (id, (name, format)) in [
+        ("pause", Format::Flag),
+        ("time-pos", Format::Double),
+        ("duration", Format::Double),
+        ("filename", Format::String),
+        ("idle-active", Format::Flag),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        mpv.observe_property(name, format, id as u64)
+            .map_err(|e| e.to_string())?;
+    }
+
+    let events = Arc::clone(&mpv);
+    let app_handle = app.clone();
+    thread::spawn(move || loop {
+        match events.wait_event(-1.0) {
+            Some(Ok(Event::PropertyChange { name, change, .. })) => {
+                let state = match (name, change) {
+                    ("pause", PropertyData::Flag(v)) => PlayerState::Pause(v),
+                    ("time-pos", PropertyData::Double(v)) => PlayerState::TimePos(v),
+                    ("duration", PropertyData::Double(v)) => PlayerState::Duration(v),
+                    ("filename", PropertyData::Str(v)) => PlayerState::Filename(v.to_owned()),
+                    ("idle-active", PropertyData::Flag(v)) => PlayerState::Idle(v),
+                    _ => continue,
+                };
+                let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
+            }
+            Some(Ok(Event::Shutdown)) => break,
+            _ => {}
+        }
+    });
+
+    #[cfg(target_os = "linux")]
+    linux::attach(window, Arc::clone(&mpv))?;
+
+    // Lets the spike be checked without clicking: SALOKINO_SPIKE_FILE=<path>.
+    if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
+        mpv.command("loadfile", &[&path])
+            .map_err(|e| e.to_string())?;
+    }
+
+    *app.state::<Player>().0.lock().unwrap() = Some(mpv);
+    Ok(())
+}
+
+/// Shuts libmpv down before the window goes away.
+pub fn detach(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    linux::detach();
+    if let Some(mpv) = app.state::<Player>().0.lock().unwrap().take() {
+        let _ = mpv.command("quit", &[]);
+    }
+}
+
+fn with_mpv<T>(
+    player: &State<Player>,
+    f: impl FnOnce(&Mpv) -> libmpv2::Result<T>,
+) -> Result<T, String> {
+    let guard = player.0.lock().unwrap();
+    let mpv = guard.as_ref().ok_or("player is not attached")?;
+    f(mpv).map_err(|e| e.to_string())
+}
+
+/// Runs an mpv command, such as `loadfile`, `seek` or `cycle pause`.
+#[tauri::command]
+pub fn player_command(
+    player: State<Player>,
+    name: String,
+    args: Vec<String>,
+) -> Result<(), String> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    with_mpv(&player, |mpv| mpv.command(&name, &args))
+}
+
+/// Lists the fixtures produced by `scripts/make-video-fixtures.sh`.
+#[tauri::command]
+pub fn player_fixtures() -> Vec<String> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path().display().to_string())
+        .collect();
+    files.sort();
+    files
+}

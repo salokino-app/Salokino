@@ -65,10 +65,10 @@ export function PlayerSpike() {
           void playerCommand("cycle", ["pause"]);
           break;
         case "ArrowLeft":
-          void playerCommand("seek", ["-5"]);
+          void playerCommand("seek", ["-5", "relative+exact"]);
           break;
         case "ArrowRight":
-          void playerCommand("seek", ["5"]);
+          void playerCommand("seek", ["5", "relative+exact"]);
           break;
         case "f":
           void toggleFullscreen();
@@ -97,13 +97,13 @@ export function PlayerSpike() {
         ))}
       </ul>
       <div className="player__bar">
-        <button type="button" onClick={() => void playerCommand("seek", ["-5"])}>
+        <button type="button" onClick={() => void playerCommand("seek", ["-5", "relative+exact"])}>
           −5 s
         </button>
         <button type="button" onClick={() => void playerCommand("cycle", ["pause"])}>
           {paused ? "Play" : "Pause"}
         </button>
-        <button type="button" onClick={() => void playerCommand("seek", ["5"])}>
+        <button type="button" onClick={() => void playerCommand("seek", ["5", "relative+exact"])}>
           +5 s
         </button>
         <button type="button" onClick={() => void playerCommand("stop")}>

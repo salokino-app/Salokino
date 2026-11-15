@@ -1,5 +1,5 @@
 [workspace]
-resolver = "2"
+resolver = "3"
 # Add "crates/*" when the first shared crate (crates/media-core) is created:
 # Cargo rejects a glob that matches no directory.
 members = ["apps/desktop/src-tauri"]

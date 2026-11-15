@@ -3,7 +3,7 @@ name = "desktop-app"
 version = "0.1.0"
 description = "Desktop media centre"
 license = "GPL-3.0-only"
-edition = "2021"
+edition = "2024"
 rust-version = "1.90"
 
 [lib]

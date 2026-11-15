@@ -9,7 +9,7 @@ use std::{
     thread,
 };
 
-use libmpv2::{events::Event, events::PropertyData, Format, Mpv};
+use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::Serialize;
@@ -94,21 +94,23 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
 
     let events = Arc::clone(&mpv);
     let app_handle = app.clone();
-    thread::spawn(move || loop {
-        match events.wait_event(-1.0) {
-            Some(Ok(Event::PropertyChange { name, change, .. })) => {
-                let state = match (name, change) {
-                    ("pause", PropertyData::Flag(v)) => PlayerState::Pause(v),
-                    ("time-pos", PropertyData::Double(v)) => PlayerState::TimePos(v),
-                    ("duration", PropertyData::Double(v)) => PlayerState::Duration(v),
-                    ("filename", PropertyData::Str(v)) => PlayerState::Filename(v.to_owned()),
-                    ("idle-active", PropertyData::Flag(v)) => PlayerState::Idle(v),
-                    _ => continue,
-                };
-                let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
+    thread::spawn(move || {
+        loop {
+            match events.wait_event(-1.0) {
+                Some(Ok(Event::PropertyChange { name, change, .. })) => {
+                    let state = match (name, change) {
+                        ("pause", PropertyData::Flag(v)) => PlayerState::Pause(v),
+                        ("time-pos", PropertyData::Double(v)) => PlayerState::TimePos(v),
+                        ("duration", PropertyData::Double(v)) => PlayerState::Duration(v),
+                        ("filename", PropertyData::Str(v)) => PlayerState::Filename(v.to_owned()),
+                        ("idle-active", PropertyData::Flag(v)) => PlayerState::Idle(v),
+                        _ => continue,
+                    };
+                    let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
+                }
+                Some(Ok(Event::Shutdown)) => break,
+                _ => {}
             }
-            Some(Ok(Event::Shutdown)) => break,
-            _ => {}
         }
     });
 

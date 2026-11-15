@@ -8,8 +8,8 @@ use std::{cell::RefCell, ffi::c_void, sync::Arc};
 
 use gtk::{glib, prelude::*};
 use libmpv2::{
-    render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType},
     Mpv,
+    render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType},
 };
 use tauri::WebviewWindow;
 

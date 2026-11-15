@@ -6,7 +6,6 @@ export interface AppInfo {
   version: string;
 }
 
-/** Calls the `get_app_info` Tauri command. */
 export function getAppInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("get_app_info");
 }

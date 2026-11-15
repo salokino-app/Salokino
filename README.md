@@ -21,10 +21,12 @@ The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr
 The same commands work in a Bash terminal on Ubuntu and in PowerShell on Windows, from the repository root:
 
 ```sh
-pnpm install         # once, after cloning
-pnpm desktop:dev     # open the app window with hot reload
-pnpm desktop:test    # run the frontend tests
-pnpm desktop:build   # build the installer for the current OS
+pnpm install                  # once, after cloning
+pnpm desktop:dev              # open the app window with hot reload
+pnpm desktop:test             # run the frontend tests
+pnpm desktop:build            # build the installer for the current OS
+pnpm desktop:build:appimage   # Linux only: build the AppImage
+pnpm desktop:build:nsis       # Windows only: build the NSIS -setup.exe
 ```
 
 The first `pnpm desktop:dev` compiles the Rust backend, which takes a few minutes.

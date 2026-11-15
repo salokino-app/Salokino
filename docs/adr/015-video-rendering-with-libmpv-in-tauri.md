@@ -53,5 +53,11 @@ Notes:
 
 * **Windows 11**: the prototype uses `wid` on the window, the approach of `tauri-plugin-libmpv`. On Linux it hides the webview. If it does the same with WebView2, the next step is a child window placed beneath the WebView2 controller, or the render API with D3D11/ANGLE.
 * **Wayland**: the render API is meant to work there (GLX on X11, EGL on Wayland), but it has not been tested.
-* **Ubuntu 22.04/24.04 LTS** and the AppImage packaging of libmpv.
+* **Ubuntu 22.04/24.04 LTS**.
+
+### Packaging libmpv
+
+* **Linux AppImage:** the Tauri bundler collects `libmpv.so.2` and its dependencies (FFmpeg, libplacebo, libass) on its own. The AppImage built on Debian 13 plays the fixtures. The CI build runs on Ubuntu 22.04, so the AppImage also runs on older distributions.
+* **Windows NSIS:** `scripts/setup-libmpv.ps1` downloads a pinned build of mpv for Windows (GPL, x86_64, checked against its SHA-256). It extracts `libmpv-2.dll`, and renames the MinGW import library `libmpv.dll.a` to `mpv.lib` for the MSVC linker. `build.rs` links against it and copies the DLL next to the executable for `pnpm desktop:dev`. `tauri.windows.conf.json` installs the DLL next to the app. Not tested yet.
+* The builds on `zhongfly/mpv-winbuild` are only kept for about a month. The pinned archive should be mirrored in a release of our repository.
 * **Tab focus** between the overlay controls and **clean shutdown with the screen-reader focus** (#43).

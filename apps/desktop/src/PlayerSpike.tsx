@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { onPlayerState, playerCommand, playerFixtures } from "./api/player";
+import {
+  onPlayerState,
+  playerCommand,
+  playerFixtures,
+  playerSnapshot,
+  type PlayerState,
+} from "./api/player";
 
 function formatTime(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -23,7 +29,7 @@ export function PlayerSpike() {
 
   useEffect(() => {
     playerFixtures().then(setFixtures).catch(console.error);
-    const unlisten = onPlayerState((state) => {
+    const apply = (state: PlayerState) => {
       switch (state.name) {
         case "pause":
           setPaused(state.value);
@@ -38,7 +44,13 @@ export function PlayerSpike() {
           setFilename(state.value);
           break;
       }
-    });
+    };
+    const unlisten = onPlayerState(apply);
+    // Subscribe first, then read the state, so no change falls in between.
+    unlisten
+      .then(() => playerSnapshot())
+      .then((states) => states.forEach(apply))
+      .catch(console.error);
     return () => {
       unlisten.then((stop) => stop());
     };

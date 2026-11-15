@@ -13,6 +13,11 @@ export function playerCommand(name: string, args: string[] = []): Promise<void> 
   return invoke("player_command", { name, args });
 }
 
+/** Returns the current playback state, to fill in events missed before listening. */
+export function playerSnapshot(): Promise<PlayerState[]> {
+  return invoke<PlayerState[]>("player_snapshot");
+}
+
 /** Lists the spike fixtures found on disk. */
 export function playerFixtures(): Promise<string[]> {
   return invoke<string[]>("player_fixtures");

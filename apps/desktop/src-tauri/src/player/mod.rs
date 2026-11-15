@@ -154,6 +154,28 @@ pub fn player_command(
     with_mpv(&player, |mpv| mpv.command(&name, &args))
 }
 
+/// Returns the current playback state, for an interface that starts listening
+/// after playback has begun.
+#[tauri::command]
+pub fn player_snapshot(player: State<Player>) -> Result<Vec<PlayerState>, String> {
+    with_mpv(&player, |mpv| {
+        let mut states = vec![
+            PlayerState::Pause(mpv.get_property("pause")?),
+            PlayerState::Idle(mpv.get_property("idle-active")?),
+        ];
+        if let Ok(v) = mpv.get_property("filename") {
+            states.push(PlayerState::Filename(v));
+        }
+        if let Ok(v) = mpv.get_property("duration") {
+            states.push(PlayerState::Duration(v));
+        }
+        if let Ok(v) = mpv.get_property("time-pos") {
+            states.push(PlayerState::TimePos(v));
+        }
+        Ok(states)
+    })
+}
+
 /// Lists the fixtures produced by `scripts/make-video-fixtures.sh`.
 #[tauri::command]
 pub fn player_fixtures() -> Vec<String> {

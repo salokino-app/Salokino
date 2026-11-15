@@ -12,6 +12,7 @@ pub fn run() {
             commands::get_app_info,
             player::player_command,
             player::player_fixtures,
+            player::player_snapshot,
         ])
         .setup(|app| {
             // The window title comes from `productName` in tauri.conf.json,

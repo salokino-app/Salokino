@@ -1,6 +1,7 @@
 mod commands;
 mod events;
 mod player;
+mod speech;
 
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -13,6 +14,7 @@ pub fn run() {
             player::player_command,
             player::player_videos,
             player::player_snapshot,
+            speech::announce,
         ])
         .setup(|app| {
             // The window title comes from `productName` in tauri.conf.json,

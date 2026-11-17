@@ -3,9 +3,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   onPlayerState,
   playerCommand,
-  playerFixtures,
+  playerVideos,
   playerSnapshot,
   type PlayerState,
+  type VideoLibrary,
 } from "./api/player";
 
 function formatTime(seconds: number): string {
@@ -18,9 +19,13 @@ async function toggleFullscreen() {
   await window.setFullscreen(!(await window.isFullscreen()));
 }
 
+function refreshVideos(setLibrary: (library: VideoLibrary) => void) {
+  playerVideos().then(setLibrary).catch(console.error);
+}
+
 /** Overlay controls drawn by React over the libmpv video (spike for #41). */
 export function PlayerSpike() {
-  const [fixtures, setFixtures] = useState<string[]>([]);
+  const [library, setLibrary] = useState<VideoLibrary>({ dir: "", files: [] });
   const [paused, setPaused] = useState(true);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -28,7 +33,7 @@ export function PlayerSpike() {
   const [lastKey, setLastKey] = useState("");
 
   useEffect(() => {
-    playerFixtures().then(setFixtures).catch(console.error);
+    refreshVideos(setLibrary);
     const apply = (state: PlayerState) => {
       switch (state.name) {
         case "pause":
@@ -87,8 +92,17 @@ export function PlayerSpike() {
 
   return (
     <section className="player" aria-label="Player spike">
+      <p className="player__info">
+        Videos folder: {library.dir || "unknown"}{" "}
+        <button type="button" onClick={() => refreshVideos(setLibrary)}>
+          Refresh
+        </button>
+      </p>
+      {library.files.length === 0 && (
+        <p className="player__info">No video yet: drop files in the folder above, then Refresh.</p>
+      )}
       <ul className="player__fixtures">
-        {fixtures.map((path) => (
+        {library.files.map((path) => (
           <li key={path}>
             <button type="button" onClick={() => void playerCommand("loadfile", [path])}>
               {path.split(/[\\/]/).pop()}

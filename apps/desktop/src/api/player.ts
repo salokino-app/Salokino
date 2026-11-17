@@ -18,9 +18,12 @@ export function playerSnapshot(): Promise<PlayerState[]> {
   return invoke<PlayerState[]>("player_snapshot");
 }
 
-/** Lists the spike fixtures found on disk. */
-export function playerFixtures(): Promise<string[]> {
-  return invoke<string[]>("player_fixtures");
+/** The videos the player can open, and the folder they are read from. */
+export type VideoLibrary = { dir: string; files: string[] };
+
+/** Lists the videos dropped in the videos folder next to the app. */
+export function playerVideos(): Promise<VideoLibrary> {
+  return invoke<VideoLibrary>("player_videos");
 }
 
 /** Subscribes to playback property changes emitted by Rust. */

@@ -25,7 +25,7 @@ Playback must go through a real playback library and never through the browser's
 
 ## Spike results (#41)
 
-The prototype is in `apps/desktop/src-tauri/src/player/`. The fixtures come from `scripts/make-video-fixtures.sh`: a synthetic test pattern and tone, so they carry no rights issues. To reproduce, generate the fixtures, run `pnpm desktop:dev` and click a fixture. To start playback without clicking, set `SALOKINO_SPIKE_FILE=<path>`.
+The prototype is in `apps/desktop/src-tauri/src/player/`. The fixtures come from `scripts/make-video-fixtures.sh`: a synthetic test pattern and tone, so they carry no rights issues. To reproduce, generate the fixtures, run `pnpm desktop:dev` and click a fixture. Installed builds list the videos dropped in the `videos` folder next to the app (see the README). To start playback without clicking, set `SALOKINO_SPIKE_FILE=<path>`.
 
 ### Linux: option A works, through the render API
 

@@ -3,6 +3,11 @@
   "bundle": {
     "resources": {
       "lib/windows/libmpv-2.dll": "libmpv-2.dll"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
     }
   }
 }

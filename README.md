@@ -42,6 +42,11 @@ The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-ch
 * Linux: `chmod +x Salokino_*.AppImage && ./Salokino_*.AppImage`.
 * Windows: run `Salokino_*-setup.exe` and follow the installer.
 
+To test playback, drop video files in the `videos` folder, then click Refresh in the app. The app shows the folder path on screen:
+
+* Linux: next to the AppImage file, created on first launch.
+* Windows: in the install folder, next to `Salokino.exe` (`%LOCALAPPDATA%\Salokino\videos` by default), created by the installer.
+
 ## AI usage
 
 The team remains responsible for all delivered content, and every member must be able to explain the code. AI-generated content follows the same testing, review, repository cleanliness, security and licensing rules as other contributions. See the [AI usage convention](docs/conventions/ai-usage.md).

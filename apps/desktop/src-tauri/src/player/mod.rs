@@ -5,6 +5,7 @@
 mod linux;
 
 use std::{
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
 };
@@ -178,16 +179,66 @@ pub fn player_snapshot(player: State<Player>) -> Result<Vec<PlayerState>, String
     })
 }
 
-/// Lists the fixtures produced by `scripts/make-video-fixtures.sh`.
-#[tauri::command]
-pub fn player_fixtures() -> Vec<String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
+/// Name of the folder, next to the installed app, where testers drop videos.
+const VIDEOS_DIR_NAME: &str = "videos";
+
+/// Returns the videos folder: next to the AppImage file on Linux, next to
+/// `Salokino.exe` (the install folder) on Windows.
+pub fn videos_dir() -> Result<PathBuf, String> {
+    // Inside an AppImage the executable sits in a read-only mount, so the
+    // folder goes next to the `.AppImage` file itself.
+    let anchor = match std::env::var_os("APPIMAGE") {
+        Some(appimage) => PathBuf::from(appimage),
+        None => std::env::current_exe().map_err(|e| e.to_string())?,
+    };
+    let parent = anchor
+        .parent()
+        .ok_or("the executable has no parent folder")?;
+    Ok(parent.join(VIDEOS_DIR_NAME))
+}
+
+/// Creates the videos folder if it is missing. The Windows installer already
+/// creates it; on Linux there is no installer, so the app does it on launch.
+pub fn ensure_videos_dir() -> Result<PathBuf, String> {
+    let dir = videos_dir()?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// Lists the regular, non-hidden files of a folder, sorted by path.
+fn list_files(dir: &Path) -> Vec<String> {
     let mut files: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
         .map(|entry| entry.path().display().to_string())
         .collect();
     files.sort();
     files
+}
+
+/// The videos the player can open, and the folder they come from.
+#[derive(Serialize)]
+pub struct VideoLibrary {
+    pub dir: String,
+    pub files: Vec<String>,
+}
+
+/// Lists the videos dropped in the videos folder. Debug builds also list the
+/// fixtures produced by `scripts/make-video-fixtures.sh`.
+#[tauri::command]
+pub fn player_videos() -> Result<VideoLibrary, String> {
+    let dir = ensure_videos_dir()?;
+    #[allow(unused_mut)]
+    let mut files = list_files(&dir);
+    #[cfg(debug_assertions)]
+    files.extend(list_files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures"),
+    ));
+    Ok(VideoLibrary {
+        dir: dir.display().to_string(),
+        files,
+    })
 }

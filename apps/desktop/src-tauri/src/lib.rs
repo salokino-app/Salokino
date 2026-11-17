@@ -11,7 +11,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
             player::player_command,
-            player::player_fixtures,
+            player::player_videos,
             player::player_snapshot,
         ])
         .setup(|app| {
@@ -25,6 +25,9 @@ pub fn run() {
                 // The video is drawn by libmpv beneath the webview (ADR-015).
                 .transparent(true)
                 .build()?;
+            if let Err(error) = player::ensure_videos_dir() {
+                eprintln!("the videos folder could not be created: {error}");
+            }
             if let Err(error) = player::attach(app.handle(), &window) {
                 eprintln!("libmpv could not be attached: {error}");
             }

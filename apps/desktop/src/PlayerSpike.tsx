@@ -19,13 +19,22 @@ async function toggleFullscreen() {
   await window.setFullscreen(!(await window.isFullscreen()));
 }
 
-function refreshVideos(setLibrary: (library: VideoLibrary) => void) {
-  playerVideos().then(setLibrary).catch(console.error);
+function refreshVideos(
+  setLibrary: (library: VideoLibrary) => void,
+  setLibraryError: (error: string) => void,
+) {
+  playerVideos()
+    .then((library) => {
+      setLibrary(library);
+      setLibraryError("");
+    })
+    .catch((error) => setLibraryError(String(error)));
 }
 
 /** Overlay controls drawn by React over the libmpv video (spike for #41). */
 export function PlayerSpike() {
   const [library, setLibrary] = useState<VideoLibrary>({ dir: "", files: [] });
+  const [libraryError, setLibraryError] = useState("");
   const [paused, setPaused] = useState(true);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -33,7 +42,7 @@ export function PlayerSpike() {
   const [lastKey, setLastKey] = useState("");
 
   useEffect(() => {
-    refreshVideos(setLibrary);
+    refreshVideos(setLibrary, setLibraryError);
     const apply = (state: PlayerState) => {
       switch (state.name) {
         case "pause":
@@ -94,11 +103,12 @@ export function PlayerSpike() {
     <section className="player" aria-label="Player spike">
       <p className="player__info">
         Videos folder: {library.dir || "unknown"}{" "}
-        <button type="button" onClick={() => refreshVideos(setLibrary)}>
+        <button type="button" onClick={() => refreshVideos(setLibrary, setLibraryError)}>
           Refresh
         </button>
       </p>
-      {library.files.length === 0 && (
+      {libraryError && <p className="player__info">Videos folder error: {libraryError}</p>}
+      {!libraryError && library.files.length === 0 && (
         <p className="player__info">No video yet: drop files in the folder above, then Refresh.</p>
       )}
       <ul className="player__fixtures">

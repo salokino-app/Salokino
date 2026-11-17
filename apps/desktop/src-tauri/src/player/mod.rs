@@ -187,9 +187,12 @@ const VIDEOS_DIR_NAME: &str = "videos";
 pub fn videos_dir() -> Result<PathBuf, String> {
     // Inside an AppImage the executable sits in a read-only mount, so the
     // folder goes next to the `.AppImage` file itself.
-    let anchor = match std::env::var_os("APPIMAGE") {
-        Some(appimage) => PathBuf::from(appimage),
-        None => std::env::current_exe().map_err(|e| e.to_string())?,
+    // `APPIMAGE` is inherited by child processes, so it is trusted only when
+    // this executable really runs from the AppImage mount (`APPDIR`).
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let anchor = match (std::env::var_os("APPIMAGE"), std::env::var_os("APPDIR")) {
+        (Some(appimage), Some(appdir)) if exe.starts_with(&appdir) => PathBuf::from(appimage),
+        _ => exe,
     };
     let parent = anchor
         .parent()
@@ -197,8 +200,9 @@ pub fn videos_dir() -> Result<PathBuf, String> {
     Ok(parent.join(VIDEOS_DIR_NAME))
 }
 
-/// Creates the videos folder if it is missing. The Windows installer already
-/// creates it; on Linux there is no installer, so the app does it on launch.
+/// Creates the videos folder if it is missing. The app does it on every
+/// launch, since Linux has no installer; on Windows the installer also creates
+/// it, so it exists before the first launch.
 pub fn ensure_videos_dir() -> Result<PathBuf, String> {
     let dir = videos_dir()?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;

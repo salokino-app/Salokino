@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Builds
+dist/
+target/
+
+# Tauri generated schemas
+apps/desktop/src-tauri/gen/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.zed/
+.DS_Store
+*.log

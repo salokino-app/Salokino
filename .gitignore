@@ -12,6 +12,7 @@ apps/desktop/src-tauri/gen/
 .vscode/*
 !.vscode/extensions.json
 .idea/
+.zed/
 .DS_Store
 *.log
 apps/desktop/fixtures/

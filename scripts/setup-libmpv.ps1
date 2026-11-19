@@ -8,6 +8,7 @@
 
 $ErrorActionPreference = "Stop"
 
+# Keep in sync with scripts/setup-libmpv.sh.
 # Pinned build of mpv for Windows (GPL, x86_64), compatible with the GPL-3.0 licence (ADR-023).
 $Version = "20261115-git-3d73d07e6c"
 $File = "mpv-dev-x86_64-$Version.7z"

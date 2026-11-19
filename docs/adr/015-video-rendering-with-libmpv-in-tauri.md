@@ -59,5 +59,6 @@ Notes:
 
 * **Linux AppImage:** the Tauri bundler collects `libmpv.so.2` and its dependencies (FFmpeg, libplacebo, libass) on its own. The AppImage built on Debian 13 plays the fixtures. The CI build runs on Ubuntu 22.04, so the AppImage also runs on older distributions.
 * **Windows NSIS:** `scripts/setup-libmpv.ps1` downloads a pinned build of mpv for Windows (GPL, x86_64, checked against its SHA-256). It extracts `libmpv-2.dll`, and renames the MinGW import library `libmpv.dll.a` to `mpv.lib` for the MSVC linker. `build.rs` links against it and copies the DLL next to the executable for `pnpm desktop:dev`. `tauri.windows.conf.json` installs the DLL next to the app. Not tested yet.
+* **Windows NSIS from Linux:** `pnpm desktop:build:nsis:crossplatform` cross-builds the installer with `cargo-xwin`. `scripts/setup-libmpv.sh` is the Bash version of the PowerShell script and sets up the same files.
 * The builds on `zhongfly/mpv-winbuild` are only kept for about a month, so the pinned archive is mirrored in the `deps-libmpv-20261115` release of this repository. The repository is private, so the script reads the mirror through the `gh` CLI and falls back to the upstream link.
 * **Tab focus** between the overlay controls and **clean shutdown with the screen-reader focus** (#43).

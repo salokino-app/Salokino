@@ -7,7 +7,8 @@ fn main() {
     tauri_build::build()
 }
 
-/// Links against the libmpv from `scripts/setup-libmpv.ps1` and copies its DLL
+/// Links against the libmpv from `scripts/setup-libmpv.ps1` (or
+/// `scripts/setup-libmpv.sh` when cross-building from Linux) and copies its DLL
 /// next to the executable, so `pnpm desktop:dev` finds it. On Linux, libmpv
 /// comes from the system through pkg-config.
 fn setup_windows_libmpv() {
@@ -22,7 +23,7 @@ fn setup_windows_libmpv() {
     if !dll.exists() {
         panic!(
             "libmpv is missing: run `powershell -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1` \
-             from the repository root"
+             from the repository root (`scripts/setup-libmpv.sh` when cross-building from Linux)"
         );
     }
     println!("cargo:rustc-link-search=native={}", lib_dir.display());

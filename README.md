@@ -15,7 +15,7 @@ The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr
 * Node.js 24 and pnpm (`corepack enable`).
 * Ubuntu LTS: `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libmpv-dev`.
 * Windows 11: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload. WebView2 is preinstalled. Then, from the repository root, run `powershell -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1` to download libmpv.
-* Linux cross-building the Windows installer: `sudo apt install nsis lld llvm` (Ubuntu), then `rustup target add x86_64-pc-windows-msvc` and `cargo install --locked cargo-xwin`. The Windows libmpv files must also be in `apps/desktop/src-tauri/lib/windows/`, as set up by `scripts/setup-libmpv.ps1`.
+* Linux cross-building the Windows installer: `sudo apt install nsis lld llvm p7zip-full` (Ubuntu), then `rustup target add x86_64-pc-windows-msvc` and `cargo install --locked cargo-xwin`. Then run `scripts/setup-libmpv.sh` to download the Windows libmpv into `apps/desktop/src-tauri/lib/windows/`.
 
 ### Run, test and package
 

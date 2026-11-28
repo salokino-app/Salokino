@@ -11,6 +11,7 @@ on:
       - "pnpm-workspace.yaml"
       - ".npmrc"
       - "rust-toolchain.toml"
+      - "scripts/setup-libmpv.ps1"
       - ".github/workflows/desktop.yml"
   push:
     branches: [main]
@@ -57,7 +58,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libmpv-dev
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -67,6 +68,11 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Set up libmpv (Windows)
+        if: runner.os == 'Windows'
+        run: powershell -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! needs the built frontend before Clippy runs.
       - run: pnpm --filter desktop-app build

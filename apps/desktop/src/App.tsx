@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
+import { A11ySpike } from "./A11ySpike";
+import { PlayerSpike } from "./PlayerSpike";
 
 function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -20,7 +22,9 @@ function App() {
   }, []);
 
   return (
-    <main className="app">
+    // role="application": screen readers send every key to the app instead of
+    // using them for page navigation (browse mode), see ADR-019.
+    <main className="app" role="application" aria-label={info?.name ?? "Media centre"}>
       <h1>Hello World</h1>
       {info && (
         <p>
@@ -28,6 +32,8 @@ function App() {
         </p>
       )}
       <p>Running for {uptime} s</p>
+      <A11ySpike />
+      <PlayerSpike />
     </main>
   );
 }

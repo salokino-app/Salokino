@@ -5,6 +5,7 @@ import App from "./App";
 let emitUptime: (seconds: number) => void = () => {};
 
 vi.mock("./PlayerSpike", () => ({ PlayerSpike: () => null }));
+vi.mock("./A11ySpike", () => ({ A11ySpike: () => null }));
 
 vi.mock("./api/app", () => ({
   getAppInfo: vi.fn(() => Promise.resolve({ name: "Placeholder", version: "0.1.0" })),

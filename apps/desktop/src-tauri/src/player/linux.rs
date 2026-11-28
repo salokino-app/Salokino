@@ -73,6 +73,8 @@ pub fn attach(window: &WebviewWindow, mpv: Arc<Mpv>) -> Result<(), String> {
         .ok_or("the webview is not in the window yet")?;
 
     let area = gtk::GLArea::new();
+    // Keyboard focus and screen readers must stay in the webview (#43).
+    area.set_can_focus(false);
     let is_x11 = area.display().type_().name() == "GdkX11Display";
 
     area.connect_realize(move |area| {

@@ -1,0 +1,116 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PlayerState } from "../api/player";
+import { BAR_HIDE_MS, PlayerScreen } from "./PlayerScreen";
+
+const api = vi.hoisted(() => ({
+  emit: (_state: PlayerState) => {},
+  playerLoad: vi.fn(() => Promise.resolve()),
+  playerSeek: vi.fn(() => Promise.resolve()),
+  playerStop: vi.fn(() => Promise.resolve()),
+  playerTogglePause: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("../api/player", () => ({
+  playerLoad: api.playerLoad,
+  playerSeek: api.playerSeek,
+  playerStop: api.playerStop,
+  playerTogglePause: api.playerTogglePause,
+  onPlayerState: vi.fn((handler: (state: PlayerState) => void) => {
+    api.emit = handler;
+    return Promise.resolve(() => {});
+  }),
+}));
+
+const fullscreen = vi.hoisted(() => ({ value: false, set: vi.fn() }));
+
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    isFullscreen: () => Promise.resolve(fullscreen.value),
+    setFullscreen: (value: boolean) => {
+      fullscreen.set(value);
+      fullscreen.value = value;
+      return Promise.resolve();
+    },
+  }),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve()) }));
+
+async function renderPlayer(onBack = vi.fn()) {
+  const view = render(<PlayerScreen path="/videos/film.mkv" title="film" onBack={onBack} />);
+  await act(async () => {});
+  return { ...view, onBack };
+}
+
+describe("PlayerScreen", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fullscreen.value = false;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("loads the file and enters full screen", async () => {
+    await renderPlayer();
+    expect(api.playerLoad).toHaveBeenCalledWith("/videos/film.mkv");
+    expect(fullscreen.set).toHaveBeenCalledWith(true);
+  });
+
+  it("shows the title, position and duration", async () => {
+    await renderPlayer();
+    act(() => {
+      api.emit({ name: "duration", value: 5400 });
+      api.emit({ name: "time-pos", value: 75 });
+    });
+    expect(screen.getByText("film")).toBeInTheDocument();
+    expect(screen.getByText("1:15 / 1:30:00")).toBeInTheDocument();
+  });
+
+  it("maps keys to pause and seeks", async () => {
+    await renderPlayer();
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(api.playerTogglePause).toHaveBeenCalledTimes(1);
+    expect(api.playerSeek).toHaveBeenNthCalledWith(1, 10);
+    expect(api.playerSeek).toHaveBeenNthCalledWith(2, -60);
+  });
+
+  it("hides the bar while playing and shows it again on a key", async () => {
+    vi.useFakeTimers();
+    await renderPlayer();
+    const bar = screen.getByTestId("player-bar");
+    act(() => vi.advanceTimersByTime(BAR_HIDE_MS));
+    expect(bar).toHaveClass("player__bar--hidden");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(bar).not.toHaveClass("player__bar--hidden");
+  });
+
+  it("keeps the bar while paused", async () => {
+    vi.useFakeTimers();
+    await renderPlayer();
+    act(() => api.emit({ name: "pause", value: true }));
+    act(() => vi.advanceTimersByTime(BAR_HIDE_MS * 2));
+    expect(screen.getByTestId("player-bar")).not.toHaveClass("player__bar--hidden");
+  });
+
+  it("shows an error for an unreadable file and still goes back", async () => {
+    const { onBack } = await renderPlayer();
+    act(() => api.emit({ name: "error", value: "loading failed" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("This video cannot be played.");
+    fireEvent.keyDown(window, { key: " " });
+    expect(api.playerTogglePause).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it("stops playback and leaves full screen when closed", async () => {
+    const { unmount } = await renderPlayer();
+    unmount();
+    expect(api.playerStop).toHaveBeenCalled();
+    expect(fullscreen.set).toHaveBeenLastCalledWith(false);
+  });
+});

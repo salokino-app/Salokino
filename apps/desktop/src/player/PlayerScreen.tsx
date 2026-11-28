@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Announcer } from "../Announcer";
+import {
+  onPlayerState,
+  playerLoad,
+  playerSeek,
+  playerStop,
+  playerTogglePause,
+  type PlayerState,
+} from "../api/player";
+import { formatTime } from "./format";
+import { LONG_SEEK, SHORT_SEEK, playerAction } from "./keys";
+
+/** How long the bar stays on screen after the last key or mouse move. */
+export const BAR_HIDE_MS = 3000;
+
+/**
+ * Full-screen playback of one video. libmpv draws the video beneath the
+ * transparent webview; this screen only draws the bar over it.
+ */
+export function PlayerScreen({
+  path,
+  title,
+  onBack,
+}: {
+  path: string;
+  title: string;
+  onBack: () => void;
+}) {
+  const [paused, setPaused] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [error, setError] = useState("");
+  const [barVisible, setBarVisible] = useState(true);
+  const [activity, setActivity] = useState(0);
+  // Spoken by screen readers. Only discrete events go here, never the clock,
+  // which changes several times per second.
+  const [announcement, setAnnouncementState] = useState({ message: "", id: 0 });
+  const announce = useCallback(
+    (message: string) => setAnnouncementState((previous) => ({ message, id: previous.id + 1 })),
+    [],
+  );
+  const position$ = useRef(0);
+  const duration$ = useRef(0);
+
+  // Shows the bar again; the effect below hides it after a delay.
+  const wake = useCallback(() => {
+    setBarVisible(true);
+    setActivity((count) => count + 1);
+  }, []);
+
+  useEffect(() => {
+    const apply = (state: PlayerState) => {
+      switch (state.name) {
+        case "pause":
+          setPaused(state.value);
+          announce(state.value ? `Paused at ${formatTime(position$.current)}` : "Playing");
+          break;
+        case "time-pos":
+          position$.current = state.value;
+          setPosition(state.value);
+          break;
+        case "duration":
+          duration$.current = state.value;
+          setDuration(state.value);
+          break;
+        case "error":
+          setError(state.value);
+          break;
+      }
+    };
+    // Subscribe first, then load, so no state change is missed.
+    const unlisten = onPlayerState(apply);
+    unlisten
+      .then(() => playerLoad(path))
+      .then(() => announce(`Playing ${title}`))
+      .catch((reason: unknown) => setError(String(reason)));
+    return () => {
+      unlisten.then((stop) => stop());
+      void playerStop().catch(() => {});
+    };
+  }, [path, title, announce]);
+
+  // Enters full screen, and restores the previous mode when leaving.
+  useEffect(() => {
+    const window = getCurrentWindow();
+    let wasFullscreen: boolean | undefined;
+    window
+      .isFullscreen()
+      .then((value) => {
+        wasFullscreen = value;
+        return window.setFullscreen(true);
+      })
+      .catch(console.error);
+    return () => {
+      if (wasFullscreen === false) void window.setFullscreen(false).catch(console.error);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (paused || error) return;
+    const timer = setTimeout(() => setBarVisible(false), BAR_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [paused, error, activity]);
+
+  const seek = useCallback(
+    (seconds: number) => {
+      void playerSeek(seconds)
+        .then(() =>
+          // Let mpv report the new position before announcing it.
+          setTimeout(
+            () =>
+              announce(`${formatTime(position$.current)} of ${formatTime(duration$.current)}`),
+            300,
+          ),
+        )
+        .catch(console.error);
+    },
+    [announce],
+  );
+
+  const togglePause = useCallback(() => void playerTogglePause().catch(console.error), []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      // Keys typed in a form or a dialog belong to it, not to the player.
+      if (target instanceof HTMLElement && target.closest("input, dialog")) return;
+      const action = playerAction(event.key);
+      if (!action) return;
+      event.preventDefault();
+      wake();
+      if (action.type === "back") onBack();
+      else if (error) return;
+      else if (action.type === "toggle-pause") togglePause();
+      else seek(action.seconds);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [error, onBack, seek, togglePause, wake]);
+
+  const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+
+  return (
+    <section className="player" aria-label={`Player: ${title}`} onMouseMove={wake}>
+      {error ? (
+        <div className="player__error" role="alert">
+          <p className="player__error-title">This video cannot be played.</p>
+          <p className="player__error-detail">{error}</p>
+          <p>Press Back to return to the list.</p>
+        </div>
+      ) : null}
+      <div
+        className={`player__bar${barVisible ? "" : " player__bar--hidden"}`}
+        data-testid="player-bar"
+        aria-hidden={!barVisible}
+      >
+        <p className="player__title">{title}</p>
+        <div className="player__progress" aria-hidden="true">
+          <div className="player__progress-fill" style={{ width: `${progress}%` }} />
+        </div>
+        <div className="player__row">
+          <span className="player__time">
+            {formatTime(position)} / {formatTime(duration)}
+          </span>
+          {/* Mouse shortcuts; the keyboard uses the keys listed next to them. */}
+          <div className="player__buttons">
+            <button type="button" tabIndex={-1} onClick={() => seek(-LONG_SEEK)}>
+              −1 min
+            </button>
+            <button type="button" tabIndex={-1} onClick={() => seek(-SHORT_SEEK)}>
+              −10 s
+            </button>
+            <button type="button" tabIndex={-1} onClick={togglePause}>
+              {paused ? "Play" : "Pause"}
+            </button>
+            <button type="button" tabIndex={-1} onClick={() => seek(SHORT_SEEK)}>
+              +10 s
+            </button>
+            <button type="button" tabIndex={-1} onClick={() => seek(LONG_SEEK)}>
+              +1 min
+            </button>
+            <button type="button" tabIndex={-1} onClick={onBack}>
+              Back
+            </button>
+          </div>
+          <span className="player__hint">
+            Space: play/pause · ←/→: 10 s · ↓/↑: 1 min · Esc: back
+          </span>
+        </div>
+      </div>
+      <Announcer message={announcement.message} id={announcement.id} />
+    </section>
+  );
+}

@@ -24,26 +24,15 @@ body {
   text-shadow: 0 1px 3px #000;
 }
 
-.player__fixtures {
+.videos__list {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   list-style: none;
   padding: 0;
 }
 
-.player__bar {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  background: rgb(0 0 0 / 60%);
-}
-
-.player button {
+.videos button {
   padding: 8px 14px;
   border: 2px solid transparent;
   border-radius: 6px;
@@ -52,13 +41,104 @@ body {
   font: inherit;
 }
 
-.player button:focus-visible {
+.videos button:focus-visible {
   border-color: #ffd54a;
   outline: none;
 }
 
-.player__info {
-  margin-left: 12px;
+.app--player {
+  justify-content: flex-end;
+}
+
+.player {
+  position: fixed;
+  inset: 0;
+  cursor: default;
+}
+
+.player__bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 16px 32px 24px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 80%));
+  transition: opacity 300ms;
+}
+
+.player__bar--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.player__title {
+  margin: 0 0 8px;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.player__progress {
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 30%);
+}
+
+.player__progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #ffd54a;
+}
+
+.player__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.player__time {
+  font-variant-numeric: tabular-nums;
+}
+
+.player__buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.player__buttons button {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 15%);
+  color: inherit;
+  font: inherit;
+}
+
+.player__hint {
+  margin-left: auto;
+  opacity: 0.8;
+}
+
+.player__error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: 640px;
+  padding: 24px 32px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 85%);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.player__error-title {
+  margin-top: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.player__error-detail {
+  opacity: 0.7;
 }
 
 .visually-hidden {

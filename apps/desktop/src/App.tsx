@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
 import { A11ySpike } from "./A11ySpike";
-import { PlayerSpike } from "./PlayerSpike";
+import { PlayerScreen } from "./player/PlayerScreen";
+import { VideoList } from "./player/VideoList";
 
 function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [uptime, setUptime] = useState(0);
+  const [playing, setPlaying] = useState<{ path: string; title: string } | null>(null);
 
   useEffect(() => {
     getAppInfo()
@@ -21,6 +23,14 @@ function App() {
     };
   }, []);
 
+  if (playing) {
+    return (
+      <main className="app app--player" role="application" aria-label={info?.name ?? "Media centre"}>
+        <PlayerScreen path={playing.path} title={playing.title} onBack={() => setPlaying(null)} />
+      </main>
+    );
+  }
+
   return (
     // role="application": screen readers send every key to the app instead of
     // using them for page navigation (browse mode), see ADR-019.
@@ -33,7 +43,7 @@ function App() {
       )}
       <p>Running for {uptime} s</p>
       <A11ySpike />
-      <PlayerSpike />
+      <VideoList onPlay={(path, title) => setPlaying({ path, title })} />
     </main>
   );
 }

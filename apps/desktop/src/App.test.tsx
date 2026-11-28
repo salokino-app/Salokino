@@ -4,7 +4,7 @@ import App from "./App";
 
 let emitUptime: (seconds: number) => void = () => {};
 
-vi.mock("./PlayerSpike", () => ({ PlayerSpike: () => null }));
+vi.mock("./player/VideoList", () => ({ VideoList: () => null }));
 vi.mock("./A11ySpike", () => ({ A11ySpike: () => null }));
 
 vi.mock("./api/app", () => ({

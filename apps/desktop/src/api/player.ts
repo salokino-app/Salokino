@@ -6,11 +6,27 @@ export type PlayerState =
   | { name: "time-pos"; value: number }
   | { name: "duration"; value: number }
   | { name: "filename"; value: string }
-  | { name: "idle"; value: boolean };
+  | { name: "idle"; value: boolean }
+  | { name: "error"; value: string };
 
-/** Runs an mpv command through the `player_command` Tauri command. */
-export function playerCommand(name: string, args: string[] = []): Promise<void> {
-  return invoke("player_command", { name, args });
+/** Opens a file listed by `playerVideos` and plays it from the start. */
+export function playerLoad(path: string): Promise<void> {
+  return invoke("player_load", { path });
+}
+
+/** Pauses or resumes playback. */
+export function playerTogglePause(): Promise<void> {
+  return invoke("player_toggle_pause");
+}
+
+/** Moves the position by `seconds`, backwards when negative. */
+export function playerSeek(seconds: number): Promise<void> {
+  return invoke("player_seek", { seconds });
+}
+
+/** Stops playback and unloads the file. */
+export function playerStop(): Promise<void> {
+  return invoke("player_stop");
 }
 
 /** Returns the current playback state, to fill in events missed before listening. */

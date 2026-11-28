@@ -11,7 +11,10 @@ pub fn run() {
         .manage(player::Player::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
-            player::player_command,
+            player::player_load,
+            player::player_toggle_pause,
+            player::player_seek,
+            player::player_stop,
             player::player_videos,
             player::player_snapshot,
             speech::announce,

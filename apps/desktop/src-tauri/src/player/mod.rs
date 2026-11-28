@@ -1,5 +1,6 @@
-//! Spike for #41: libmpv draws the video natively inside the main window,
-//! beneath the transparent webview (ADR-015, option A).
+//! Video playback: libmpv draws the video natively inside the main window,
+//! beneath the transparent webview (ADR-015, option A). The interface drives
+//! it through a few typed commands and follows it through `player-state`.
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -32,6 +33,8 @@ pub enum PlayerState {
     Duration(f64),
     Filename(String),
     Idle(bool),
+    /// The file could not be opened or decoded; playback has stopped.
+    Error(String),
 }
 
 /// Returns the native handle that mpv draws into, passed as its `wid` option.
@@ -109,6 +112,11 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                     };
                     let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
                 }
+                // mpv reports a file it cannot play as a failed end-file event.
+                Some(Err(error)) => {
+                    let _ =
+                        app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Error(error.to_string()));
+                }
                 Some(Ok(Event::Shutdown)) => break,
                 _ => {}
             }
@@ -146,15 +154,45 @@ fn with_mpv<T>(
     f(mpv).map_err(|e| e.to_string())
 }
 
-/// Runs an mpv command, such as `loadfile`, `seek` or `cycle pause`.
+/// Opens a video from the videos folder and plays it from the start.
+///
+/// Only files listed by [`player_videos`] are accepted, so the interface
+/// cannot make mpv open an arbitrary path or URL.
 #[tauri::command]
-pub fn player_command(
-    player: State<Player>,
-    name: String,
-    args: Vec<String>,
-) -> Result<(), String> {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    with_mpv(&player, |mpv| mpv.command(&name, &args))
+pub fn player_load(player: State<Player>, path: String) -> Result<(), String> {
+    if !video_dirs()?
+        .iter()
+        .any(|dir| is_listed_in(dir, Path::new(&path)))
+    {
+        return Err(format!("not in the videos folder: {path}"));
+    }
+    with_mpv(&player, |mpv| {
+        mpv.command("loadfile", &[&path, "replace"])?;
+        mpv.set_property("pause", false)
+    })
+}
+
+/// Pauses or resumes playback.
+#[tauri::command]
+pub fn player_toggle_pause(player: State<Player>) -> Result<(), String> {
+    with_mpv(&player, |mpv| mpv.command("cycle", &["pause"]))
+}
+
+/// Moves the position by `seconds`, backwards when negative.
+#[tauri::command]
+pub fn player_seek(player: State<Player>, seconds: f64) -> Result<(), String> {
+    if !seconds.is_finite() {
+        return Err("the seek offset must be a number of seconds".into());
+    }
+    with_mpv(&player, |mpv| {
+        mpv.command("seek", &[&seconds.to_string(), "relative+exact"])
+    })
+}
+
+/// Stops playback and unloads the file.
+#[tauri::command]
+pub fn player_stop(player: State<Player>) -> Result<(), String> {
+    with_mpv(&player, |mpv| mpv.command("stop", &[]))
 }
 
 /// Returns the current playback state, for an interface that starts listening
@@ -209,6 +247,23 @@ pub fn ensure_videos_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Folders whose files can be played: the videos folder, plus the fixtures
+/// produced by `scripts/make-video-fixtures.sh` in debug builds.
+fn video_dirs() -> Result<Vec<PathBuf>, String> {
+    #[allow(unused_mut)]
+    let mut dirs = vec![ensure_videos_dir()?];
+    #[cfg(debug_assertions)]
+    dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures"));
+    Ok(dirs)
+}
+
+/// Tells whether `path` is one of the files [`list_files`] returns for `dir`.
+fn is_listed_in(dir: &Path, path: &Path) -> bool {
+    list_files(dir)
+        .iter()
+        .any(|listed| Path::new(listed) == path)
+}
+
 /// Lists the regular, non-hidden files of a folder, sorted by path.
 fn list_files(dir: &Path) -> Vec<String> {
     let mut files: Vec<String> = std::fs::read_dir(dir)
@@ -234,15 +289,56 @@ pub struct VideoLibrary {
 /// fixtures produced by `scripts/make-video-fixtures.sh`.
 #[tauri::command]
 pub fn player_videos() -> Result<VideoLibrary, String> {
-    let dir = ensure_videos_dir()?;
-    #[allow(unused_mut)]
-    let mut files = list_files(&dir);
-    #[cfg(debug_assertions)]
-    files.extend(list_files(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures"),
-    ));
+    let dirs = video_dirs()?;
     Ok(VideoLibrary {
-        dir: dir.display().to_string(),
-        files,
+        dir: dirs[0].display().to_string(),
+        files: dirs.iter().flat_map(|dir| list_files(dir)).collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("salokino-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn lists_visible_files_sorted() {
+        let dir = temp_dir("list");
+        for name in ["b.mkv", "a.mp4", ".hidden.mp4"] {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+        std::fs::create_dir(dir.join("folder")).unwrap();
+        let names: Vec<String> = list_files(&dir)
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["a.mp4", "b.mkv"]);
+    }
+
+    #[test]
+    fn accepts_only_listed_files() {
+        let dir = temp_dir("listed");
+        std::fs::write(dir.join("film.mp4"), b"").unwrap();
+        std::fs::write(dir.join(".hidden.mp4"), b"").unwrap();
+        assert!(is_listed_in(&dir, &dir.join("film.mp4")));
+        assert!(!is_listed_in(&dir, &dir.join(".hidden.mp4")));
+        assert!(!is_listed_in(&dir, &dir.join("missing.mp4")));
+        assert!(!is_listed_in(&dir, &dir.join("../film.mp4")));
+        assert!(!is_listed_in(
+            &dir,
+            Path::new("https://example.com/film.mp4")
+        ));
+    }
 }

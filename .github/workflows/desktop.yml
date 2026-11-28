@@ -89,3 +89,6 @@ jobs:
           name: desktop-${{ matrix.bundle }}
           path: ${{ matrix.artifact }}
           if-no-files-found: error
+          # Installers weigh up to 130 MB; keeping them 90 days fills the
+          # repository's artifact quota and later uploads fail.
+          retention-days: 7

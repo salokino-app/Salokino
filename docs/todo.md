@@ -8,7 +8,7 @@ Everything that must be reviewed or defined once the decisions are validated. Ea
 - [ ] **TODO-4 Themes**: define the two themes, the default theme being one of them, through backlog tasks. See [PD-003](project_decision/003-themes.md).
 - [ ] **TODO-5 15-minute test**: to discuss as a team (bootstrap per operating system, demo metadata cache, expected build time to state in the README). Compile time is not counted in the 15 minutes. See [PD-004](project_decision/004-contributor-onboarding-15-minutes.md).
 - [ ] **TODO-6 Performance budgets**: adjust the numbers (scan, rescan, focus, memory, startup) after measurements. See [ADR-022](adr/022-performance-measurement.md).
-- [ ] **TODO-7 Demo library**: choose at least 10 films, a series, 50 tracks and 3 podcasts, with at least one sung track with lyrics; verify the licence of every media; settle the Minecraft music question. See [PD-006](project_decision/006-demo-library.md).
+- [ ] **TODO-7 Demo library**: review the pinned selection and licence evidence, then accept [PD-006](project_decision/006-demo-library.md).
 - [ ] **TODO-8 Open technical decisions**: Rust server framework (axum, actix-web or warp, ADR-006) and mobile end-to-end tool (Detox or Maestro, ADR-013).
 - [ ] **TODO-9 Bonus ideas to keep in mind**: lyrics provider as an extension ([ADR-021](adr/021-lyrics-source.md)), Android share intent ([ADR-016](adr/016-send-to-tv.md)), weather widget ([PD-001](project_decision/001-delivered-extensions.md)).
 - [ ] **TODO-10 Organization**: there is no fixed specialization, so spread the issues between the 3 members.

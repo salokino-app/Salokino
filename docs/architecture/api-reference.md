@@ -65,3 +65,85 @@ When the API rejects an HTTPS request or a WSS handshake, it returns an HTTP err
 ```json
 {"error":{"code":"invalid_state","message":"Load media before seeking."}}
 ```
+
+## Navigation
+
+`POST /navigation` sends one key press to the TV's focused screen. The request is a JSON object with one `key` string. Arrows move focus, Enter activates the focused control, and Back invokes the current screen's back action. The TV returns `204 No Content` with an empty body after handling the key, including when focus is already at the edge. [Focus and text input](../adr/019-screen-reader-and-text-input.md)
+
+Run the command for the key you want to try. The examples use curl 7.82 or later. Each `--json` argument is the complete request body.
+
+```bash
+tv_curl --json '{"key":"up"}'    "$API_URL/navigation"
+tv_curl --json '{"key":"down"}'  "$API_URL/navigation"
+tv_curl --json '{"key":"left"}'  "$API_URL/navigation"
+tv_curl --json '{"key":"right"}' "$API_URL/navigation"
+tv_curl --json '{"key":"enter"}' "$API_URL/navigation"
+tv_curl --json '{"key":"back"}'  "$API_URL/navigation"
+```
+
+## Playback and volume
+
+| Method and path | Request body | Example success response |
+| --- | --- | --- |
+| `POST /playback/play` | Empty | `200 OK` · `{"state":"playing"}` |
+| `POST /playback/pause` | Empty | `200 OK` · `{"state":"paused"}` |
+| `PUT /playback/position` | `{"position_ms":30000}` | `200 OK` · `{"position_ms":30000}` |
+| `PUT /volume` | `{"volume":35}` | `200 OK` · `{"volume":35}` |
+
+Play resumes the current item or starts the first queue entry when the player is idle. Pause keeps the current position. Repeating either command after it succeeds returns the same state. Play with an empty queue and no current item, or pause with no current item, returns `409 invalid_state`.
+
+Seek sets an absolute position and preserves the playing or paused state. The response reports the position the player reached. An idle player or a non-seekable stream returns `409 invalid_state`. A negative or fractional position, or a position beyond a known duration, returns `422 invalid_argument`. Volume is an absolute integer from 0 through 100 and can be set while idle. Values outside that range or fractional values return `422 invalid_argument`.
+
+```bash
+tv_curl -X POST "$API_URL/playback/play"
+tv_curl -X POST "$API_URL/playback/pause"
+tv_curl -X PUT --json '{"position_ms":30000}' "$API_URL/playback/position"
+tv_curl -X PUT --json '{"volume":35}' "$API_URL/volume"
+```
+
+### Audio and subtitle tracks
+
+Call `GET /playback/tracks` with an empty request body after loading media. Use the returned IDs for that item and fetch them again when the media changes. Each list can be empty. A selected ID of `null` means no track of that kind is active.
+
+```bash
+tv_curl "$API_URL/playback/tracks"
+```
+
+Example `200 OK` response for media with English audio and optional French subtitles:
+
+```json
+{
+  "audio_tracks": [{"id":"aud_1","label":"English"}],
+  "subtitle_tracks": [{"id":"sub_1","label":"Français"}],
+  "audio_track_id": "aud_1",
+  "subtitle_track_id": null
+}
+```
+
+| Method and path | Request body | Example success response |
+| --- | --- | --- |
+| `PUT /playback/audio-track` | `{"track_id":"aud_1"}` | `200 OK` · `{"track_id":"aud_1"}` |
+| `PUT /playback/subtitle-track` | `{"track_id":"sub_1"}` | `200 OK` · `{"track_id":"sub_1"}` |
+| `PUT /playback/subtitle-track` (disable) | `{"track_id":null}` | `200 OK` · `{"track_id":null}` |
+
+Replace the example IDs with IDs from the corresponding list. Track operations return `409 invalid_state` with no current media. A string ID absent from the requested list returns `404 not_found`. Only the subtitle selector accepts `null`.
+
+```bash
+tv_curl -X PUT --json '{"track_id":"aud_1"}' "$API_URL/playback/audio-track"
+tv_curl -X PUT --json '{"track_id":"sub_1"}' "$API_URL/playback/subtitle-track"
+tv_curl -X PUT --json '{"track_id":null}' "$API_URL/playback/subtitle-track"
+```
+
+## Phone text input
+
+Focus an editable search field on the TV, then send `POST /input/text` with a JSON `text` string. The TV inserts the string at the caret, replacing any selected text. The field stays focused so the user can continue typing. Use the Enter navigation command to submit.
+
+```bash
+tv_curl --json '{"text":"Twinkle Twinkle"}' "$API_URL/input/text"
+```
+
+Success returns `204 No Content` with an empty body. If focus has moved to a button, read-only field, PIN field, or password field by the time the TV handles the request, it inserts nothing and returns `409 Conflict`. PINs and passwords go through their dedicated commands. [Interface rules](interfaces.md#shared-rules)
+
+```json
+{"error":{"code":"invalid_state","message":"Focus an editable text field on the TV."}}
+```

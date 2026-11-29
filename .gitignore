@@ -1,12 +1,36 @@
 # Dependencies
 node_modules/
+.pnpm-store/
 
-# Builds
+# Rust and frontend builds
 dist/
 target/
+coverage/
+*.tsbuildinfo
 
 # Tauri generated schemas
 apps/desktop/src-tauri/gen/
+
+# Android build outputs and caches
+/apps/mobile/android/**/build/
+/apps/mobile/android/**/.gradle/
+/apps/mobile/android/**/.kotlin/
+/apps/mobile/android/**/.cxx/
+
+# Local configuration and signing credentials
+.env
+.env.*
+!/.env.example
+.envrc
+/apps/mobile/android/local.properties
+/apps/mobile/android/**/keystore.properties
+*.key
+*.jks
+*.keystore
+!/apps/mobile/android/app/debug.keystore
+
+# Downloaded demo media
+/demo-library/
 
 # Editors and OS
 .vscode/*

@@ -33,6 +33,10 @@ The first `pnpm desktop:dev` compiles the Rust backend, which takes a few minute
 
 Installers are written to `target/release/bundle/`: an AppImage on Linux and an NSIS `-setup.exe` on Windows ([ADR-014](docs/adr/014-ci-and-package-delivery.md)). CI builds both on every pull request touching the desktop app and on every push to `main`; download them from the workflow run's artifacts.
 
+### Optional configuration
+
+You can run, test, and package the desktop app without a `.env` file. The root [`.env.example`](.env.example) lists `TMDB_API_KEY` for optional movie and TV metadata enrichment. The current app does not read this key. If you need a real key while developing the integration, keep it in a local `.env` file, which Git ignores.
+
 ### Product name
 
 The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.

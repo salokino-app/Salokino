@@ -20,8 +20,9 @@ Discovery:
 
 * Manual addition (address, share name, optional credentials) is mandatory; mDNS detection comes later, as a best effort.
 * The delays below can be changed after testing:
-  * 10 s to connect; a read blocked for more than 15 s shows "share slow or unreachable".
+  * Allow 10 s for connection, authentication and opening the share. A read that reaches its 15 s deadline shows "share slow or unreachable".
   * Four source states: online, offline, credentials refused, share not found (different from server unreachable).
+  * Map `STATUS_LOGON_FAILURE` during authentication to credentials refused and `STATUS_BAD_NETWORK_NAME` when opening the share to share not found. Map a transport disconnect to offline. Report failed media reads as stream errors and retry with a fresh SMB session. The [ADR-005 spike](005-network-media-source-protocol.md#spike-evidence) verified the source error categories and deadlines.
 * An offline source stays browsable from the SQLite cache; its items are greyed out, playing one shows a clear message, the application retries every 30 s and offers a "Retry" button.
 * A file moved during playback stops playback cleanly with a message and returns to the library; the incremental scan marks the file as missing.
 * Refused credentials are asked again with the on-screen keyboard (ADR-019).

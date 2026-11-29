@@ -271,3 +271,65 @@ unset exit_pin entry_pin
 Rust checks both applicable locks before changing profiles. A missing or incorrect required PIN returns `403 profile_restricted` and keeps the current profile, playback, and queue intact. An unknown or disabled target returns `404 not_found`. Selecting the already active profile succeeds without a switch.
 
 A successful switch saves the outgoing profile's progress, stops its playback, and exposes the incoming profile's queue. Every paired phone follows the new active profile, discards the previous library and queue views, and fetches fresh data. Any admin session ends on a switch. Admin actions require separate authentication. [Profiles and resume](../adr/017-profiles-resume-and-parental-control.md) · [Permission enforcement](users-and-permissions.md#enforcement)
+
+## Send media to the TV
+
+Both commands start the shared media on the TV. A `200 OK` means the player has started the new item, replacing any current playback. Upcoming queue entries retain their order. The TV applies the active profile's playback restrictions before starting the item. Sharing unrated media under a child profile returns `403 profile_restricted`. Use an adult profile to try the examples below. [Send to TV](../adr/016-send-to-tv.md) · [Profile restrictions](../adr/017-profiles-resume-and-parental-control.md)
+
+### Send a direct video link
+
+`POST /share/link` accepts a JSON object with one `url` string. Supply an absolute HTTP or HTTPS URL that the TV can fetch directly as video, such as an MP4, MKV, WebM, or HLS stream. The URL must work without browser cookies or a sign-in page. The paired-device token is only for the control API. The TV fetches the media without forwarding that token.
+
+This example uses the direct Big Buck Bunny video from the demo library. The TV needs network access to the media host. [Demo library manifest](../../scripts/demo-library/manifest.json)
+
+```bash
+tv_curl --json '{"url":"https://video.blender.org/download/web-videos/bf1f3fb5-b119-4f9f-9930-8e20e892b898-720.mp4"}' "$API_URL/share/link"
+```
+
+A successful request returns `200 OK` with the playback state.
+
+```json
+{"state":"playing"}
+```
+
+To try an unsupported link, send the watch page for the same video. A page that requires a player or extractor, an invalid URL, or an unsupported URL scheme returns `422 invalid_argument`. An unreachable media host returns `503 source_unavailable`.
+
+```bash
+tv_curl --include --json '{"url":"https://video.blender.org/videos/watch/bf1f3fb5-b119-4f9f-9930-8e20e892b898"}' "$API_URL/share/link"
+```
+
+Example `422 Unprocessable Content` response for a watch page:
+
+```json
+{"error":{"code":"invalid_argument","message":"Provide a direct video file or stream URL."}}
+```
+
+### Upload a song
+
+`POST /share/song` accepts `multipart/form-data` with one required file part named `file`. Send the original audio bytes and the filename. Curl supplies the multipart boundary. The v1 contract accepts MP3 (`audio/mpeg`), Ogg audio (`audio/ogg`), and PCM WAV (`audio/wav`), up to 100 MiB (104,857,600 file bytes). The TV checks the file content and plays the completed upload from temporary storage.
+
+Set `SONG` to a readable WAV file. For an MP3 or Ogg file, change the path and the part's media type together.
+
+```bash
+SONG='./song.wav'
+tv_curl --form "file=@${SONG};type=audio/wav" "$API_URL/share/song"
+```
+
+After the full upload arrives and playback starts, the server returns `200 OK`.
+
+```json
+{"state":"playing"}
+```
+
+To try a rejected upload without preparing a file, pipe plain text to curl as the file part. Even with a WAV filename and media type, the TV rejects the content with `415 Unsupported Media Type`.
+
+```bash
+printf 'This is plain text.\n' |
+  tv_curl --include --form 'file=@-;filename=song.wav;type=audio/wav' "$API_URL/share/song"
+```
+
+```json
+{"error":{"code":"unsupported_media_type","message":"Upload a supported audio file."}}
+```
+
+A missing file part returns `422 invalid_argument`. A file over the size limit returns `413 upload_too_large`. The TV discards partial or rejected uploads.

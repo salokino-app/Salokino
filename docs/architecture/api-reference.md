@@ -147,3 +147,127 @@ Success returns `204 No Content` with an empty body. If focus has moved to a but
 ```json
 {"error":{"code":"invalid_state","message":"Focus an editable text field on the TV."}}
 ```
+
+## Browse the library
+
+`GET /library/items` takes an empty request body and lists playable items visible to the TV's active profile. Use the optional `media_kind` query parameter to browse films (`film`), episodes (`episode`), music (`track`), or podcast episodes (`podcast_episode`). Omit it to browse all four. Each result carries the media reference to use in queue commands. [Media references and profile filtering](data-model-users.md#conventions)
+
+Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. A value of `null` marks the last page. An empty page returns `200 OK` with an empty `items` array. An unknown kind or invalid pagination value returns `422 invalid_argument`.
+
+```bash
+tv_curl "$API_URL/library/items?media_kind=track&limit=10&offset=0"
+```
+
+Example `200 OK` for a profile with one visible track:
+
+```json
+{
+  "items": [
+    {"media_kind":"track","media_id":"track_42","title":"Twinkle Twinkle Little Star"}
+  ],
+  "next_offset": null
+}
+```
+
+## Manage the queue
+
+The queue lists upcoming entries in playback order. Starting an entry moves it from the queue into current playback. Editing the upcoming queue leaves the current item playing. Phones controlling the same active profile share its queue.
+
+**Append an item.** Send the `media_kind` and `media_id` returned by the library to `POST /queue/entries`. Each successful POST appends one occurrence and returns `201 Created` with its new entry ID. Adding an item leaves playback in its current state. Unknown media returns `404 not_found`. A profile restriction returns `403 profile_restricted`.
+
+```bash
+tv_curl --json '{"media_kind":"track","media_id":"track_42"}' "$API_URL/queue/entries"
+```
+
+```json
+{"entry_id":"entry_7","media_kind":"track","media_id":"track_42"}
+```
+
+**Inspect the queue.** Call `GET /queue` with an empty body. To try reordering, append the same track a second time. Starting from an empty queue, the response then looks like this. Substitute your TV's entry IDs in the remaining commands.
+
+```bash
+tv_curl "$API_URL/queue"
+```
+
+`200 OK`:
+
+```json
+{
+  "entries": [
+    {"entry_id":"entry_7","media_kind":"track","media_id":"track_42"},
+    {"entry_id":"entry_8","media_kind":"track","media_id":"track_42"}
+  ]
+}
+```
+
+**Move an entry.** `PUT /queue/entries/{entry_id}/position` takes the desired zero-based position in the resulting queue. Moving the second occurrence to position 0 makes it the next item to play. The remaining entries keep their relative order.
+
+```bash
+tv_curl -X PUT --json '{"position":0}' "$API_URL/queue/entries/entry_8/position"
+```
+
+`200 OK`:
+
+```json
+{"entry_id":"entry_8","position":0}
+```
+
+**Remove an entry.** `DELETE /queue/entries/{entry_id}` takes an empty body and returns `204 No Content` with an empty body. This example removes the second occurrence added above. The first occurrence (`entry_7`) remains queued.
+
+```bash
+tv_curl -X DELETE "$API_URL/queue/entries/entry_8"
+```
+
+Move and remove return `404 not_found` if the entry is no longer in the active queue. A non-integer position or one outside the queue returns `422 invalid_argument`. Fetch the queue again if another phone changed it during editing.
+
+## Select the TV profile
+
+`GET /profiles` takes an empty body. It returns the enabled profiles in the TV picker and the active profile ID (`null` while the TV awaits its first selection). Each profile indicates whether opening it requires a PIN and whether leaving it requires a parental PIN. [Profile locks and parental control](data-model-users.md#field-dictionary)
+
+```bash
+tv_curl "$API_URL/profiles"
+```
+
+`200 OK`:
+
+```json
+{
+  "active_profile_id": "profile_kids",
+  "profiles": [
+    {"profile_id":"profile_kids","name":"Kids","requires_entry_pin":false,"requires_exit_pin":true},
+    {"profile_id":"profile_alex","name":"Alex","requires_entry_pin":true,"requires_exit_pin":false}
+  ]
+}
+```
+
+`PUT /profiles/active` selects the profile identified by `profile_id`. Include `exit_pin` when leaving a child profile and `entry_pin` when opening a locked profile. Both are JSON strings so leading zeroes are preserved. Omit each field when its check does not apply. For example, selecting Kids from Alex uses only the profile ID:
+
+```bash
+tv_curl -X PUT --json '{"profile_id":"profile_kids"}' "$API_URL/profiles/active"
+```
+
+`200 OK`:
+
+```json
+{"active_profile_id":"profile_kids"}
+```
+
+To switch from Kids to Alex, the request has the form `{"profile_id":"profile_alex","exit_pin":"0123","entry_pin":"0456"}`. Use the numeric PINs configured on your TV. The Bash example reads them at hidden prompts and sends the body through standard input.
+
+```bash
+read -r -s -p 'Kids exit PIN: ' exit_pin; printf '\n'
+read -r -s -p 'Alex entry PIN: ' entry_pin; printf '\n'
+printf '{"profile_id":"profile_alex","exit_pin":"%s","entry_pin":"%s"}' "$exit_pin" "$entry_pin" |
+  tv_curl -X PUT --json @- "$API_URL/profiles/active"
+unset exit_pin entry_pin
+```
+
+`200 OK`:
+
+```json
+{"active_profile_id":"profile_alex"}
+```
+
+Rust checks both applicable locks before changing profiles. A missing or incorrect required PIN returns `403 profile_restricted` and keeps the current profile, playback, and queue intact. An unknown or disabled target returns `404 not_found`. Selecting the already active profile succeeds without a switch.
+
+A successful switch saves the outgoing profile's progress, stops its playback, and exposes the incoming profile's queue. Every paired phone follows the new active profile, discards the previous library and queue views, and fetches fresh data. Any admin session ends on a switch. Admin actions require separate authentication. [Profiles and resume](../adr/017-profiles-resume-and-parental-control.md) · [Permission enforcement](users-and-permissions.md#enforcement)

@@ -333,3 +333,99 @@ printf 'This is plain text.\n' |
 ```
 
 A missing file part returns `422 invalid_argument`. A file over the size limit returns `413 upload_too_large`. The TV discards partial or rejected uploads.
+
+## Subscribe to TV events
+
+Open `GET /api/v1/events` over WSS using the paired device's bearer token and trusted TV certificate. The TV subscribes the phone to changes as soon as the upgrade succeeds (`101 Switching Protocols`). An invalid token returns HTTP `401` before the upgrade. The server sends one UTF-8 JSON object per WebSocket text message, followed by a newline inside the message so curl displays each event on its own line.
+
+Each object has an `event` name, an integer `revision`, and a `data` object. The TV assigns a strictly increasing revision to each published event and delivers events in that order on a connection. Values reflect the active profile's permissions. Event payloads omit PINs, tokens, private URLs, filesystem paths, and source credentials.
+
+### Try the stream in two terminals
+
+Run the [paired-device setup](#connect-a-paired-device) in both Bash terminals. In **terminal 1**, check that `curl --version` lists `wss` under Protocols. Start the listener and wait for the `101` response before sending a command. Keep it open for all six examples. Press Ctrl+C to stop listening.
+
+```bash
+tv_curl --http1.1 --dump-header - --no-buffer "$WSS_URL/events"
+```
+
+In **terminal 2**, try the actions below. The example sequence starts with an idle TV, an empty queue, volume 35, and a visible, seekable track longer than 30 seconds. Substitute IDs from your library and profile picker. Revisions, durations, and positions in the sample output are illustrative.
+
+**1. Queue changes · `queue.changed`.** Append the track. Terminal 1 receives the complete ordered list of upcoming entries. Reordering, removal, and advancing an entry into playback also publish this event. An empty queue has `entries: []`.
+
+```bash
+tv_curl --json '{"media_kind":"track","media_id":"track_42"}' "$API_URL/queue/entries"
+```
+
+```json
+{"event":"queue.changed","revision":41,"data":{"entries":[{"entry_id":"entry_7","media_kind":"track","media_id":"track_42"}]}}
+```
+
+**2. Current media · `media.changed`.** Start the queued track. The TV publishes its current media, the shortened queue, and the new playback state. Library items carry their media reference and title. For a shared link or upload, `origin` is `link` or `upload`, the title is a display label, and both library reference fields are `null`. When playback unloads the item, `data.media` is `null`.
+
+```bash
+tv_curl -X POST "$API_URL/playback/play"
+```
+
+```json
+{"event":"media.changed","revision":42,"data":{"media":{"origin":"library","media_kind":"track","media_id":"track_42","title":"Twinkle Twinkle Little Star"}}}
+```
+
+**3. Playback state · `playback.state`.** Pause the track. A change to the transport state (`idle`, `playing`, or `paused`) or the volume publishes both values together.
+
+```bash
+tv_curl -X POST "$API_URL/playback/pause"
+```
+
+```json
+{"event":"playback.state","revision":46,"data":{"state":"paused","volume":35}}
+```
+
+**4. Playback progress · `playback.progress`.** Seek while paused to see the resulting position. The TV also reports progress about once per second while playing and when the current media changes. An unknown duration is `null`. An idle player reports position 0 and duration `null`.
+
+```bash
+tv_curl -X PUT --json '{"position_ms":30000}' "$API_URL/playback/position"
+```
+
+```json
+{"event":"playback.progress","revision":47,"data":{"position_ms":30000,"duration_ms":120000}}
+```
+
+**5. Active profile · `profile.changed`.** From an adult profile, switch to another enabled, unlocked profile. For other lock combinations use the [profile selection examples](#select-the-tv-profile). On an actual switch, the TV sends this event before updates for the incoming profile. Each phone clears its outgoing profile views and refreshes state and library data for the new profile.
+
+```bash
+tv_curl -X PUT --json '{"profile_id":"profile_kids"}' "$API_URL/profiles/active"
+```
+
+```json
+{"event":"profile.changed","revision":48,"data":{"active_profile_id":"profile_kids"}}
+```
+
+**6. Source status · `source.status`.** To try recovery, start with a configured, offline test share visible to the active profile. While the curl listener is running, bring the test share online and let the TV retry. Terminal 1 receives the new status for that source. The four values are `online`, `offline`, `credentials_refused`, and `share_not_found`. [Network share failure handling](../adr/020-network-share-discovery-and-failures.md)
+
+```json
+{"event":"source.status","revision":55,"data":{"source_id":"source_2","status":"online"}}
+```
+
+### Refresh state after connecting or reconnecting
+
+`GET /state` over HTTPS takes an empty body and returns `200 OK` with one consistent snapshot. Its `revision` includes all changes through that point. In terminal 2, read the snapshot while terminal 1 is listening.
+
+```bash
+tv_curl "$API_URL/state"
+```
+
+Example after the profile switch and source recovery:
+
+```json
+{
+  "revision": 55,
+  "active_profile_id": "profile_kids",
+  "playback": {"state":"idle","volume":35},
+  "progress": {"position_ms":0,"duration_ms":null},
+  "media": null,
+  "entries": [],
+  "sources": [{"source_id":"source_2","status":"online"}]
+}
+```
+
+On first connect, reconnect, or a profile change, the phone buffers events from the open socket while fetching the snapshot. It installs the snapshot, discards buffered events at or below its revision, then applies newer events in arrival order. For example, if `GET /state` returns revision 55, a buffered source update at 55 is already included and an update at 56 must be applied. If the socket drops during the fetch, discard that fetch and buffer, reconnect, and repeat. The new snapshot covers changes missed during disconnection. [Shared interface rules](interfaces.md#shared-rules)

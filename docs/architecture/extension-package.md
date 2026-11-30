@@ -55,3 +55,18 @@ Use `content-source` for a content source, `information-provider` for an informa
   }
 }
 ```
+
+## Requested permissions
+
+At installation, the media center shows the permissions from the manifest to an admin for approval. If the admin declines, the extension stays inactive. If an update requests a new permission or network domain, the installed version remains in place until an admin approves the addition. See the [installation flow](flows.md) and the [permission data model](data-model-users.md#extension_permission).
+
+For each host call, Rust checks both the extension’s grants and the acting user’s access. It refuses calls that lack either authorization. For example, a library read by a child profile still applies that profile’s age restrictions. Background calls receive no admin privileges from the installer. See [users and permissions](users-and-permissions.md).
+
+| Manifest permission | What it allows | What it refuses |
+| --- | --- | --- |
+| `network:<domain>` | Make requests through the host to the named domain, such as `archive.org`. | Requests to any other hostname, including a subdomain or redirect destination, require a separate grant. |
+| `library.read` | Read library entries visible to the acting user, such as a film’s title. | Editing an entry or reading a film hidden from that profile. |
+| `playback.control` | Control the current playback session, for example to stop a film when a sleep timer expires. | Subscribing to playback events requires `playback.events`. |
+| `playback.events` | Receive playback notifications, such as a track ending. | Pausing or stopping playback requires `playback.control`. |
+| `storage` | Read and write the extension’s own persistent data within its storage quota. | Reading another extension’s data or opening arbitrary files on the device. |
+| `ui.home-widget` | Supply a declarative home-screen tile for the host to render. | Running extension code in the interface. A tile action that controls playback also requires `playback.control`. |

@@ -85,8 +85,8 @@ Rust checks every host call against both the extension’s grants and the acting
 | --- | --- | --- |
 | `network:<domain>` | Contact the named host, such as `archive.org`. | Contacting another host, including a subdomain or redirect target, without its own grant. |
 | `library.read` | Read library entries visible to the acting user, such as a film’s title. | Editing an entry or reading a film hidden from that profile. |
-| `playback.control` | Control the current playback session, for example to stop a film when a sleep timer expires. | Subscribing to playback events requires `playback.events`. |
-| `playback.events` | Receive playback notifications, such as a track ending. | Pausing or stopping playback requires `playback.control`. |
+| `playback.control` | Control the current playback session, for example to stop a film when a sleep timer expires. | Controlling another profile’s playback session. Subscribing to playback events requires `playback.events`. |
+| `playback.events` | Receive playback notifications, such as a track ending. | Receiving notifications about what another profile is playing. Pausing or stopping playback requires `playback.control`. |
 | `storage` | Read and write the extension’s own persistent data within its storage quota. | Reading another extension’s data or opening arbitrary files on the device. |
 | `ui.home-widget` | Supply a declarative home-screen tile for the host to render. | Running extension code in the interface. A tile action that controls playback also requires `playback.control`. |
 

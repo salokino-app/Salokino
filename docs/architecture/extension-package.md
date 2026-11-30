@@ -27,6 +27,7 @@ The sleep timer requests two permissions so it can show a home-screen widget and
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Salokino extension manifest",
   "type": "object",
+  "additionalProperties": false,
   "required": ["id", "name", "version", "author", "description", "type", "permissions", "entry"],
   "properties": {
     "id": {

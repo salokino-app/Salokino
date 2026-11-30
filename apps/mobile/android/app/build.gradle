@@ -1,3 +1,5 @@
+import org.apache.tools.ant.taskdefs.condition.Os
+
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
@@ -7,6 +9,8 @@ react {
     reactNativeDir = new File(modules, "react-native")
     codegenDir = new File(modules, "@react-native/codegen")
     cliFile = new File(modules, "react-native/cli.js")
+    def hermesBinary = Os.isFamily(Os.FAMILY_WINDOWS) ? "hermesc.exe" : "hermesc"
+    hermesCommand = new File(modules, "hermes-compiler/hermesc/%OS-BIN%/${hermesBinary}").absolutePath
 
     autolinkLibrariesWithApp()
 }

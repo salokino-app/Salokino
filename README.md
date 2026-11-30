@@ -52,13 +52,16 @@ The Android remote lives in `apps/mobile`. It supports **Android 7.0 (API 24) an
 
 ### Set up the Android tools
 
-Use Node 24.3 or newer in the 24.x line, the repository's pnpm version, and JDK 25.
+Use Node 24.3 or newer in the 24.x line and the repository's pnpm version.
+Install JDK 25 for the Gradle daemon and JDK 17 for the React Native app's compilation toolchain.
 In Android Studio's SDK Manager, install Android SDK Platform 37.0, Build-Tools 37.0.0,
 Platform-Tools, NDK 27.1.12297006, and CMake 3.22.1. For the emulator, also install
 Android Emulator and a phone system image compatible with your computer.
 Set `JAVA_HOME` to JDK 25 and `ANDROID_HOME` to the SDK Manager's Android SDK Location.
 Add the SDK's `platform-tools` directory to your PATH. Verify `java -version` and
-`adb version` in the terminal where you will run Gradle.
+`adb version` in the terminal where you will run Gradle. From `apps/mobile/android`,
+run `./gradlew -q javaToolchains` (PowerShell: `.\gradlew.bat -q javaToolchains`)
+and check that Gradle lists a JDK with language version 17.
 [React Native environment setup](https://reactnative.dev/docs/set-up-your-environment)
 
 ### Run on an emulator

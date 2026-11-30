@@ -160,6 +160,19 @@ An admin can install from the local catalogue or select a ZIP directly. For eith
 
 The host computes SHA-256 over the exact ZIP bytes it validates and installs. A catalogue install also requires the digest and manifest fields to match the catalogue entry. A selected ZIP needs no `index.json` and supplies no independent expected digest. On successful installation from either source, the host stores the computed digest in `installed_extension.package_sha256`.
 
+## Updates and reinstalls
+
+For either installation source, the host looks up the validated manifest `id`. A new ID starts a fresh installation. For an installed ID, compare the candidate version with the installed version using SemVer precedence. A release ranks above its prereleases, and build metadata does not affect precedence.
+
+| Candidate version | Host action |
+| --- | --- |
+| Higher precedence | Update after validation and any required permission approval. |
+| Equal precedence, matching ZIP digest | Report that the package is already installed. No reinstall is needed. |
+| Equal precedence, different ZIP digest | Reject the replacement, including a package that changes only build metadata. |
+| Lower precedence | Reject the downgrade. |
+
+If validation fails or an admin declines a new permission or network domain, the host keeps the installed version, its grants and its current enabled or disabled state.
+
 ## Lifecycle messages
 
 Use the extension’s display name for `{name}` and its newly installed version for `{version}`.

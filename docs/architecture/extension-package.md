@@ -173,6 +173,15 @@ For either installation source, the host looks up the validated manifest `id`. A
 
 If validation fails or an admin declines a new permission or network domain, the host keeps the installed version, its grants and its current enabled or disabled state.
 
+## Package rejection messages
+
+Show the applicable message when validation rejects a first install or an update. A first install creates no installed extension. On an update, the previously installed version stays available.
+
+| When to show the message | User-facing message |
+| --- | --- |
+| The ZIP’s SHA-256 differs from the catalogue entry. | Couldn’t install this package. Its checksum differs from the catalogue. |
+| The package fails another validation check, such as a missing or invalid manifest. | Couldn’t install this package. Choose a valid extension package compatible with this host. |
+
 ## Lifecycle messages
 
 Use the extension’s display name for `{name}` and its newly installed version for `{version}`.

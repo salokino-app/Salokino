@@ -270,7 +270,7 @@ Assuming a token of at least 256 random bits, a fast hash is enough and lets Rus
 | `id`                      | TEXT    | No       | Primary key: identifier from `manifest.json`.                                   | `org.salokino.weather`                  |
 | `name`                    | TEXT    | No       | Display name from the manifest.                                                 | `Weather`                               |
 | `version`                 | TEXT    | No       | Installed version (SemVer).                                                     | `1.2.0`                                 |
-| `package_sha256`          | TEXT    | No       | SHA-256 of the installed package, checked against the catalogue `index.json`.   | `3a7b...90cd`                           |
+| `package_sha256`          | TEXT    | No       | SHA-256 of the installed ZIP bytes. Catalogue installs also check `index.json`. | `3a7b...90cd`                           |
 | `install_path`            | TEXT    | No       | Folder holding the unpacked manifest and `.wasm` module.                        | `extensions/org.salokino.weather/1.2.0` |
 | `is_enabled`              | BOOLEAN | No       | Whether the extension runs.                                                     | `1`                                     |
 | `disabled_reason`         | TEXT    | Yes      | `user` or `failures`; empty while enabled.                                      | `failures`                              |

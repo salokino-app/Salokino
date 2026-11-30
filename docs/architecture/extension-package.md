@@ -154,6 +154,12 @@ sha256sum sleep-timer-1.0.0.zip
 
 </details>
 
+## Installation checks
+
+An admin can install from the local catalogue or select a ZIP directly. For either source, the host enforces the ZIP layout and size limits, validates the manifest against its schema, and checks that `entry` names a valid WebAssembly module compatible with the host. The same [permission approval rules](#requested-permissions) apply to both sources.
+
+The host computes SHA-256 over the exact ZIP bytes it validates and installs. A catalogue install also requires the digest and manifest fields to match the catalogue entry. A selected ZIP needs no `index.json` and supplies no independent expected digest. On successful installation from either source, the host stores the computed digest in `installed_extension.package_sha256`.
+
 ## Lifecycle messages
 
 Use the extension’s display name for `{name}` and its newly installed version for `{version}`.

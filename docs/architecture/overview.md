@@ -37,5 +37,6 @@ All but the "Mobile App" are part of the desktop app.
 | [Users and permissions](users-and-permissions.md) | Local accounts, admin/viewer roles and access checks.       |
 | [Data model: users](data-model-users.md)          | Profiles, progress, parental control, devices and settings. |
 | [Offline downloads](offline-downloads.md)         | Saving media locally through the Rust download manager.     |
+| [Extension package](extension-package.md)         | Manifest, permissions, ZIP layout and local catalogue.      |
 | [Main flows](flows.md)                            | Diagrams covering the main actions.                         |
 | [Open points](open-points.md)                     | Decisions and validation that needs to be resolved.         |

@@ -1,5 +1,7 @@
 # Extension package
 
+[<-- Overview](overview.md)
+
 ## Manifest
 
 Every package includes a `manifest.json`. Use a stable lowercase reverse-domain `id`, a SemVer `version`, and one of four types: `content-source`, `information-provider`, `widget` or `service`.

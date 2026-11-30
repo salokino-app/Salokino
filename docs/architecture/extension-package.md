@@ -56,8 +56,11 @@ The sleep timer requests two permissions so it can show a home-screen widget and
           {
             "type": "string",
             "maxLength": 261,
-            "description": "The network: prefix followed by a lowercase DNS hostname.",
-            "pattern": "^network:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+            "description": "The network: prefix followed by a lowercase DNS hostname. IP literals and numeric IPv4 address forms are forbidden.",
+            "pattern": "^network:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$",
+            "not": {
+              "pattern": "^network:(?:(?:[0-9]+|0x[0-9a-f]*)\\.){0,3}(?:[0-9]+|0x[0-9a-f]*)$"
+            }
           }
         ]
       }
@@ -89,6 +92,8 @@ Rust checks every host call against both the extension’s grants and the acting
 | `playback.events` | Receive playback notifications, such as a track ending. | Receiving notifications about what another profile is playing. Pausing or stopping playback requires `playback.control`. |
 | `storage` | Read and write the extension’s own persistent data within its storage quota. | Reading another extension’s data or opening arbitrary files on the device. |
 | `ui.home-widget` | Supply a declarative home-screen tile for the host to render. | Running extension code in the interface. A tile action that controls playback also requires `playback.control`. |
+
+For every network request, including each redirect, the host requires a grant for the exact destination hostname. Before opening a connection, it resolves the hostname and connects only to a globally routable unicast address from that lookup. A granted name that resolves only to private addresses is unreachable, and the same rule blocks a redirect to loopback.
 
 ## ZIP layout
 

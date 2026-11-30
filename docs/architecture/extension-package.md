@@ -140,3 +140,18 @@ sha256sum sleep-timer-1.0.0.zip
 ```
 
 </details>
+
+## Lifecycle messages
+
+Use the extension’s display name for `{name}` and its newly installed version for `{version}`.
+
+| State | When to show the message | User-facing message |
+| --- | --- | --- |
+| Installed | Installation succeeds after package validation and permission approval. | Installed {name}. |
+| Configured | The extension’s settings are saved successfully. | Saved settings for {name}. |
+| Updated | The new version replaces the previous one after any new permissions are approved. | Updated {name} to {version}. |
+| Disabled | An admin turns off the extension and leaves it installed. | Disabled {name}. |
+| Uninstalled | An admin removes the extension. | Uninstalled {name}. |
+| Stopped after failure | The host disables the extension after consecutive failed calls reach the limit. | {name} was disabled after repeated failures. You can keep using the media center. |
+
+The provisional limit is three consecutive failed calls, pending measurement. See [ADR-018](../adr/018-extension-system-design.md).

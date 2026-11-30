@@ -4,6 +4,8 @@
 
 Every package includes a `manifest.json`. Use a stable lowercase reverse-domain `id`, a SemVer `version`, and one of four types: `content-source`, `information-provider`, `widget` or `service`.
 
+The `type` field identifies the extension’s role. A `widget` can be installed with an empty `permissions` list. To supply a home-screen tile, it must request `ui.home-widget` and an admin must grant it.
+
 The sleep timer requests two permissions so it can show a home-screen widget and stop playback.
 
 ```json

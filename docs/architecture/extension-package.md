@@ -177,22 +177,22 @@ If validation fails or an admin declines a new permission or network domain, the
 
 Show the applicable message when validation rejects a first install or an update. A first install creates no installed extension. On an update, the previously installed version stays available.
 
-| When to show the message | User-facing message |
-| --- | --- |
-| The ZIP’s SHA-256 differs from the catalogue entry. | Couldn’t install this package. Its checksum differs from the catalogue. |
-| The package fails another validation check, such as a missing or invalid manifest. | Couldn’t install this package. Choose a valid extension package compatible with this host. |
+| When to show the message | Translation key | English message |
+| --- | --- | --- |
+| The ZIP’s SHA-256 differs from the catalogue entry. | `extensions.rejection.checksumMismatch` | Couldn’t install this package. Its checksum differs from the catalogue. |
+| The package fails another validation check, such as a missing or invalid manifest. | `extensions.rejection.invalidPackage` | Couldn’t install this package. Choose a valid extension package compatible with this host. |
 
 ## Lifecycle messages
 
-Use the extension’s display name for `{name}` and its newly installed version for `{version}`.
+Use the extension’s display name for `{name}` and its newly installed version for `{version}`. For the uninstall message, keep the display name before removing the installed record.
 
-| State | When to show the message | User-facing message |
-| --- | --- | --- |
-| Installed | Installation succeeds after package validation and permission approval. | Installed {name}. |
-| Configured | The extension’s settings are saved successfully. | Saved settings for {name}. |
-| Updated | The new version replaces the previous one after any new permissions are approved. | Updated {name} to {version}. |
-| Disabled | An admin turns off the extension and leaves it installed. | Disabled {name}. |
-| Uninstalled | An admin removes the extension. | Uninstalled {name}. |
-| Stopped after failure | The host disables the extension after consecutive failed calls reach the limit. | {name} was disabled after repeated failures. You can keep using the media center. |
+| State | When to show the message | Translation key | English message |
+| --- | --- | --- | --- |
+| Installed | Installation succeeds after package validation and permission approval. | `extensions.lifecycle.installed` | Installed {name}. |
+| Configured | The extension’s settings are saved successfully. | `extensions.lifecycle.configured` | Saved settings for {name}. |
+| Updated | The new version replaces the previous one after any new permissions are approved. | `extensions.lifecycle.updated` | Updated {name} to {version}. |
+| Disabled | An admin turns off the extension and leaves it installed. | `extensions.lifecycle.disabled` | Disabled {name}. |
+| Uninstalled | An admin removes the extension. | `extensions.lifecycle.uninstalled` | Uninstalled {name}. |
+| Stopped after failure | The host disables the extension after consecutive failed calls reach the limit. | `extensions.lifecycle.stoppedAfterFailure` | {name} was disabled after repeated failures. You can keep using the media center. |
 
 The provisional limit is three consecutive failed calls, pending measurement. See [ADR-018](../adr/018-extension-system-design.md).

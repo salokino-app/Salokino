@@ -97,7 +97,9 @@ For every network request, including each redirect, the host requires a grant fo
 
 ## ZIP layout
 
-Place `manifest.json` and the module named by `entry` at the ZIP root. Filenames are case-sensitive. The host rejects a package if either file is missing or appears more than once.
+Place `manifest.json` and the module named by `entry` at the ZIP root as regular files. The host matches each stored filename exactly, including case, before extracting any files. It rejects missing, duplicate or extra entries, directories, links, absolute paths and names containing either directory separator (`/` or `\`).
+
+The complete ZIP file may be at most 16 MiB (16,777,216 bytes), including headers. The two files together may expand to at most 32 MiB (33,554,432 bytes). The host counts the ZIP bytes as it reads the archive and the actual output bytes as it decompresses both files. It stops and rejects the package as soon as either limit is exceeded.
 
 ```text
 sleep-timer-1.0.0.zip

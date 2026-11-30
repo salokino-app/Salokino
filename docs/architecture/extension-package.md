@@ -109,13 +109,14 @@ sleep-timer-1.0.0.zip
 
 ## Local catalogue
 
-Place `index.json` beside the ZIPs. Its `packages` array contains one entry per ZIP. All six fields in the example are required.
+Place `index.json` beside the ZIPs. Its `packages` array contains one entry per ZIP. Each entry requires all seven fields shown below. The host uses `id` to look up the extension in [`installed_extension`](data-model-users.md#installed_extension).
 
 ```json
 {
   "packages": [
     {
       "file": "sleep-timer-1.0.0.zip",
+      "id": "org.salokino.sleep-timer",
       "name": "Sleep Timer",
       "version": "1.0.0",
       "description": "Stops playback when the timer expires.",
@@ -127,10 +128,10 @@ Place `index.json` beside the ZIPs. Its `packages` array contains one entry per 
 ```
 
 - `file` is a single filename ending in `.zip`, relative to the catalogue folder.
-- Copy `name`, `version`, `description` and the set of `permissions` from the manifest. Use `[]` for an extension that requests no permissions.
+- Copy `id`, `name`, `version` and `description` exactly from the manifest. Include the same set of `permissions`. Use `[]` for an extension that requests no permissions.
 - `sha256` is the digest of the complete ZIP, written as 64 lowercase hexadecimal characters. Recompute it after repackaging.
 
-Before installing or updating, the host verifies the digest, then checks the four copied fields against the manifest. It rejects the package if either check fails.
+Before installing or updating from the catalogue, the host verifies the digest, then compares the five copied fields with the manifest inside the ZIP. It rejects the package if the digest or any copied field differs.
 
 <details>
 <summary>Reproduce the example checksum</summary>

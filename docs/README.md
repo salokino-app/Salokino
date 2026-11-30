@@ -17,6 +17,7 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 ## Architecture
 
 * [Overview](architecture/overview.md): components, interfaces and application flows.
+* [Remote control API](architecture/api-reference.md) covers HTTPS commands, WebSocket events and curl examples.
 * [Repository layout](architecture/repository-layout.md): folder roles, workspaces and naming rules.
 
 ## Team conventions

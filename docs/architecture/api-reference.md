@@ -4,9 +4,9 @@ A paired phone sends HTTPS commands and receives WebSocket events (WSS) on the T
 
 ## Connect a paired device
 
-Use the TV hostname on its certificate, its advertised port, and the PEM certificate verified during pairing. Send the device token as `Authorization: Bearer <device-token>` on HTTPS requests and the WSS handshake. The TV enforces the active profile’s permissions and parental controls. [Pairing flow](flows.md#pair-a-phone) · [Users and permissions](users-and-permissions.md)
+During pairing, the phone verifies and pins the TV certificate’s fingerprint. The pairing specification will define how the phone obtains the certificate and connects to the advertised host. [Pairing flow](flows.md#pair-a-phone) · [Pairing specification (#14)](https://github.com/salokino-app/Salokino/issues/14)
 
-In each Bash terminal, set the address and certificate path for your TV and enter the token at the hidden prompt.
+The curl examples require a PEM copy of the verified TV certificate, a hostname covered by that certificate, and the TV’s advertised port. In each Bash terminal, set the address and certificate path for your TV and enter the token at the hidden prompt. Send the device token as `Authorization: Bearer <device-token>` on HTTPS requests and the WSS handshake. The TV enforces the active profile’s permissions and parental controls. [Users and permissions](users-and-permissions.md)
 
 ```bash
 TV_ADDRESS='salokino.local:8443'
@@ -27,7 +27,7 @@ The examples use curl 7.82 or later for `--json`. Add `--include` to see HTTP st
 ## Shared conventions
 
 - Paths in the reference are relative to `/api/v1`. JSON requests and responses use `application/json` and UTF-8. The song upload uses multipart form data and returns JSON. An empty body contains zero bytes.
-- JSON field names use `snake_case`. Treat IDs as opaque strings and reuse the values the TV returns. A media ID identifies a library item. A queue entry ID identifies one occurrence of that item in the queue.
+- JSON field names use `snake_case`. The TV serializes integer database keys as JSON strings. Treat IDs as opaque and reuse the values the TV returns. A media ID identifies a library item. A queue entry ID identifies one occurrence of that item in the queue.
 - Playback positions and durations use integer milliseconds from the start of the media. Fields carrying these values end in `_ms`. Volume is an integer percentage from 0 (silent) to 100 (full volume).
 
 ## Error responses
@@ -45,6 +45,7 @@ HTTPS requests and WSS handshakes use the same JSON error body. Branch on `error
 | 413 Content Too Large | `upload_too_large` | The song exceeds the server's upload limit. |
 | 415 Unsupported Media Type | `unsupported_media_type` | The request uses an unsupported content type or audio file format. |
 | 422 Unprocessable Content | `invalid_argument` | The body parses, but a required field is missing or a value is invalid. |
+| 429 Too Many Requests | `too_many_attempts` | A required profile PIN is in cooldown. `Retry-After` gives the remaining time in seconds. |
 | 500 Internal Server Error | `internal_error` | An unexpected server failure prevented completion. |
 | 503 Service Unavailable | `source_unavailable` | The media source is temporarily unreachable. |
 
@@ -142,7 +143,7 @@ Success returns `204 No Content` with an empty body. If focus has moved to a but
 
 `GET /library/items` takes an empty request body and lists playable items visible to the TV's active profile. Use the optional `media_kind` query parameter to browse films (`film`), episodes (`episode`), music (`track`), or podcast episodes (`podcast_episode`). Omit it to browse all four. Each result carries the media reference to use in queue commands. [Media references and profile filtering](data-model-users.md#conventions)
 
-Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. The last page has `next_offset: null`. An empty page has `items: []`. An unknown kind or invalid pagination value returns `422 invalid_argument`.
+In v1, browsing returns a flat list without search or hierarchy. Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. The last page has `next_offset: null`. An empty page has `items: []`. An unknown kind or invalid pagination value returns `422 invalid_argument`.
 
 ```bash
 tv_curl "$API_URL/library/items?media_kind=track&limit=10&offset=0"
@@ -161,7 +162,7 @@ Example `200 OK` for a profile with one visible track:
 
 ## Manage the queue
 
-The active profile’s queue lists upcoming entries in playback order. Starting an entry removes it from the queue. Editing the queue leaves the current item playing.
+The TV’s playback queue lists upcoming entries in playback order. Starting an entry removes it from the queue. Editing the queue leaves the current item playing.
 
 **Append an item.** Send the `media_kind` and `media_id` returned by the library to `POST /queue/entries`. Each POST adds one occurrence and returns `201 Created` with its new entry ID. Use Play to start playback. Unknown media returns `404 not_found`. A profile restriction returns `403 profile_restricted`.
 
@@ -258,9 +259,11 @@ unset exit_pin entry_pin
 {"active_profile_id":"profile_alex"}
 ```
 
-A missing or incorrect required PIN returns `403 profile_restricted` before any state changes. An unknown or disabled target returns `404 not_found`. Selecting the active profile again succeeds.
+A missing or incorrect required PIN returns `403 profile_restricted` and leaves the active profile unchanged. The TV counts consecutive incorrect attempts for each profile’s entry and exit PIN separately, across all paired devices. The fifth incorrect attempt starts a 60-second cooldown. During that cooldown, any request requiring that PIN returns `429 too_many_attempts` with the remaining seconds in `Retry-After`. The count resets when the PIN is verified or the cooldown expires.
 
-Switching saves progress, stops playback, and ends the admin session. Each paired phone refreshes its library and queue for the new profile. Admin actions require separate authentication. [Profiles and resume](../adr/017-profiles-resume-and-parental-control.md) · [Permission enforcement](users-and-permissions.md#enforcement)
+An unknown or disabled target returns `404 not_found`. Selecting the active profile again succeeds.
+
+Switching saves progress, stops playback, and ends the admin session. Each paired phone refreshes the library and fetches the current TV queue. Queue behavior on profile switch is tracked separately. Admin actions require separate authentication. [Profiles and resume](../adr/017-profiles-resume-and-parental-control.md) · [Permission enforcement](users-and-permissions.md#enforcement) · [Queue behavior (#78)](https://github.com/salokino-app/Salokino/issues/78)
 
 ## Send media to the TV
 

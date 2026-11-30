@@ -34,6 +34,7 @@ All but the "Mobile App" are part of the desktop app.
 | [Components](components.md)                       | Responsibilities, runtimes and ADR links.                   |
 | [Repository layout](repository-layout.md)         | Folder roles, workspace boundaries and naming rules.        |
 | [Interfaces](interfaces.md)                       | Tauri commands, events and shared rules.                    |
+| [Remote control API](api-reference.md)            | HTTPS commands, WebSocket events and curl examples.         |
 | [Users and permissions](users-and-permissions.md) | Local accounts, admin/viewer roles and access checks.       |
 | [Data model: users](data-model-users.md)          | Profiles, progress, parental control, devices and settings. |
 | [Offline downloads](offline-downloads.md)         | Saving media locally through the Rust download manager.     |

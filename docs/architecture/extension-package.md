@@ -82,3 +82,18 @@ sleep-timer-1.0.0.zip
 ```
 
 The host validates the root manifest against the schema above, then looks up the exact filename in `entry`. Each required filename must identify one file. A missing or duplicate match rejects the package before activation. For example, if the archive contains only `Timer.wasm` or only `modules/timer.wasm` alongside that manifest, the lookup for `timer.wasm` fails.
+
+## Local catalogue
+
+A catalogue folder holds `index.json` alongside the ZIPs it lists. The index is a JSON object with a required `packages` array. Each element describes one ZIP file and requires all six fields below. An empty catalogue is `{"packages": []}`.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `file` | string | The ZIP filename relative to the folder containing `index.json`, for example `sleep-timer-1.0.0.zip`. Use a single filename ending in `.zip` with no directory components. |
+| `name` | string | Display name from the packaged manifest. |
+| `version` | string | SemVer version from the packaged manifest. |
+| `description` | string | Description from the packaged manifest. |
+| `permissions` | array of strings | The same set of requested permissions as the manifest, each listed once. Use `[]` for an extension that requests none. |
+| `sha256` | string | SHA-256 digest of the complete ZIP file as stored on disk, encoded as 64 lowercase hexadecimal characters. Recompute it after repackaging. |
+
+When installing or updating from the catalogue, the host reads the selected ZIP and verifies its digest against `sha256` before unpacking it. It rejects the package if the digest is missing, malformed or different. It then validates the packaged manifest and checks its name, version, description and requested permissions against the listing. A mismatch prevents installation or update.

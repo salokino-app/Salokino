@@ -70,3 +70,15 @@ For each host call, Rust checks both the extension’s grants and the acting use
 | `playback.events` | Receive playback notifications, such as a track ending. | Pausing or stopping playback requires `playback.control`. |
 | `storage` | Read and write the extension’s own persistent data within its storage quota. | Reading another extension’s data or opening arbitrary files on the device. |
 | `ui.home-widget` | Supply a declarative home-screen tile for the host to render. | Running extension code in the interface. A tile action that controls playback also requires `playback.control`. |
+
+## ZIP layout
+
+Place `manifest.json` and the compiled WebAssembly module at the root of the ZIP. The sleep timer archive below pairs a manifest declaring `"entry": "timer.wasm"` with its module.
+
+```text
+sleep-timer-1.0.0.zip
+├── manifest.json
+└── timer.wasm
+```
+
+The host validates the root manifest against the schema above, then looks up the exact filename in `entry`. Each required filename must identify one file. A missing or duplicate match rejects the package before activation. For example, if the archive contains only `Timer.wasm` or only `modules/timer.wasm` alongside that manifest, the lookup for `timer.wasm` fails.

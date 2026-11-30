@@ -2,11 +2,25 @@
 
 ## Manifest
 
-Every extension ships a `manifest.json`. The media center uses its `id` to recognize the same extension across updates. Choose a stable, lowercase reverse-domain identifier such as `org.salokino.sleep-timer`. The `name` is the label users see and can change between releases. The installed extension record stores the identifier, display name and SemVer version. See the [users and profiles data model](data-model-users.md#installed_extension).
+Every package includes a `manifest.json`. Use a stable lowercase reverse-domain `id`, a SemVer `version`, and one of four types: `content-source`, `information-provider`, `widget` or `service`.
 
-Use `content-source` for a content source, `information-provider` for an information provider, `widget` for a home-screen widget and `service` for a service. Set `entry` to the case-sensitive filename of the WebAssembly module at the ZIP root. List each requested permission once, or use `[]` if the extension needs none. A network request in the manifest names one domain, for example `network:archive.org`. See [ADR-018](../adr/018-extension-system-design.md).
+The sleep timer requests two permissions so it can show a home-screen widget and stop playback.
 
-### JSON Schema (Draft 2020-12)
+```json
+{
+  "id": "org.salokino.sleep-timer",
+  "name": "Sleep Timer",
+  "version": "1.0.0",
+  "author": "Salokino",
+  "description": "Stops playback when the timer expires.",
+  "type": "widget",
+  "permissions": ["playback.control", "ui.home-widget"],
+  "entry": "timer.wasm"
+}
+```
+
+<details>
+<summary>Manifest JSON Schema (Draft 2020-12)</summary>
 
 ```json
 {
@@ -56,15 +70,17 @@ Use `content-source` for a content source, `information-provider` for an informa
 }
 ```
 
+</details>
+
 ## Requested permissions
 
-At installation, the media center shows the permissions from the manifest to an admin for approval. If the admin declines, the extension stays inactive. If an update requests a new permission or network domain, the installed version remains in place until an admin approves the addition. See the [installation flow](flows.md) and the [permission data model](data-model-users.md#extension_permission).
+An admin approves the requested permissions at installation. Declining leaves the extension inactive. If an update adds a permission or network domain, the previous version stays installed until an admin approves the change. See the [permission data model](data-model-users.md#extension_permission).
 
-For each host call, Rust checks both the extension’s grants and the acting user’s access. It refuses calls that lack either authorization. For example, a library read by a child profile still applies that profile’s age restrictions. Background calls receive no admin privileges from the installer. See [users and permissions](users-and-permissions.md).
+Rust checks every host call against both the extension’s grants and the acting user’s access, including age restrictions. Background calls receive no admin privileges from the installer. See [users and permissions](users-and-permissions.md) and [ADR-018](../adr/018-extension-system-design.md).
 
 | Manifest permission | What it allows | What it refuses |
 | --- | --- | --- |
-| `network:<domain>` | Make requests through the host to the named domain, such as `archive.org`. | Requests to any other hostname, including a subdomain or redirect destination, require a separate grant. |
+| `network:<domain>` | Contact the named host, such as `archive.org`. | Contacting another host, including a subdomain or redirect target, without its own grant. |
 | `library.read` | Read library entries visible to the acting user, such as a film’s title. | Editing an entry or reading a film hidden from that profile. |
 | `playback.control` | Control the current playback session, for example to stop a film when a sleep timer expires. | Subscribing to playback events requires `playback.events`. |
 | `playback.events` | Receive playback notifications, such as a track ending. | Pausing or stopping playback requires `playback.control`. |
@@ -73,7 +89,7 @@ For each host call, Rust checks both the extension’s grants and the acting use
 
 ## ZIP layout
 
-Place `manifest.json` and the compiled WebAssembly module at the root of the ZIP. The sleep timer archive below pairs a manifest declaring `"entry": "timer.wasm"` with its module.
+Place `manifest.json` and the module named by `entry` at the ZIP root. Filenames are case-sensitive. The host rejects a package if either file is missing or appears more than once.
 
 ```text
 sleep-timer-1.0.0.zip
@@ -81,19 +97,46 @@ sleep-timer-1.0.0.zip
 └── timer.wasm
 ```
 
-The host validates the root manifest against the schema above, then looks up the exact filename in `entry`. Each required filename must identify one file. A missing or duplicate match rejects the package before activation. For example, if the archive contains only `Timer.wasm` or only `modules/timer.wasm` alongside that manifest, the lookup for `timer.wasm` fails.
-
 ## Local catalogue
 
-A catalogue folder holds `index.json` alongside the ZIPs it lists. The index is a JSON object with a required `packages` array. Each element describes one ZIP file and requires all six fields below. An empty catalogue is `{"packages": []}`.
+Place `index.json` beside the ZIPs. Its `packages` array contains one entry per ZIP. All six fields in the example are required.
 
-| Field | JSON type | Meaning |
-| --- | --- | --- |
-| `file` | string | The ZIP filename relative to the folder containing `index.json`, for example `sleep-timer-1.0.0.zip`. Use a single filename ending in `.zip` with no directory components. |
-| `name` | string | Display name from the packaged manifest. |
-| `version` | string | SemVer version from the packaged manifest. |
-| `description` | string | Description from the packaged manifest. |
-| `permissions` | array of strings | The same set of requested permissions as the manifest, each listed once. Use `[]` for an extension that requests none. |
-| `sha256` | string | SHA-256 digest of the complete ZIP file as stored on disk, encoded as 64 lowercase hexadecimal characters. Recompute it after repackaging. |
+```json
+{
+  "packages": [
+    {
+      "file": "sleep-timer-1.0.0.zip",
+      "name": "Sleep Timer",
+      "version": "1.0.0",
+      "description": "Stops playback when the timer expires.",
+      "permissions": ["playback.control", "ui.home-widget"],
+      "sha256": "9010cfe5244b3ee1f88840a4204fa7af562e7050f1c065cae26ae3cc6a903a75"
+    }
+  ]
+}
+```
 
-When installing or updating from the catalogue, the host reads the selected ZIP and verifies its digest against `sha256` before unpacking it. It rejects the package if the digest is missing, malformed or different. It then validates the packaged manifest and checks its name, version, description and requested permissions against the listing. A mismatch prevents installation or update.
+- `file` is a single filename ending in `.zip`, relative to the catalogue folder.
+- Copy `name`, `version`, `description` and the set of `permissions` from the manifest. Use `[]` for an extension that requests no permissions.
+- `sha256` is the digest of the complete ZIP, written as 64 lowercase hexadecimal characters. Recompute it after repackaging.
+
+Before installing or updating, the host verifies the digest, then checks the four copied fields against the manifest. It rejects the package if either check fails.
+
+<details>
+<summary>Reproduce the example checksum</summary>
+
+On Linux, save the manifest above exactly as shown, with LF line endings and a final newline. These commands build the example ZIP with fixed timestamps and an empty WebAssembly module in place of the timer implementation.
+
+```sh
+python3 - <<'PYTHON'
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo
+
+with ZipFile("sleep-timer-1.0.0.zip", "w") as archive:
+    archive.writestr(ZipInfo("manifest.json"), Path("manifest.json").read_bytes())
+    archive.writestr(ZipInfo("timer.wasm"), bytes.fromhex("0061736d01000000"))
+PYTHON
+sha256sum sleep-timer-1.0.0.zip
+```
+
+</details>

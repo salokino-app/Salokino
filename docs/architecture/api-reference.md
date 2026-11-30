@@ -1,12 +1,12 @@
 # Remote control API reference
 
-This v1 contract is for developers building the phone remote and the media center. A paired phone sends commands over HTTPS and receives state changes over an authenticated WebSocket (WSS). Both use the LAN host and port advertised by the TV and the path prefix `/api/v1`. [Remote-control transport](../adr/006-remote-control-transport.md) · [LAN discovery](../adr/007-mdns-zeroconf.md)
+A paired phone sends HTTPS commands and receives WebSocket events (WSS) on the TV’s advertised LAN host and port. Both use `/api/v1`. [Remote-control transport](../adr/006-remote-control-transport.md) · [LAN discovery](../adr/007-mdns-zeroconf.md)
 
 ## Connect a paired device
 
-For the curl examples, use the DNS name covered by the TV certificate, the advertised port, a PEM copy of the TV's self-signed certificate whose fingerprint you verified during pairing, and the token issued to the device. Send `Authorization: Bearer <device-token>` on each HTTPS request and on the initial WSS upgrade request. The token identifies the device. Rust applies the TV's active profile, permissions, and parental controls to each command. [Pairing flow](flows.md#pair-a-phone) · [Users and permissions](users-and-permissions.md)
+Use the TV hostname on its certificate, its advertised port, and the PEM certificate verified during pairing. Send the device token as `Authorization: Bearer <device-token>` on HTTPS requests and the WSS handshake. The TV enforces the active profile’s permissions and parental controls. [Pairing flow](flows.md#pair-a-phone) · [Users and permissions](users-and-permissions.md)
 
-Run this setup once per Bash terminal. Replace the sample address, port, and certificate path with the values for your TV. Enter the token at the hidden prompt.
+In each Bash terminal, set the address and certificate path for your TV and enter the token at the hidden prompt.
 
 ```bash
 TV_ADDRESS='salokino.local:8443'
@@ -22,7 +22,7 @@ tv_curl() {
 }
 ```
 
-Use `tv_curl --include` in place of `tv_curl` in an HTTPS example to see its status line and headers alongside the response body.
+The examples use curl 7.82 or later for `--json`. Add `--include` to see HTTP status and headers. To try the API end to end, follow the [quick start](#quick-start-from-library-to-playback).
 
 ## Shared conventions
 
@@ -32,7 +32,7 @@ Use `tv_curl --include` in place of `tv_curl` in an HTTPS example to see its sta
 
 ## Error responses
 
-When the API rejects an HTTPS request or a WSS handshake, it returns an HTTP error status and a JSON body with two required strings. Clients branch on the stable `error.code`. The human-readable `error.message` can change. Messages omit device tokens, PINs, and source credentials.
+HTTPS requests and WSS handshakes use the same JSON error body. Branch on `error.code` (stable string). Display `error.message` (human-readable string). Messages omit credentials.
 
 | HTTP status | `error.code` | When the client receives it |
 | --- | --- | --- |
@@ -48,29 +48,19 @@ When the API rejects an HTTPS request or a WSS handshake, it returns an HTTP err
 | 500 Internal Server Error | `internal_error` | An unexpected server failure prevented completion. |
 | 503 Service Unavailable | `source_unavailable` | The media source is temporarily unreachable. |
 
-**401 · Revoked device token** — Pair the device again.
+Example response bodies:
 
-```json
-{"error":{"code":"invalid_token","message":"Pair this device again to control the TV."}}
-```
-
-**403 · Profile restriction** — The current profile cannot play the requested item.
-
-```json
-{"error":{"code":"profile_restricted","message":"Playback is restricted for the active profile."}}
-```
-
-**409 · Playback state conflict** — A paired device requested a seek while the player was idle.
-
-```json
-{"error":{"code":"invalid_state","message":"Load media before seeking."}}
-```
+| HTTP status | JSON body |
+| --- | --- |
+| 401 | `{"error":{"code":"invalid_token","message":"Pair this device again to control the TV."}}` |
+| 403 | `{"error":{"code":"profile_restricted","message":"Playback is restricted for the active profile."}}` |
+| 409 | `{"error":{"code":"invalid_state","message":"Load media before seeking."}}` |
 
 ## Navigation
 
 `POST /navigation` sends one key press to the TV's focused screen. The request is a JSON object with one `key` string. Arrows move focus, Enter activates the focused control, and Back invokes the current screen's back action. The TV returns `204 No Content` with an empty body after handling the key, including when focus is already at the edge. [Focus and text input](../adr/019-screen-reader-and-text-input.md)
 
-Run the command for the key you want to try. The examples use curl 7.82 or later. Each `--json` argument is the complete request body.
+Run one line per key press.
 
 ```bash
 tv_curl --json '{"key":"up"}'    "$API_URL/navigation"
@@ -92,7 +82,7 @@ tv_curl --json '{"key":"back"}'  "$API_URL/navigation"
 
 Play resumes the current item or starts the first queue entry when the player is idle. Pause keeps the current position. Repeating either command after it succeeds returns the same state. Play with an empty queue and no current item, or pause with no current item, returns `409 invalid_state`.
 
-Seek sets an absolute position and preserves the playing or paused state. The response reports the position the player reached. An idle player or a non-seekable stream returns `409 invalid_state`. A negative or fractional position, or a position beyond a known duration, returns `422 invalid_argument`. Volume is an absolute integer from 0 through 100 and can be set while idle. Values outside that range or fractional values return `422 invalid_argument`.
+Seek sets an absolute position and preserves the playing or paused state. The response reports the position the player reached. An idle player or a non-seekable stream returns `409 invalid_state`. A negative or fractional position, or a position beyond a known duration, returns `422 invalid_argument`. Volume can be set while idle. Fractional values or values outside 0–100 return `422 invalid_argument`.
 
 ```bash
 tv_curl -X POST "$API_URL/playback/play"
@@ -152,7 +142,7 @@ Success returns `204 No Content` with an empty body. If focus has moved to a but
 
 `GET /library/items` takes an empty request body and lists playable items visible to the TV's active profile. Use the optional `media_kind` query parameter to browse films (`film`), episodes (`episode`), music (`track`), or podcast episodes (`podcast_episode`). Omit it to browse all four. Each result carries the media reference to use in queue commands. [Media references and profile filtering](data-model-users.md#conventions)
 
-Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. A value of `null` marks the last page. An empty page returns `200 OK` with an empty `items` array. An unknown kind or invalid pagination value returns `422 invalid_argument`.
+Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. The last page has `next_offset: null`. An empty page has `items: []`. An unknown kind or invalid pagination value returns `422 invalid_argument`.
 
 ```bash
 tv_curl "$API_URL/library/items?media_kind=track&limit=10&offset=0"
@@ -171,9 +161,9 @@ Example `200 OK` for a profile with one visible track:
 
 ## Manage the queue
 
-The queue lists upcoming entries in playback order. Starting an entry moves it from the queue into current playback. Editing the upcoming queue leaves the current item playing. Phones controlling the same active profile share its queue.
+The active profile’s queue lists upcoming entries in playback order. Starting an entry removes it from the queue. Editing the queue leaves the current item playing.
 
-**Append an item.** Send the `media_kind` and `media_id` returned by the library to `POST /queue/entries`. Each successful POST appends one occurrence and returns `201 Created` with its new entry ID. Adding an item leaves playback in its current state. Unknown media returns `404 not_found`. A profile restriction returns `403 profile_restricted`.
+**Append an item.** Send the `media_kind` and `media_id` returned by the library to `POST /queue/entries`. Each POST adds one occurrence and returns `201 Created` with its new entry ID. Use Play to start playback. Unknown media returns `404 not_found`. A profile restriction returns `403 profile_restricted`.
 
 ```bash
 tv_curl --json '{"media_kind":"track","media_id":"track_42"}' "$API_URL/queue/entries"
@@ -268,13 +258,13 @@ unset exit_pin entry_pin
 {"active_profile_id":"profile_alex"}
 ```
 
-Rust checks both applicable locks before changing profiles. A missing or incorrect required PIN returns `403 profile_restricted` and keeps the current profile, playback, and queue intact. An unknown or disabled target returns `404 not_found`. Selecting the already active profile succeeds without a switch.
+A missing or incorrect required PIN returns `403 profile_restricted` before any state changes. An unknown or disabled target returns `404 not_found`. Selecting the active profile again succeeds.
 
-A successful switch saves the outgoing profile's progress, stops its playback, and exposes the incoming profile's queue. Every paired phone follows the new active profile, discards the previous library and queue views, and fetches fresh data. Any admin session ends on a switch. Admin actions require separate authentication. [Profiles and resume](../adr/017-profiles-resume-and-parental-control.md) · [Permission enforcement](users-and-permissions.md#enforcement)
+Switching saves progress, stops playback, and ends the admin session. Each paired phone refreshes its library and queue for the new profile. Admin actions require separate authentication. [Profiles and resume](../adr/017-profiles-resume-and-parental-control.md) · [Permission enforcement](users-and-permissions.md#enforcement)
 
 ## Send media to the TV
 
-Both commands start the shared media on the TV. A `200 OK` means the player has started the new item, replacing any current playback. Upcoming queue entries retain their order. The TV applies the active profile's playback restrictions before starting the item. Sharing unrated media under a child profile returns `403 profile_restricted`. Use an adult profile to try the examples below. [Send to TV](../adr/016-send-to-tv.md) · [Profile restrictions](../adr/017-profiles-resume-and-parental-control.md)
+Both commands return `200 OK` once the shared item starts playing. It replaces current playback and preserves the upcoming queue. Use an adult profile for the examples. A child profile cannot play unrated media (`403 profile_restricted`). [Send to TV](../adr/016-send-to-tv.md) · [Profile restrictions](../adr/017-profiles-resume-and-parental-control.md)
 
 ### Send a direct video link
 
@@ -286,7 +276,7 @@ This example uses the direct Big Buck Bunny video from the demo library. The TV 
 tv_curl --json '{"url":"https://video.blender.org/download/web-videos/bf1f3fb5-b119-4f9f-9930-8e20e892b898-720.mp4"}' "$API_URL/share/link"
 ```
 
-A successful request returns `200 OK` with the playback state.
+**200 OK**
 
 ```json
 {"state":"playing"}
@@ -315,7 +305,7 @@ SONG='./song.wav'
 tv_curl --form "file=@${SONG};type=audio/wav" "$API_URL/share/song"
 ```
 
-After the full upload arrives and playback starts, the server returns `200 OK`.
+**200 OK**
 
 ```json
 {"state":"playing"}
@@ -336,11 +326,11 @@ A missing file part returns `422 invalid_argument`. A file over the size limit r
 
 ## Subscribe to TV events
 
-Open `GET /api/v1/events` over WSS using the paired device's bearer token and trusted TV certificate. The TV subscribes the phone to changes as soon as the upgrade succeeds (`101 Switching Protocols`). An invalid token returns HTTP `401` before the upgrade. The server sends one UTF-8 JSON object per WebSocket text message, followed by a newline inside the message so curl displays each event on its own line.
+Open `GET /events` over WSS using the paired device's bearer token and trusted TV certificate. A successful upgrade (`101 Switching Protocols`) starts the stream. An invalid token returns `401`. Each WebSocket text message contains one UTF-8 JSON object ending with a newline so curl prints one event per line.
 
 Each object has an `event` name, an integer `revision`, and a `data` object. The TV assigns a strictly increasing revision to each published event and delivers events in that order on a connection. Values reflect the active profile's permissions. Event payloads omit PINs, tokens, private URLs, filesystem paths, and source credentials.
 
-### Try the stream in two terminals
+### Quick start: from library to playback
 
 Run the [paired-device setup](#connect-a-paired-device) in both Bash terminals. In **terminal 1**, check that `curl --version` lists `wss` under Protocols. Start the listener and wait for the `101` response before sending a command. Keep it open for all six examples. Press Ctrl+C to stop listening.
 
@@ -348,7 +338,13 @@ Run the [paired-device setup](#connect-a-paired-device) in both Bash terminals. 
 tv_curl --http1.1 --dump-header - --no-buffer "$WSS_URL/events"
 ```
 
-In **terminal 2**, try the actions below. The example sequence starts with an idle TV, an empty queue, volume 35, and a visible, seekable track longer than 30 seconds. Substitute IDs from your library and profile picker. Revisions, durations, and positions in the sample output are illustrative.
+In **terminal 2**, start with an active profile, an idle TV, and an empty queue. Browse for a playable track:
+
+```bash
+tv_curl "$API_URL/library/items?media_kind=track"
+```
+
+Use a returned `media_id` in the append command below, then run Play. Terminal 1 should show the queue entry appear, the track become current, and the state change to `playing`. That completes the quick start. The remaining examples exercise other events. IDs and revisions are illustrative.
 
 **1. Queue changes · `queue.changed`.** Append the track. Terminal 1 receives the complete ordered list of upcoming entries. Reordering, removal, and advancing an entry into playback also publish this event. An empty queue has `entries: []`.
 
@@ -380,7 +376,7 @@ tv_curl -X POST "$API_URL/playback/pause"
 {"event":"playback.state","revision":46,"data":{"state":"paused","volume":35}}
 ```
 
-**4. Playback progress · `playback.progress`.** Seek while paused to see the resulting position. The TV also reports progress about once per second while playing and when the current media changes. An unknown duration is `null`. An idle player reports position 0 and duration `null`.
+**4. Playback progress · `playback.progress`.** For a seekable track longer than 30 seconds, seek while paused to see the resulting position. The TV also reports progress about once per second while playing and when the current media changes. An unknown duration is `null`. An idle player reports position 0 and duration `null`.
 
 ```bash
 tv_curl -X PUT --json '{"position_ms":30000}' "$API_URL/playback/position"
@@ -428,4 +424,4 @@ Example after the profile switch and source recovery:
 }
 ```
 
-On first connect, reconnect, or a profile change, the phone buffers events from the open socket while fetching the snapshot. It installs the snapshot, discards buffered events at or below its revision, then applies newer events in arrival order. For example, if `GET /state` returns revision 55, a buffered source update at 55 is already included and an update at 56 must be applied. If the socket drops during the fetch, discard that fetch and buffer, reconnect, and repeat. The new snapshot covers changes missed during disconnection. [Shared interface rules](interfaces.md#shared-rules)
+On connect, reconnect, or profile switch, buffer incoming events while fetching the snapshot. Install it and apply only buffered events with a higher revision, in arrival order. If the socket drops during the fetch, discard that attempt and repeat on the new connection. [Shared interface rules](interfaces.md#shared-rules)

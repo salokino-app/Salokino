@@ -72,6 +72,9 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         init.set_option("vo", "libmpv")?;
         init.set_option("hwdec", "auto-safe")?;
         init.set_option("keep-open", "yes")?;
+        // ADR-016: only direct media URLs. Without this, mpv hands web pages
+        // to yt-dlp when it is installed.
+        init.set_option("ytdl", "no")?;
         init.set_option("idle", "yes")?;
         // The React interface handles all input and on-screen controls.
         init.set_option("input-default-bindings", "no")?;

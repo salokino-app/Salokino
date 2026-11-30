@@ -131,6 +131,8 @@ Place `index.json` beside the ZIPs. Its `packages` array contains one entry per 
 - Copy `id`, `name`, `version` and `description` exactly from the manifest. Include the same set of `permissions`. Use `[]` for an extension that requests no permissions.
 - `sha256` is the digest of the complete ZIP, written as 64 lowercase hexadecimal characters. Recompute it after repackaging.
 
+A trusted catalogue digest detects accidental or deliberate changes to the ZIP. Anyone who can replace both the ZIP and `index.json` can supply a matching digest for the replacement.
+
 Before installing or updating from the catalogue, the host verifies the digest, then compares the five copied fields with the manifest inside the ZIP. It rejects the package if the digest or any copied field differs.
 
 <details>

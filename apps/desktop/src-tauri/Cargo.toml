@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Desktop media centre"
 license = "GPL-3.0-only"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 
 [lib]
 name = "desktop_app_lib"
@@ -24,4 +24,4 @@ dirs = "7"
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"
+gtk = "0.19"

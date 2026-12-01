@@ -381,9 +381,9 @@ In **terminal 2**, start with an active profile, an idle TV, and an empty queue.
 tv_curl "$API_URL/library/items?media_kind=track"
 ```
 
-Use a returned `media_id` in the append command below, then run Play. Terminal 1 should show the queue entry appear, the track become current, and the state change to `playing`. That completes the quick start. The remaining examples exercise other events. IDs and revisions are illustrative.
+Choose a track from the response. In terminal 2, run the commands in examples 1 and 2 once each, in order. IDs and revisions in the examples are illustrative.
 
-**1. Queue changes · `queue.changed`.** Append the track. Terminal 1 receives the complete ordered list of upcoming entries. Reordering, removal, and advancing an entry into playback also publish this event. An empty queue has `entries: []`.
+**1. Queue changes · `queue.changed`.** Replace `"42"` in the append command with the `media_id` of your chosen track. Terminal 1 receives the complete ordered list of upcoming entries. Reordering, removal, and advancing an entry into playback also publish this event. An empty queue has `entries: []`.
 
 ```bash
 tv_curl --json '{"media_kind":"track","media_id":"42"}' "$API_URL/queue/entries"
@@ -402,6 +402,8 @@ tv_curl -X POST "$API_URL/playback/play"
 ```json
 {"event":"media.changed","revision":42,"data":{"media":{"origin":"library","media_kind":"track","media_id":"42","title":"Twinkle Twinkle Little Star"}}}
 ```
+
+The quick start is complete when terminal 1 shows your chosen track as the current media, an empty queue, and playback state `playing`. Examples 3–7 are optional.
 
 **3. Audio and subtitle tracks · `playback.tracks`.** When the queued track starts in example 2, the TV publishes `media.changed` followed by a `playback.tracks` update with `status: "loading"`. It publishes the full track state again when discovery completes, even if both lists are empty. In terminal 2, read the same state after the ready event:
 

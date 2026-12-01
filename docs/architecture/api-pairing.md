@@ -8,9 +8,10 @@ sequenceDiagram
     participant TV
     participant LAN as mDNS / DNS-SD
     participant Phone
-    TV->>LAN: Advertise _salokino._tcp, SRV host and port, TXT api=1
+    TV->>LAN: Advertise _salokino._tcp with SRV target and port
+    Note over TV,LAN: TXT api=1 and host=salokino.local (example)
     Phone->>LAN: Browse and resolve the selected TV
-    LAN-->>Phone: Candidate hostname, port and API version
+    LAN-->>Phone: Resolved address and port, TXT hostname and API version
     User->>TV: Open a five-minute pairing window
     alt Scan the TV screen
         TV-->>Phone: QR with certificate fingerprint and one-time secret
@@ -36,7 +37,9 @@ sequenceDiagram
 
 ## Find and verify the TV
 
-The desktop advertises `_salokino._tcp` on the LAN. Android browses the service instances and resolves the selected instance's SRV target and port. The DNS-SD TXT record contains `api=1`, the supported API major version. A missing or unsupported version stops pairing with that candidate. Advertisements are public and unauthenticated. Keep fingerprints, proofs and tokens out of TXT records. [ADR-007](../adr/007-mdns-zeroconf.md) · [Product name](../project_decision/002-product-name-and-graphic-charter.md)
+The desktop advertises `_salokino._tcp` on the LAN. Its DNS-SD TXT record has two required attributes. `api=1` identifies the API major version. `host` gives the SRV target's full DNS hostname in ASCII without the trailing dot. For example, an SRV target of `salokino.local.` has the TXT attribute `host=salokino.local`. The TV's certificate must cover that name. Advertisements are public and unauthenticated. Keep fingerprints, proofs and tokens out of TXT records. [ADR-007](../adr/007-mdns-zeroconf.md) · [Product name](../project_decision/002-product-name-and-graphic-charter.md)
+
+On Android, resolve the selected service with `NsdManager` and read `api` and `host` from the resolved service's `getAttributes()` map, available on API 24. Skip the candidate if the version is missing or unsupported, or if `host` is missing or invalid. For both pairing and reconnection, connect the socket to the resolved IP address and port. Use `host` as the HTTPS or WSS URL hostname, the TLS server name (SNI), and the name checked against the certificate. This works even when Android returns only an IP address for the SRV target. [Android service discovery API](https://developer.android.com/reference/android/net/nsd/NsdServiceInfo#getAttributes())
 
 The TV uses a persistent self-signed TLS certificate whose subject alternative name covers its advertised hostname. The pin is the SHA-256 digest of the DER-encoded leaf certificate, represented as 64 hexadecimal digits. The TV displays it in groups for comparison. The phone's native TLS verifier checks the hostname, certificate validity and exact digest on every HTTPS and WSS connection. Trust is scoped to the paired TV. [ADR-006](../adr/006-remote-control-transport.md)
 

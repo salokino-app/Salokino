@@ -70,13 +70,22 @@ export function PlayerScreen({
           break;
       }
     };
+    // Set when the screen closes before the file is loaded, so a late load
+    // does not start the video behind the list.
+    let cancelled = false;
     // Subscribe first, then load, so no state change is missed.
     const unlisten = onPlayerState(apply);
     unlisten
-      .then(() => playerLoad(path))
-      .then(() => announce(`Playing ${title}`))
-      .catch((reason: unknown) => setError(String(reason)));
+      .then(async () => {
+        if (cancelled) return;
+        await playerLoad(path);
+        if (!cancelled) announce(`Playing ${title}`);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(String(reason));
+      });
     return () => {
+      cancelled = true;
       unlisten.then((stop) => stop());
       void playerStop().catch(() => {});
     };
@@ -85,15 +94,19 @@ export function PlayerScreen({
   // Enters full screen, and restores the previous mode when leaving.
   useEffect(() => {
     const window = getCurrentWindow();
+    let cancelled = false;
     let wasFullscreen: boolean | undefined;
     window
       .isFullscreen()
       .then((value) => {
+        // The screen already closed: stay in the current mode.
+        if (cancelled) return;
         wasFullscreen = value;
         return window.setFullscreen(true);
       })
       .catch(console.error);
     return () => {
+      cancelled = true;
       if (wasFullscreen === false) void window.setFullscreen(false).catch(console.error);
     };
   }, []);

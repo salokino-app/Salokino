@@ -53,6 +53,15 @@ describe("PlayerScreen", () => {
     vi.useRealTimers();
   });
 
+  it("neither loads nor enters full screen when closed right away", async () => {
+    const view = render(<PlayerScreen path="/videos/film.mkv" title="film" onBack={vi.fn()} />);
+    view.unmount();
+    await act(async () => {});
+    expect(api.playerLoad).not.toHaveBeenCalled();
+    expect(api.playerStop).toHaveBeenCalled();
+    expect(fullscreen.set).not.toHaveBeenCalled();
+  });
+
   it("loads the file and enters full screen", async () => {
     await renderPlayer();
     expect(api.playerLoad).toHaveBeenCalledWith("/videos/film.mkv");

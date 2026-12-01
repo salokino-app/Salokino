@@ -261,10 +261,10 @@ fn system_videos_dir() -> Option<PathBuf> {
 /// user's own videos folder when the system has one.
 fn user_video_dirs() -> Result<Vec<PathBuf>, String> {
     let mut dirs = vec![ensure_videos_dir()?];
-    if let Some(system) = system_videos_dir() {
-        if !dirs.contains(&system) {
-            dirs.push(system);
-        }
+    if let Some(system) = system_videos_dir()
+        && !dirs.contains(&system)
+    {
+        dirs.push(system);
     }
     Ok(dirs)
 }

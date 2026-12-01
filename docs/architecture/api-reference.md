@@ -18,7 +18,7 @@ printf '\n'
 
 tv_curl() {
   curl --silent --show-error --cacert "$TV_CERT" \
-    --header "Authorization: Bearer $DEVICE_TOKEN" "$@"
+    --header @<(printf 'Authorization: Bearer %s\n' "$DEVICE_TOKEN") "$@"
 }
 ```
 

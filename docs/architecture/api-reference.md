@@ -86,7 +86,9 @@ tv_curl --json '{"key":"back"}'  "$API_URL/navigation"
 | `PUT /playback/position` | `{"position_ms":30000}` | `200 OK` · `{"position_ms":30000}` |
 | `PUT /volume` | `{"volume":35}` | `200 OK` · `{"volume":35}` |
 
-Play resumes the current item or starts the first queue entry when the player is idle. Pause keeps the current position. Repeating either command after it succeeds returns the same state. Play with an empty queue and no current item, or pause with no current item, returns `409 invalid_state`.
+Pause keeps the current position. Play on a paused item continues from that exact position. Repeating either command after it succeeds returns the same state. Play with an empty queue and no current item, or pause with no current item, returns `409 invalid_state`.
+
+When the player is idle, Play starts the first queue entry using the active profile’s saved progress for that library item. An `in_progress` item starts 5,000 ms before its saved position. A finished item or one with no saved progress starts at 0. Progress under 30,000 ms is discarded, so it supplies no resume position for a later session. [Saving progress and resume position](data-model-users.md#saving-progress-and-resume-position)
 
 Seek sets an absolute position and preserves the playing or paused state. The response reports the position the player reached. An idle player or a non-seekable stream returns `409 invalid_state`. A negative or fractional position, or a position beyond a known duration, returns `422 invalid_argument`. Volume can be set while idle. Fractional values or values outside 0–100 return `422 invalid_argument`.
 
@@ -148,6 +150,8 @@ Success returns `204 No Content` with an empty body. If focus has moved to a but
 
 `GET /library/items` takes an empty request body and lists playable items visible to the TV's active profile. Use the optional `media_kind` query parameter to browse films (`film`), episodes (`episode`), music (`track`), or podcast episodes (`podcast_episode`). Omit it to browse all four. Each result carries the media reference to use in queue commands. [Media references and profile filtering](data-model-users.md#conventions)
 
+Each item includes `saved_progress` for the active profile. Its value is `null` if that profile has no saved progress for the item. Otherwise it contains the saved `status` (`in_progress` or `finished`), `position_ms`, and `duration_ms` (`null` if unknown).
+
 In v1, browsing returns a flat list without search or hierarchy. Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. The last page has `next_offset: null`. An empty page has `items: []`. An unknown kind or invalid pagination value returns `422 invalid_argument`.
 
 ```bash
@@ -159,11 +163,18 @@ Example `200 OK` for a profile with one visible track:
 ```json
 {
   "items": [
-    {"media_kind":"track","media_id":"42","title":"Twinkle Twinkle Little Star"}
+    {
+      "media_kind": "track",
+      "media_id": "42",
+      "title": "Twinkle Twinkle Little Star",
+      "saved_progress": {"status":"in_progress","position_ms":45000,"duration_ms":120000}
+    }
   ],
   "next_offset": null
 }
 ```
+
+Starting this track from the queue resumes at 40,000 ms for this profile. A profile that can see the same track but has never played it receives `"saved_progress": null` and starts it at 0.
 
 ## Manage the queue
 

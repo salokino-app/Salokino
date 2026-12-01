@@ -27,7 +27,7 @@ The examples use curl 7.82 or later for `--json`. Add `--include` to see HTTP st
 ## Shared conventions
 
 - Paths in the reference are relative to `/api/v1`. JSON requests and responses use `application/json` and UTF-8. The song upload uses multipart form data and returns JSON. An empty body contains zero bytes.
-- JSON field names use `snake_case`. The TV serializes integer database keys as JSON strings. Treat IDs as opaque and reuse the values the TV returns. A media ID identifies a library item. A queue entry ID identifies one occurrence of that item in the queue.
+- JSON field names use `snake_case`. The TV serializes integer database keys for media, profiles, and sources as decimal JSON strings (for example, key 42 becomes `"42"`). The pair `media_kind` and `media_id` identifies a library item. Queue entry IDs identify individual occurrences in the queue. Audio and subtitle track IDs are scoped to the current media. Clients treat all IDs as opaque and reuse the strings the TV returns.
 - Playback positions and durations use integer milliseconds from the start of the media. Fields carrying these values end in `_ms`. Volume is an integer percentage from 0 (silent) to 100 (full volume).
 
 ## Error responses
@@ -154,7 +154,7 @@ Example `200 OK` for a profile with one visible track:
 ```json
 {
   "items": [
-    {"media_kind":"track","media_id":"track_42","title":"Twinkle Twinkle Little Star"}
+    {"media_kind":"track","media_id":"42","title":"Twinkle Twinkle Little Star"}
   ],
   "next_offset": null
 }
@@ -167,11 +167,11 @@ The TV’s playback queue lists upcoming entries in playback order. Starting an 
 **Append an item.** Send the `media_kind` and `media_id` returned by the library to `POST /queue/entries`. Each POST adds one occurrence and returns `201 Created` with its new entry ID. Use Play to start playback. Unknown media returns `404 not_found`. A profile restriction returns `403 profile_restricted`.
 
 ```bash
-tv_curl --json '{"media_kind":"track","media_id":"track_42"}' "$API_URL/queue/entries"
+tv_curl --json '{"media_kind":"track","media_id":"42"}' "$API_URL/queue/entries"
 ```
 
 ```json
-{"entry_id":"entry_7","media_kind":"track","media_id":"track_42"}
+{"entry_id":"entry_7","media_kind":"track","media_id":"42"}
 ```
 
 **Inspect the queue.** Call `GET /queue` with an empty body. To try reordering, append the same track a second time. Starting from an empty queue, the response then looks like this. Substitute your TV's entry IDs in the remaining commands.
@@ -185,8 +185,8 @@ tv_curl "$API_URL/queue"
 ```json
 {
   "entries": [
-    {"entry_id":"entry_7","media_kind":"track","media_id":"track_42"},
-    {"entry_id":"entry_8","media_kind":"track","media_id":"track_42"}
+    {"entry_id":"entry_7","media_kind":"track","media_id":"42"},
+    {"entry_id":"entry_8","media_kind":"track","media_id":"42"}
   ]
 }
 ```
@@ -223,10 +223,10 @@ tv_curl "$API_URL/profiles"
 
 ```json
 {
-  "active_profile_id": "profile_kids",
+  "active_profile_id": "3",
   "profiles": [
-    {"profile_id":"profile_kids","name":"Kids","requires_entry_pin":false,"requires_exit_pin":true},
-    {"profile_id":"profile_alex","name":"Alex","requires_entry_pin":true,"requires_exit_pin":false}
+    {"profile_id":"3","name":"Kids","requires_entry_pin":false,"requires_exit_pin":true},
+    {"profile_id":"2","name":"Alex","requires_entry_pin":true,"requires_exit_pin":false}
   ]
 }
 ```
@@ -234,21 +234,21 @@ tv_curl "$API_URL/profiles"
 `PUT /profiles/active` selects the profile identified by `profile_id`. Include `exit_pin` when leaving a child profile and `entry_pin` when opening a locked profile. Both are JSON strings so leading zeroes are preserved. Omit each field when its check does not apply. For example, selecting Kids from Alex uses only the profile ID:
 
 ```bash
-tv_curl -X PUT --json '{"profile_id":"profile_kids"}' "$API_URL/profiles/active"
+tv_curl -X PUT --json '{"profile_id":"3"}' "$API_URL/profiles/active"
 ```
 
 `200 OK`:
 
 ```json
-{"active_profile_id":"profile_kids"}
+{"active_profile_id":"3"}
 ```
 
-To switch from Kids to Alex, the request has the form `{"profile_id":"profile_alex","exit_pin":"0123","entry_pin":"0456"}`. Use the numeric PINs configured on your TV. The Bash example reads them at hidden prompts and sends the body through standard input.
+To switch from Kids to Alex, the request has the form `{"profile_id":"2","exit_pin":"0123","entry_pin":"0456"}`. Use the numeric PINs configured on your TV. The Bash example reads them at hidden prompts and sends the body through standard input.
 
 ```bash
 read -r -s -p 'Kids exit PIN: ' exit_pin; printf '\n'
 read -r -s -p 'Alex entry PIN: ' entry_pin; printf '\n'
-printf '{"profile_id":"profile_alex","exit_pin":"%s","entry_pin":"%s"}' "$exit_pin" "$entry_pin" |
+printf '{"profile_id":"2","exit_pin":"%s","entry_pin":"%s"}' "$exit_pin" "$entry_pin" |
   tv_curl -X PUT --json @- "$API_URL/profiles/active"
 unset exit_pin entry_pin
 ```
@@ -256,7 +256,7 @@ unset exit_pin entry_pin
 `200 OK`:
 
 ```json
-{"active_profile_id":"profile_alex"}
+{"active_profile_id":"2"}
 ```
 
 A missing or incorrect required PIN returns `403 profile_restricted` and leaves the active profile unchanged. The TV counts consecutive incorrect attempts for each profile’s entry and exit PIN separately, across all paired devices. The fifth incorrect attempt starts a 60-second cooldown. During that cooldown, any request requiring that PIN returns `429 too_many_attempts` with the remaining seconds in `Retry-After`. The count resets when the PIN is verified or the cooldown expires.
@@ -352,11 +352,11 @@ Use a returned `media_id` in the append command below, then run Play. Terminal 1
 **1. Queue changes · `queue.changed`.** Append the track. Terminal 1 receives the complete ordered list of upcoming entries. Reordering, removal, and advancing an entry into playback also publish this event. An empty queue has `entries: []`.
 
 ```bash
-tv_curl --json '{"media_kind":"track","media_id":"track_42"}' "$API_URL/queue/entries"
+tv_curl --json '{"media_kind":"track","media_id":"42"}' "$API_URL/queue/entries"
 ```
 
 ```json
-{"event":"queue.changed","revision":41,"data":{"entries":[{"entry_id":"entry_7","media_kind":"track","media_id":"track_42"}]}}
+{"event":"queue.changed","revision":41,"data":{"entries":[{"entry_id":"entry_7","media_kind":"track","media_id":"42"}]}}
 ```
 
 **2. Current media · `media.changed`.** Start the queued track. The TV publishes its current media, the shortened queue, and the new playback state. Library items carry their media reference and title. For a shared link or upload, `origin` is `link` or `upload`, the title is a display label, and both library reference fields are `null`. When playback unloads the item, `data.media` is `null`.
@@ -366,7 +366,7 @@ tv_curl -X POST "$API_URL/playback/play"
 ```
 
 ```json
-{"event":"media.changed","revision":42,"data":{"media":{"origin":"library","media_kind":"track","media_id":"track_42","title":"Twinkle Twinkle Little Star"}}}
+{"event":"media.changed","revision":42,"data":{"media":{"origin":"library","media_kind":"track","media_id":"42","title":"Twinkle Twinkle Little Star"}}}
 ```
 
 **3. Playback state · `playback.state`.** Pause the track. A change to the transport state (`idle`, `playing`, or `paused`) or the volume publishes both values together.
@@ -392,17 +392,17 @@ tv_curl -X PUT --json '{"position_ms":30000}' "$API_URL/playback/position"
 **5. Active profile · `profile.changed`.** From an adult profile, switch to another enabled, unlocked profile. For other lock combinations use the [profile selection examples](#select-the-tv-profile). On an actual switch, the TV sends this event before updates for the incoming profile. Each phone clears its outgoing profile views and refreshes state and library data for the new profile.
 
 ```bash
-tv_curl -X PUT --json '{"profile_id":"profile_kids"}' "$API_URL/profiles/active"
+tv_curl -X PUT --json '{"profile_id":"3"}' "$API_URL/profiles/active"
 ```
 
 ```json
-{"event":"profile.changed","revision":48,"data":{"active_profile_id":"profile_kids"}}
+{"event":"profile.changed","revision":48,"data":{"active_profile_id":"3"}}
 ```
 
 **6. Source status · `source.status`.** To try recovery, start with a configured, offline test share visible to the active profile. While the curl listener is running, bring the test share online and let the TV retry. Terminal 1 receives the new status for that source. The four values are `online`, `offline`, `credentials_refused`, and `share_not_found`. [Network share failure handling](../adr/020-network-share-discovery-and-failures.md)
 
 ```json
-{"event":"source.status","revision":55,"data":{"source_id":"source_2","status":"online"}}
+{"event":"source.status","revision":55,"data":{"source_id":"2","status":"online"}}
 ```
 
 ### Refresh state after connecting or reconnecting
@@ -418,12 +418,12 @@ Example after the profile switch and source recovery:
 ```json
 {
   "revision": 55,
-  "active_profile_id": "profile_kids",
+  "active_profile_id": "3",
   "playback": {"state":"idle","volume":35},
   "progress": {"position_ms":0,"duration_ms":null},
   "media": null,
   "entries": [],
-  "sources": [{"source_id":"source_2","status":"online"}]
+  "sources": [{"source_id":"2","status":"online"}]
 }
 ```
 

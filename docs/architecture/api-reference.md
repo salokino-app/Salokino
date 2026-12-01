@@ -393,11 +393,13 @@ tv_curl --json '{"media_kind":"track","media_id":"42"}' "$API_URL/queue/entries"
 {"event":"queue.changed","revision":41,"data":{"entries":[{"entry_id":"entry_7","media_kind":"track","media_id":"42"}]}}
 ```
 
-**2. Current media · `media.changed`.** Start the queued track. The TV publishes its current media, the shortened queue, and the new playback state. Library items carry their media reference and title. For a shared link or upload, `origin` is `link` or `upload`, the title is a display label, and both library reference fields are `null`. When playback unloads the item, `data.media` is `null`.
+**2. Current media · `media.changed`.** Start the queued track. In terminal 1, look for the `media.changed` event identifying the track. The TV reports the now-empty queue in a separate `queue.changed` event and the `playing` state in a `playback.state` event.
 
 ```bash
 tv_curl -X POST "$API_URL/playback/play"
 ```
+
+The following `media.changed` event shows a library item with its media reference and title. For a shared link or upload, `origin` is `link` or `upload`, the title is a display label, and both library reference fields are `null`. When playback unloads the item, `data.media` is `null`.
 
 ```json
 {"event":"media.changed","revision":42,"data":{"media":{"origin":"library","media_kind":"track","media_id":"42","title":"Twinkle Twinkle Little Star"}}}

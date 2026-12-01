@@ -35,6 +35,10 @@ The first `pnpm desktop:dev` compiles the Rust backend, which takes a few minute
 
 Installers are written to `target/release/bundle/`: an AppImage on Linux and an NSIS `-setup.exe` on Windows ([ADR-014](docs/adr/014-ci-and-package-delivery.md)). Cross-compiled Windows installers are written to `target/x86_64-pc-windows-msvc/release/bundle/nsis/`. CI builds appimage and nsis on every pull request touching the desktop app and on every push to `main`; download them from the workflow run's artifacts.
 
+### Optional configuration
+
+You can run, test, and package the desktop app without a `.env` file. The root [`.env.example`](.env.example) lists `TMDB_API_KEY` for optional movie and TV metadata enrichment. The current app does not read this key. If you need a real key while developing the integration, keep it in a local `.env` file, which Git ignores.
+
 ### Product name
 
 The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.
@@ -48,6 +52,39 @@ To test playback, drop video files in the `videos` folder, then click Refresh in
 
 * Linux: next to the AppImage file, created on first launch.
 * Windows: in the install folder, next to `Salokino.exe` (`%LOCALAPPDATA%\Salokino\videos` by default), created by the installer.
+
+## Android app
+
+The Android remote lives in `apps/mobile`. It supports **Android 7.0 (API 24) and newer**.
+
+### Set up the Android tools
+
+Use Node 24.3 or newer in the 24.x line and the repository's pnpm version.
+Install JDK 25 for the Gradle daemon and JDK 17 for the React Native app's compilation toolchain.
+In Android Studio's SDK Manager, install Android SDK Platform 37.0, Build-Tools 37.0.0,
+Platform-Tools, NDK 27.1.12297006, and CMake 3.22.1. For the emulator, also install
+Android Emulator and a phone system image compatible with your computer.
+Set `JAVA_HOME` to JDK 25 and `ANDROID_HOME` to the SDK Manager's Android SDK Location.
+Add the SDK's `platform-tools` directory to your PATH. Verify `java -version` and
+`adb version` in the terminal where you will run Gradle. From `apps/mobile/android`,
+run `./gradlew -q javaToolchains` (PowerShell: `.\gradlew.bat -q javaToolchains`)
+and check that Gradle lists a JDK with language version 17.
+[React Native environment setup](https://reactnative.dev/docs/set-up-your-environment)
+
+### Run on an emulator
+
+1. In Android Studio, open **Device Manager → Create Virtual Device**, select a Pixel phone and an API 37 system image, then start it and wait for the Android home screen.
+2. From the repository root, run `pnpm install --frozen-lockfile`, then `pnpm --filter mobile-app start`. Leave this terminal open so Metro can serve JavaScript.
+3. In a second terminal at the repository root, run `adb devices -l`. With just the emulator listed as `device`, run `pnpm --filter mobile-app android --no-packager`. Gradle builds and installs the debug APK, and the app opens to **Salokino Remote**. If Android prompts for nearby-device access, tap **Allow** so the debug app can reach Metro.
+4. Edit the title in `apps/mobile/src/strings.ts` and save to see Fast Refresh. Restore it before running the component test.
+
+### Test
+
+Run `pnpm --filter mobile-app test --runInBand` for the Jest component test and
+`pnpm --filter mobile-app exec tsc --noEmit` for TypeScript. Both run without a device.
+To build the debug APK on its own, run `./gradlew :app:assembleDebug` from
+`apps/mobile/android` (use `.\gradlew.bat :app:assembleDebug` in PowerShell).
+The APK is written to `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## AI usage
 

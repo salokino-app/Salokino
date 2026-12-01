@@ -12,5 +12,7 @@
 * Follow the [commit convention](docs/conventions/commits.md): use `<type>(<scope>): <short description>`; the scope is optional.
 * Follow the [pull request convention](docs/conventions/pull-requests.md): link the issue, explain the change and checks, and get approval from another teammate.
 * Follow the [Scrumban convention](docs/conventions/scrumban.md) for status changes, work limits and blockers.
+* Record user-facing changes in the [changelog](CHANGELOG.md#maintaining-release-notes) in the same pull request.
+* Follow the [code of conduct](CODE_OF_CONDUCT.md) and use its private reporting process for conduct concerns.
 
 Disclose AI use according to the [AI usage convention](docs/conventions/ai-usage.md).

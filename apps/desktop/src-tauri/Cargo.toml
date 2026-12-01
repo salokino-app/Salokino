@@ -18,6 +18,7 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 libmpv2 = "7"
 raw-window-handle = "0.6"
+dirs = "7"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

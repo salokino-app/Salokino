@@ -533,6 +533,7 @@ dependencies = [
 name = "desktop-app"
 version = "0.1.0"
 dependencies = [
+ "dirs",
  "gtk",
  "libc",
  "libmpv2",

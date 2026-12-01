@@ -4,7 +4,7 @@ import { VideoList } from "./VideoList";
 
 vi.mock("../api/player", () => ({
   playerVideos: vi.fn(() =>
-    Promise.resolve({ dir: "/apps/videos", files: ["/apps/videos/Sintel.mkv"] }),
+    Promise.resolve({ dirs: ["/apps/videos"], files: ["/apps/videos/Sintel.mkv"] }),
   ),
 }));
 

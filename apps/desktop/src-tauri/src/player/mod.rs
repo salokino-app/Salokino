@@ -250,14 +250,52 @@ pub fn ensure_videos_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Folders whose files can be played: the videos folder, plus the fixtures
+/// Returns the user's own videos folder, as the system names it: `Vidéos` on
+/// a French Windows, a folder moved to OneDrive, `XDG_VIDEOS_DIR` on Linux.
+/// The system resolves it, so the folder's name and language do not matter.
+fn system_videos_dir() -> Option<PathBuf> {
+    dirs::video_dir().filter(|dir| dir.is_dir())
+}
+
+/// Folders shown to the user: the videos folder next to the app, then the
+/// user's own videos folder when the system has one.
+fn user_video_dirs() -> Result<Vec<PathBuf>, String> {
+    let mut dirs = vec![ensure_videos_dir()?];
+    if let Some(system) = system_videos_dir() {
+        if !dirs.contains(&system) {
+            dirs.push(system);
+        }
+    }
+    Ok(dirs)
+}
+
+/// Folders whose files can be played: [`user_video_dirs`], plus the fixtures
 /// produced by `scripts/make-video-fixtures.sh` in debug builds.
 fn video_dirs() -> Result<Vec<PathBuf>, String> {
     #[allow(unused_mut)]
-    let mut dirs = vec![ensure_videos_dir()?];
+    let mut dirs = user_video_dirs()?;
     #[cfg(debug_assertions)]
     dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures"));
     Ok(dirs)
+}
+
+/// File extensions listed as videos. The user's videos folder also holds
+/// other files (`desktop.ini` on Windows, pictures, subtitles) that mpv
+/// should not be asked to open.
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "3gp", "avi", "flv", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "mts", "ogv", "ts",
+    "webm", "wmv",
+];
+
+/// Tells whether `path` has one of the [`VIDEO_EXTENSIONS`], in any case.
+fn is_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            VIDEO_EXTENSIONS
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(ext))
+        })
 }
 
 /// Tells whether `path` is one of the files [`list_files`] returns for `dir`.
@@ -267,7 +305,7 @@ fn is_listed_in(dir: &Path, path: &Path) -> bool {
         .any(|listed| Path::new(listed) == path)
 }
 
-/// Lists the regular, non-hidden files of a folder, sorted by path.
+/// Lists the regular, non-hidden video files of a folder, sorted by path.
 fn list_files(dir: &Path) -> Vec<String> {
     let mut files: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
@@ -275,27 +313,34 @@ fn list_files(dir: &Path) -> Vec<String> {
         .flatten()
         .filter(|entry| entry.path().is_file())
         .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .filter(|entry| is_video(&entry.path()))
         .map(|entry| entry.path().display().to_string())
         .collect();
     files.sort();
     files
 }
 
-/// The videos the player can open, and the folder they come from.
+/// The videos the player can open, and the folders they come from.
 #[derive(Serialize)]
 pub struct VideoLibrary {
-    pub dir: String,
+    pub dirs: Vec<String>,
     pub files: Vec<String>,
 }
 
-/// Lists the videos dropped in the videos folder. Debug builds also list the
-/// fixtures produced by `scripts/make-video-fixtures.sh`.
+/// Lists the videos in the videos folder next to the app and in the user's
+/// own videos folder. Debug builds also list the fixtures produced by
+/// `scripts/make-video-fixtures.sh`.
 #[tauri::command]
 pub fn player_videos() -> Result<VideoLibrary, String> {
-    let dirs = video_dirs()?;
     Ok(VideoLibrary {
-        dir: dirs[0].display().to_string(),
-        files: dirs.iter().flat_map(|dir| list_files(dir)).collect(),
+        dirs: user_video_dirs()?
+            .iter()
+            .map(|dir| dir.display().to_string())
+            .collect(),
+        files: video_dirs()?
+            .iter()
+            .flat_map(|dir| list_files(dir))
+            .collect(),
     })
 }
 
@@ -313,7 +358,7 @@ mod tests {
     #[test]
     fn lists_visible_files_sorted() {
         let dir = temp_dir("list");
-        for name in ["b.mkv", "a.mp4", ".hidden.mp4"] {
+        for name in ["b.mkv", "a.mp4", ".hidden.mp4", "desktop.ini", "cover.jpg"] {
             std::fs::write(dir.join(name), b"").unwrap();
         }
         std::fs::create_dir(dir.join("folder")).unwrap();
@@ -328,6 +373,15 @@ mod tests {
             })
             .collect();
         assert_eq!(names, ["a.mp4", "b.mkv"]);
+    }
+
+    #[test]
+    fn recognises_video_extensions_in_any_case() {
+        assert!(is_video(Path::new("Vidéos/Film.MKV")));
+        assert!(is_video(Path::new("clip.mp4")));
+        assert!(!is_video(Path::new("desktop.ini")));
+        assert!(!is_video(Path::new("film.srt")));
+        assert!(!is_video(Path::new("mp4")));
     }
 
     #[test]

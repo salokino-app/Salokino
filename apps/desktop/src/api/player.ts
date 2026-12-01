@@ -34,10 +34,10 @@ export function playerSnapshot(): Promise<PlayerState[]> {
   return invoke<PlayerState[]>("player_snapshot");
 }
 
-/** The videos the player can open, and the folder they are read from. */
-export type VideoLibrary = { dir: string; files: string[] };
+/** The videos the player can open, and the folders they are read from. */
+export type VideoLibrary = { dirs: string[]; files: string[] };
 
-/** Lists the videos dropped in the videos folder next to the app. */
+/** Lists the videos in the folder next to the app and in the user's videos folder. */
 export function playerVideos(): Promise<VideoLibrary> {
   return invoke<VideoLibrary>("player_videos");
 }

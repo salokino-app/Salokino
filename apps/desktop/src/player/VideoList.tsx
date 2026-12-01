@@ -3,11 +3,12 @@ import { playerVideos, type VideoLibrary } from "../api/player";
 import { titleFromPath } from "./format";
 
 /**
- * Lists the videos dropped in the videos folder next to the app. Stands in for
+ * Lists the videos in the folder next to the app and in the user's own videos
+ * folder (`Vidéos` on a French Windows). Stands in for
  * the library (#27, #56) until it exists: choosing a video starts playback.
  */
 export function VideoList({ onPlay }: { onPlay: (path: string, title: string) => void }) {
-  const [library, setLibrary] = useState<VideoLibrary>({ dir: "", files: [] });
+  const [library, setLibrary] = useState<VideoLibrary>({ dirs: [], files: [] });
   const [error, setError] = useState("");
 
   const refresh = useCallback(() => {
@@ -24,14 +25,14 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
   return (
     <section className="videos" aria-label="Videos">
       <p className="videos__info">
-        Videos folder: {library.dir || "unknown"}{" "}
+        Videos folders: {library.dirs.join(", ") || "unknown"}{" "}
         <button type="button" onClick={refresh}>
           Refresh
         </button>
       </p>
       {error && <p className="videos__info">Videos folder error: {error}</p>}
       {!error && library.files.length === 0 && (
-        <p className="videos__info">No video yet: drop files in the folder above, then Refresh.</p>
+        <p className="videos__info">No video yet: drop files in one of the folders above, then Refresh.</p>
       )}
       <ul className="videos__list">
         {library.files.map((path) => {

@@ -17,3 +17,4 @@ apps/desktop/src-tauri/gen/
 *.log
 apps/desktop/fixtures/
 apps/desktop/src-tauri/lib/
+node_modules

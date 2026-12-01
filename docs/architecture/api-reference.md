@@ -246,7 +246,7 @@ tv_curl "$API_URL/profiles"
 
 ```json
 {
-  "active_profile_id": "3",
+  "active_profile_id": "2",
   "profiles": [
     {"profile_id":"3","name":"Kids","requires_entry_pin":false,"requires_exit_pin":true},
     {"profile_id":"2","name":"Alex","requires_entry_pin":true,"requires_exit_pin":false}

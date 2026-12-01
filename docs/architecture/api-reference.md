@@ -101,7 +101,13 @@ tv_curl -X PUT --json '{"volume":35}' "$API_URL/volume"
 
 ### Audio and subtitle tracks
 
-Call `GET /playback/tracks` with an empty request body after loading media. Use the returned IDs for that item and fetch them again when the media changes. Each list can be empty. A selected ID of `null` means no track of that kind is active.
+Call `GET /playback/tracks` with an empty request body to read the current media’s track state. The same object appears in `GET /state` as `tracks` and in each `playback.tracks` event as `data`. Its `status` tells the phone when it can offer track selection.
+
+| `status` | Track lists and selections |
+| --- | --- |
+| `idle` | No current media. Both lists are empty and both selected IDs are `null`. The snapshot and unload event use this state. A direct `GET /playback/tracks` returns `409 invalid_state`. |
+| `loading` | The TV is discovering tracks. The GET returns `200 OK` with empty lists and `null` selections. Wait for the ready event before offering a choice. |
+| `ready` | Discovery is complete. Each list contains the available tracks of that kind and can be empty. Each selected ID identifies a track in its list or is `null` when none is active. |
 
 ```bash
 tv_curl "$API_URL/playback/tracks"
@@ -111,6 +117,7 @@ Example `200 OK` response for media with English audio and optional French subti
 
 ```json
 {
+  "status": "ready",
   "audio_tracks": [{"id":"aud_1","label":"English"}],
   "subtitle_tracks": [{"id":"sub_1","label":"Français"}],
   "audio_track_id": "aud_1",
@@ -124,7 +131,7 @@ Example `200 OK` response for media with English audio and optional French subti
 | `PUT /playback/subtitle-track` | `{"track_id":"sub_1"}` | `200 OK` · `{"track_id":"sub_1"}` |
 | `PUT /playback/subtitle-track` (disable) | `{"track_id":null}` | `200 OK` · `{"track_id":null}` |
 
-Replace the example IDs with IDs from the corresponding list. Track operations return `409 invalid_state` with no current media. A string ID absent from the requested list returns `404 not_found`. Only the subtitle selector accepts `null`.
+Replace the example IDs with IDs from the corresponding list. Both selection commands return `409 invalid_state` while idle or loading. Once ready, a string ID absent from the requested list returns `404 not_found`. Only the subtitle selector accepts `null`.
 
 ```bash
 tv_curl -X PUT --json '{"track_id":"aud_1"}' "$API_URL/playback/audio-track"
@@ -362,7 +369,7 @@ The TV sends a WebSocket Ping control frame every 30 seconds. The phone replies 
 
 ### Quick start: from library to playback
 
-Run the [paired-device setup](#connect-a-paired-device) in both Bash terminals. In **terminal 1**, check that `curl --version` lists `wss` under Protocols. Start the listener and wait for the `101` response before sending a command. Keep it open for all six examples. Press Ctrl+C to stop listening.
+Run the [paired-device setup](#connect-a-paired-device) in both Bash terminals. In **terminal 1**, check that `curl --version` lists `wss` under Protocols. Start the listener and wait for the `101` response before sending a command. Keep it open for all seven examples. Press Ctrl+C to stop listening.
 
 ```bash
 tv_curl --http1.1 --dump-header - --no-buffer "$WSS_URL/events"
@@ -396,40 +403,52 @@ tv_curl -X POST "$API_URL/playback/play"
 {"event":"media.changed","revision":42,"data":{"media":{"origin":"library","media_kind":"track","media_id":"42","title":"Twinkle Twinkle Little Star"}}}
 ```
 
-**3. Playback state · `playback.state`.** Pause the track. A change to the transport state (`idle`, `playing`, or `paused`) or the volume publishes both values together.
+**3. Audio and subtitle tracks · `playback.tracks`.** When the queued track starts in example 2, the TV publishes `media.changed` followed by a `playback.tracks` update with `status: "loading"`. It publishes the full track state again when discovery completes, even if both lists are empty. In terminal 2, read the same state after the ready event:
+
+```bash
+tv_curl "$API_URL/playback/tracks"
+```
+
+```json
+{"event":"playback.tracks","revision":55,"data":{"status":"ready","audio_tracks":[{"id":"aud_1","label":"English"}],"subtitle_tracks":[],"audio_track_id":"aud_1","subtitle_track_id":null}}
+```
+
+Every change to either list or selected ID publishes the full object to all subscribed phones, including changes made on the TV or by another phone. Disabling subtitles sets `subtitle_track_id` to `null`. On replacement, repeat the loading and ready sequence for the new item and discard discovery results for the previous item. On unload, follow `media.changed` with the idle track state. A reconnecting phone installs `tracks` from the snapshot before applying newer events.
+
+**4. Playback state · `playback.state`.** Pause the track. A change to the transport state (`idle`, `playing`, or `paused`) or the volume publishes both values together.
 
 ```bash
 tv_curl -X POST "$API_URL/playback/pause"
 ```
 
 ```json
-{"event":"playback.state","revision":46,"data":{"state":"paused","volume":35}}
+{"event":"playback.state","revision":56,"data":{"state":"paused","volume":35}}
 ```
 
-**4. Playback progress · `playback.progress`.** For a seekable track longer than 30 seconds, seek while paused to see the resulting position. The TV also reports progress about once per second while playing and when the current media changes. An unknown duration is `null`. An idle player reports position 0 and duration `null`.
+**5. Playback progress · `playback.progress`.** For a seekable track longer than 30 seconds, seek while paused to see the resulting position. The TV also reports progress about once per second while playing and when the current media changes. An unknown duration is `null`. An idle player reports position 0 and duration `null`.
 
 ```bash
 tv_curl -X PUT --json '{"position_ms":30000}' "$API_URL/playback/position"
 ```
 
 ```json
-{"event":"playback.progress","revision":47,"data":{"position_ms":30000,"duration_ms":120000}}
+{"event":"playback.progress","revision":57,"data":{"position_ms":30000,"duration_ms":120000}}
 ```
 
-**5. Active profile · `profile.changed`.** From an adult profile, switch to another enabled, unlocked profile. For other lock combinations use the [profile selection examples](#select-the-tv-profile). On an actual switch, the TV sends this event before updates for the incoming profile. Each phone clears its outgoing profile views and refreshes state and library data for the new profile.
+**6. Active profile · `profile.changed`.** From an adult profile, switch to another enabled, unlocked profile. For other lock combinations use the [profile selection examples](#select-the-tv-profile). On an actual switch, the TV sends this event before updates for the incoming profile. Each phone clears its outgoing profile views and refreshes state and library data for the new profile.
 
 ```bash
 tv_curl -X PUT --json '{"profile_id":"3"}' "$API_URL/profiles/active"
 ```
 
 ```json
-{"event":"profile.changed","revision":48,"data":{"active_profile_id":"3"}}
+{"event":"profile.changed","revision":58,"data":{"active_profile_id":"3"}}
 ```
 
-**6. Source status · `source.status`.** To try recovery, start with a configured, offline test share visible to the active profile. While the curl listener is running, bring the test share online and let the TV retry. Terminal 1 receives the new status for that source. The four values are `online`, `offline`, `credentials_refused`, and `share_not_found`. [Network share failure handling](../adr/020-network-share-discovery-and-failures.md)
+**7. Source status · `source.status`.** To try recovery, start with a configured, offline test share visible to the active profile. While the curl listener is running, bring the test share online and let the TV retry. Terminal 1 receives the new status for that source. The four values are `online`, `offline`, `credentials_refused`, and `share_not_found`. [Network share failure handling](../adr/020-network-share-discovery-and-failures.md)
 
 ```json
-{"event":"source.status","revision":55,"data":{"source_id":"2","status":"online"}}
+{"event":"source.status","revision":65,"data":{"source_id":"2","status":"online"}}
 ```
 
 ### Refresh state after connecting or reconnecting
@@ -444,11 +463,12 @@ Example after the profile switch and source recovery:
 
 ```json
 {
-  "revision": 55,
+  "revision": 65,
   "active_profile_id": "3",
   "playback": {"state":"idle","volume":35},
   "progress": {"position_ms":0,"duration_ms":null},
   "media": null,
+  "tracks": {"status":"idle","audio_tracks":[],"subtitle_tracks":[],"audio_track_id":null,"subtitle_track_id":null},
   "entries": [],
   "sources": [{"source_id":"2","status":"online"}]
 }

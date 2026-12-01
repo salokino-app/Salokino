@@ -1,0 +1,14 @@
+pluginManagement { includeBuild("../../../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+
+extensions.configure(com.facebook.react.ReactSettingsExtension) { settings ->
+    settings.autolinkLibrariesFromCommand(
+        ["node", file("../../../node_modules/react-native/cli.js").absolutePath, "config"],
+        file(".."),
+        files("../package.json", "../../../pnpm-lock.yaml", "../react-native.config.js")
+    )
+}
+
+rootProject.name = 'Salokino'
+include ':app'
+includeBuild('../../../node_modules/@react-native/gradle-plugin')

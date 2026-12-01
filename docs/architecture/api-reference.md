@@ -38,14 +38,16 @@ HTTPS requests and WSS handshakes use the same JSON error body. Branch on `error
 | --- | --- | --- |
 | 400 Bad Request | `invalid_request` | The server cannot parse the request body. |
 | 401 Unauthorized | `invalid_token` | The device token is missing, invalid, or revoked. The response includes `WWW-Authenticate: Bearer`. |
-| 403 Forbidden | `profile_restricted` | The device is paired, but profile permissions or a profile lock prevent the action. |
+| 403 Forbidden | `profile_restricted` | The active profile’s permissions or parental controls forbid the action. |
+| 403 Forbidden | `pin_required` | A profile switch requires the PIN named in `error.field` (`exit_pin` or `entry_pin`), and the request omitted it. |
+| 403 Forbidden | `pin_incorrect` | The supplied PIN for `error.field` is incorrect and attempts remain. |
 | 404 Not Found | `not_found` | The requested path or resource does not exist. |
 | 405 Method Not Allowed | `method_not_allowed` | The path exists but does not accept this method. The `Allow` header lists accepted methods. |
 | 409 Conflict | `invalid_state` | The command requires a different playback, queue, or input state. |
 | 413 Content Too Large | `upload_too_large` | The song exceeds the server's upload limit. |
 | 415 Unsupported Media Type | `unsupported_media_type` | The request uses an unsupported content type or audio file format. |
 | 422 Unprocessable Content | `invalid_argument` | The body parses, but a required field is missing or a value is invalid. |
-| 429 Too Many Requests | `too_many_attempts` | A required profile PIN is in cooldown. `Retry-After` gives the remaining time in seconds. |
+| 429 Too Many Requests | `too_many_attempts` | The PIN named in `error.field` is in cooldown. `Retry-After` gives the remaining time in seconds. |
 | 500 Internal Server Error | `internal_error` | An unexpected server failure prevented completion. |
 | 503 Service Unavailable | `source_unavailable` | The media source is temporarily unreachable. |
 
@@ -55,7 +57,10 @@ Example response bodies:
 | --- | --- |
 | 401 | `{"error":{"code":"invalid_token","message":"Pair this device again to control the TV."}}` |
 | 403 | `{"error":{"code":"profile_restricted","message":"Playback is restricted for the active profile."}}` |
+| 403 | `{"error":{"code":"pin_required","field":"exit_pin","message":"Enter the PIN to leave this profile."}}` |
+| 403 | `{"error":{"code":"pin_incorrect","field":"entry_pin","message":"Incorrect PIN for the selected profile."}}` |
 | 409 | `{"error":{"code":"invalid_state","message":"Load media before seeking."}}` |
+| 429 | `{"error":{"code":"too_many_attempts","field":"entry_pin","message":"Wait before trying this PIN again."}}` |
 
 ## Navigation
 
@@ -259,7 +264,9 @@ unset exit_pin entry_pin
 {"active_profile_id":"2"}
 ```
 
-A missing or incorrect required PIN returns `403 profile_restricted` and leaves the active profile unchanged. The TV counts consecutive incorrect attempts for each profile’s entry and exit PIN separately, across all paired devices. The fifth incorrect attempt starts a 60-second cooldown. During that cooldown, any request requiring that PIN returns `429 too_many_attempts` with the remaining seconds in `Retry-After`. The count resets when the PIN is verified or the cooldown expires.
+When both PINs are required, the TV checks the exit PIN before the entry PIN and returns the first failure. The active profile changes only after all required checks pass. On a PIN error, the phone uses `error.field` to identify the prompt. A missing PIN returns `403 pin_required` without consuming an attempt. An incorrect PIN returns `403 pin_incorrect` for the first four consecutive failures.
+
+The TV counts consecutive incorrect attempts for each profile’s entry and exit PIN separately, across all paired devices. The fifth incorrect attempt starts a 60-second cooldown and returns `429 too_many_attempts` with `Retry-After: 60`. While that PIN is in cooldown, its check returns the same error with the remaining seconds in `Retry-After`, even if the request omits the PIN. The count resets when the PIN is verified or the cooldown expires.
 
 An unknown or disabled target returns `404 not_found`. Selecting the active profile again succeeds.
 

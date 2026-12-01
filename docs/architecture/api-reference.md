@@ -347,9 +347,18 @@ A missing file part returns `422 invalid_argument`. A file over the size limit r
 
 ## Subscribe to TV events
 
-Open `GET /events` over WSS using the paired device's bearer token and trusted TV certificate. A successful upgrade (`101 Switching Protocols`) starts the stream. An invalid token returns `401`. Each WebSocket text message contains one UTF-8 JSON object ending with a newline so curl prints one event per line.
+Open `GET /events` over WSS using the paired device's bearer token and trusted TV certificate. An invalid token returns `401`. The TV registers the authenticated subscription before sending `101 Switching Protocols`. From registration onward it delivers every event visible to the device in publication order or closes the connection if it cannot keep up. Each WebSocket text message contains one UTF-8 JSON object ending with a newline so curl prints one event per line.
 
-Each object has an `event` name, an integer `revision`, and a `data` object. The TV assigns a strictly increasing revision to each published event and delivers events in that order on a connection. Values reflect the active profile's permissions. Event payloads omit PINs, tokens, private URLs, filesystem paths, and source credentials.
+Each object has an `event` name, an integer `revision`, and a `data` object. Event and snapshot revisions use the same sequence. Event revisions increase strictly and may have gaps. Clients compare revisions by order. Values reflect the active profile's permissions. Event payloads omit PINs, tokens, private URLs, filesystem paths, and source credentials.
+
+The TV sends a WebSocket Ping control frame every 30 seconds. The phone replies with a matching Pong. The TV terminates the connection if the Pong has not arrived within 10 seconds. The phone treats 40 seconds without a Ping after upgrade or the last Ping as a lost connection, even while playback is idle.
+
+| Connection ends because | TV behavior | Phone behavior |
+| --- | --- | --- |
+| The device token was revoked | Stop event delivery and close with `1008`. | Discard pending state and pair again. |
+| The TV is shutting down | Close with `1001`. | Reconnect when the TV is available. |
+| The next event would overflow this connection’s bounded send buffer | Close with `1013` before skipping an event. | Back off, then reconnect. |
+| Heartbeat timeout or network loss | A close frame may never arrive. | Open a fresh subscription when connectivity returns. |
 
 ### Quick start: from library to playback
 
@@ -445,4 +454,8 @@ Example after the profile switch and source recovery:
 }
 ```
 
-On connect, reconnect, or profile switch, buffer incoming events while fetching the snapshot. Install it and apply only buffered events with a higher revision, in arrival order. If the socket drops during the fetch, discard that attempt and repeat on the new connection. [Shared interface rules](interfaces.md#shared-rules)
+1. Buffer events from the moment the socket opens. After receiving `101`, fetch `GET /state` while continuing to buffer. On a profile switch, clear the outgoing profile’s views and begin a fresh snapshot fetch on the current subscription.
+2. Install the snapshot for the current attempt. Use its revision as the starting point. For buffered and subsequent events alike, apply only revisions higher than the last installed or applied revision, in arrival order.
+3. If the socket closes or the phone’s event buffer fills, abandon the buffer and any pending snapshot response from that attempt. Close the old socket if still open. On reconnect, repeat from step 1 with a fresh snapshot. A `1008` close or `401 invalid_token` requires pairing again first.
+
+[Shared interface rules](interfaces.md#shared-rules)

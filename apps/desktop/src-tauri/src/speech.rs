@@ -7,14 +7,14 @@
 
 /// Speaks `text` if a screen reader is running. Does nothing elsewhere:
 /// on Windows, NVDA is expected to read the webview's live regions.
+///
+/// Sync commands run on the main thread, which also draws the video: the
+/// checks and the speech-dispatcher round trips run on a worker thread, so
+/// a slow speech server never freezes playback. One thread keeps the order.
 #[tauri::command]
 pub fn announce(text: String) {
     #[cfg(target_os = "linux")]
-    if linux::screen_reader_enabled()
-        && let Err(error) = linux::speak(&text)
-    {
-        eprintln!("speech-dispatcher: {error}");
-    }
+    linux::queue(text);
     #[cfg(not(target_os = "linux"))]
     let _ = text;
 }
@@ -26,13 +26,38 @@ mod linux {
         os::unix::net::UnixStream,
         path::PathBuf,
         process::Command,
+        sync::{OnceLock, mpsc},
+        thread,
         time::Duration,
     };
+
+    /// Hands `text` to the announcement thread, started on first use.
+    pub fn queue(text: String) {
+        static SENDER: OnceLock<mpsc::Sender<String>> = OnceLock::new();
+        let sender = SENDER.get_or_init(|| {
+            let (sender, receiver) = mpsc::channel::<String>();
+            // If the thread cannot start, the receiver is dropped and every
+            // send below fails quietly: announcements are best effort.
+            let _ = thread::Builder::new()
+                .name("announce".into())
+                .spawn(move || {
+                    for text in receiver {
+                        if screen_reader_enabled()
+                            && let Err(error) = speak(&text)
+                        {
+                            eprintln!("speech-dispatcher: {error}");
+                        }
+                    }
+                });
+            sender
+        });
+        let _ = sender.send(text);
+    }
 
     /// True when Orca runs. GNOME sets `ScreenReaderEnabled` on the
     /// accessibility bus only when Orca is turned on from its settings, not
     /// when it is started by hand, so a running `orca` process counts too.
-    pub fn screen_reader_enabled() -> bool {
+    fn screen_reader_enabled() -> bool {
         orca_running() || screen_reader_flag()
     }
 
@@ -78,7 +103,7 @@ mod linux {
     }
 
     /// Sends one message over SSIP, the speech-dispatcher text protocol.
-    pub fn speak(text: &str) -> std::io::Result<()> {
+    fn speak(text: &str) -> std::io::Result<()> {
         let mut stream = UnixStream::connect(socket_path())?;
         stream.set_read_timeout(Some(Duration::from_secs(2)))?;
         let mut reader = BufReader::new(stream.try_clone()?);

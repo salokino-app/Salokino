@@ -43,6 +43,8 @@ export function PlayerScreen({
   );
   const position$ = useRef(0);
   const duration$ = useRef(0);
+  // Announcement timers started by `seek`, cleared when the screen closes.
+  const seekTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   // Shows the bar again; the effect below hides it after a delay.
   const wake = useCallback(() => {
@@ -51,6 +53,9 @@ export function PlayerScreen({
   }, []);
 
   useEffect(() => {
+    // mpv reports an error after starting its file. An error received before
+    // this screen's file started comes from the previous video.
+    let started = false;
     const apply = (state: PlayerState) => {
       switch (state.name) {
         case "pause":
@@ -65,8 +70,11 @@ export function PlayerScreen({
           duration$.current = state.value;
           setDuration(state.value);
           break;
+        case "started":
+          started = true;
+          break;
         case "error":
-          setError(state.value);
+          if (started) setError(state.value);
           break;
       }
     };
@@ -112,6 +120,14 @@ export function PlayerScreen({
   }, []);
 
   useEffect(() => {
+    const timers = seekTimers.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
     if (paused || error) return;
     const timer = setTimeout(() => setBarVisible(false), BAR_HIDE_MS);
     return () => clearTimeout(timer);
@@ -120,14 +136,14 @@ export function PlayerScreen({
   const seek = useCallback(
     (seconds: number) => {
       void playerSeek(seconds)
-        .then(() =>
+        .then(() => {
           // Let mpv report the new position before announcing it.
-          setTimeout(
-            () =>
-              announce(`${formatTime(position$.current)} of ${formatTime(duration$.current)}`),
-            300,
-          ),
-        )
+          const timer = setTimeout(() => {
+            seekTimers.current.delete(timer);
+            announce(`${formatTime(position$.current)} of ${formatTime(duration$.current)}`);
+          }, 300);
+          seekTimers.current.add(timer);
+        })
         .catch(console.error);
     },
     [announce],

@@ -7,6 +7,8 @@ export type PlayerState =
   | { name: "duration"; value: number }
   | { name: "filename"; value: string }
   | { name: "idle"; value: boolean }
+  /** mpv started a new file; earlier errors belong to the previous one. */
+  | { name: "started" }
   | { name: "error"; value: string };
 
 /** Opens a file listed by `playerVideos` and plays it from the start. */

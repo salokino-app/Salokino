@@ -106,8 +106,26 @@ describe("PlayerScreen", () => {
     expect(screen.getByTestId("player-bar")).not.toHaveClass("player__bar--hidden");
   });
 
+  it("ignores an error from the previous video", async () => {
+    await renderPlayer();
+    act(() => api.emit({ name: "error", value: "late failure of the last video" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: " " });
+    expect(api.playerTogglePause).toHaveBeenCalled();
+  });
+
+  it("does not announce a seek after the player closes", async () => {
+    vi.useFakeTimers();
+    const { unmount } = await renderPlayer();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await act(async () => {});
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("shows an error for an unreadable file and still goes back", async () => {
     const { onBack } = await renderPlayer();
+    act(() => api.emit({ name: "started" }));
     act(() => api.emit({ name: "error", value: "loading failed" }));
     expect(screen.getByRole("alert")).toHaveTextContent("This video cannot be played.");
     fireEvent.keyDown(window, { key: " " });

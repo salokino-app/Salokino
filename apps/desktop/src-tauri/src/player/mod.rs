@@ -33,6 +33,9 @@ pub enum PlayerState {
     Duration(f64),
     Filename(String),
     Idle(bool),
+    /// mpv started a new file. Errors received before it belong to the
+    /// previous file, so the interface ignores them until it sees this.
+    Started,
     /// The file could not be opened or decoded; playback has stopped.
     Error(String),
 }
@@ -115,6 +118,11 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                     };
                     let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
                 }
+                // mpv sends start-file before anything else about a file,
+                // including its error, and handles loadfile commands in order.
+                Some(Ok(Event::StartFile)) => {
+                    let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Started);
+                }
                 // mpv reports a file it cannot play as a failed end-file event.
                 Some(Err(error)) => {
                     let _ =
@@ -129,10 +137,16 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     linux::attach(window, Arc::clone(&mpv))?;
 
-    // Lets the spike be checked without clicking: SALOKINO_SPIKE_FILE=<path>.
+    // Plays a file at launch, to check playback without clicking:
+    // SALOKINO_SPIKE_FILE=<path>. Same allow-list as `player_load`, so the
+    // variable cannot make mpv open another path or a URL.
     if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
-        mpv.command("loadfile", &[&path])
-            .map_err(|e| e.to_string())?;
+        if is_playable(&path)? {
+            mpv.command("loadfile", &[&path])
+                .map_err(|e| e.to_string())?;
+        } else {
+            eprintln!("SALOKINO_SPIKE_FILE is not in a videos folder: {path}");
+        }
     }
 
     *app.state::<Player>().0.lock().unwrap() = Some(mpv);
@@ -163,10 +177,7 @@ fn with_mpv<T>(
 /// cannot make mpv open an arbitrary path or URL.
 #[tauri::command]
 pub fn player_load(player: State<Player>, path: String) -> Result<(), String> {
-    if !video_dirs()?
-        .iter()
-        .any(|dir| is_listed_in(dir, Path::new(&path)))
-    {
+    if !is_playable(&path)? {
         return Err(format!("not in the videos folder: {path}"));
     }
     with_mpv(&player, |mpv| {
@@ -260,13 +271,34 @@ fn system_videos_dir() -> Option<PathBuf> {
 /// Folders shown to the user: the videos folder next to the app, then the
 /// user's own videos folder when the system has one.
 fn user_video_dirs() -> Result<Vec<PathBuf>, String> {
-    let mut dirs = vec![ensure_videos_dir()?];
-    if let Some(system) = system_videos_dir()
+    combine_video_dirs(ensure_videos_dir(), system_videos_dir())
+}
+
+/// A folder next to the app that cannot be created (an AppImage in a
+/// read-only folder) must not hide the user's own videos folder: the error
+/// is only returned when no folder is left.
+fn combine_video_dirs(
+    app: Result<PathBuf, String>,
+    system: Option<PathBuf>,
+) -> Result<Vec<PathBuf>, String> {
+    let mut dirs = Vec::new();
+    let app_error = match app {
+        Ok(dir) => {
+            dirs.push(dir);
+            None
+        }
+        // Already logged at launch by `lib.rs`.
+        Err(error) => Some(error),
+    };
+    if let Some(system) = system
         && !dirs.contains(&system)
     {
         dirs.push(system);
     }
-    Ok(dirs)
+    match app_error {
+        Some(error) if dirs.is_empty() => Err(error),
+        _ => Ok(dirs),
+    }
 }
 
 /// Folders whose files can be played: [`user_video_dirs`], plus the fixtures
@@ -296,6 +328,14 @@ fn is_video(path: &Path) -> bool {
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(ext))
         })
+}
+
+/// Tells whether `path` is a file the player may open: one listed in a
+/// videos folder.
+fn is_playable(path: &str) -> Result<bool, String> {
+    Ok(video_dirs()?
+        .iter()
+        .any(|dir| is_listed_in(dir, Path::new(path))))
 }
 
 /// Tells whether `path` is one of the files [`list_files`] returns for `dir`.
@@ -373,6 +413,24 @@ mod tests {
             })
             .collect();
         assert_eq!(names, ["a.mp4", "b.mkv"]);
+    }
+
+    #[test]
+    fn keeps_the_system_folder_when_the_app_folder_fails() {
+        let system = PathBuf::from("/home/user/Videos");
+        assert_eq!(
+            combine_video_dirs(Err("read-only".into()), Some(system.clone())),
+            Ok(vec![system.clone()])
+        );
+        assert_eq!(
+            combine_video_dirs(Err("read-only".into()), None),
+            Err("read-only".to_string())
+        );
+        let app = PathBuf::from("/opt/salokino/videos");
+        assert_eq!(
+            combine_video_dirs(Ok(app.clone()), Some(app.clone())),
+            Ok(vec![app])
+        );
     }
 
     #[test]

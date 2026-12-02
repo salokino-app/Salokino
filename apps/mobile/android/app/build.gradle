@@ -18,6 +18,13 @@ react {
 def enableProguardInReleaseBuilds = false
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def releaseSigning = [
+    "ANDROID_KEYSTORE_PATH",
+    "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS",
+    "ANDROID_KEY_PASSWORD",
+].collectEntries { name -> [(name): providers.environmentVariable(name).orNull] }
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -38,16 +45,33 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            if (releaseSigning.ANDROID_KEYSTORE_PATH) {
+                storeFile file(releaseSigning.ANDROID_KEYSTORE_PATH)
+            }
+            storePassword releaseSigning.ANDROID_KEYSTORE_PASSWORD
+            keyAlias releaseSigning.ANDROID_KEY_ALIAS
+            keyPassword releaseSigning.ANDROID_KEY_PASSWORD
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Use a production keystore before distributing release builds.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+}
+
+// An incomplete signing config can otherwise produce an unsigned release APK.
+def missingSigningInputs = releaseSigning.findAll { name, value -> !value }.keySet().toList()
+if (missingSigningInputs) {
+    tasks.named { it == "preReleaseBuild" }.configureEach {
+        doFirst {
+            throw new GradleException("Missing release signing inputs: ${missingSigningInputs.join(', ')}")
         }
     }
 }

@@ -44,7 +44,9 @@ jobs:
       matrix:
         include:
           - name: Linux AppImage
-            os: ubuntu-22.04
+            # libmpv2 needs the client API 2 (mpv 0.35+); Ubuntu 22.04 only
+            # has mpv 0.34 (libmpv.so.1), which fails with VersionMismatch.
+            os: ubuntu-24.04
             bundle: appimage
             artifact: target/release/bundle/appimage/*.AppImage
           - name: Windows NSIS
@@ -84,6 +86,12 @@ jobs:
           cargo clippy --workspace --locked -- -D warnings
       - name: Build installer
         run: pnpm --filter desktop-app tauri build --bundles ${{ matrix.bundle }}
+      - name: Check the AppImage ships libmpv.so.2
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$GITHUB_WORKSPACE"/target/release/bundle/appimage/*.AppImage --appimage-extract > /dev/null
+          test -e squashfs-root/usr/lib/libmpv.so.2
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.bundle }}

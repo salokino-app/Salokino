@@ -53,11 +53,11 @@ Notes:
 
 * **Windows 11**: the prototype uses `wid` on the window, the approach of `tauri-plugin-libmpv`. On Linux it hides the webview. If it does the same with WebView2, the next step is a child window placed beneath the WebView2 controller, or the render API with D3D11/ANGLE.
 * **Wayland**: the render API is meant to work there (GLX on X11, EGL on Wayland), but it has not been tested.
-* **Ubuntu 22.04/24.04 LTS**.
+* **Ubuntu 24.04 LTS**. Ubuntu 22.04 is not supported: its mpv is too old.
 
 ### Packaging libmpv
 
-* **Linux AppImage:** the Tauri bundler collects `libmpv.so.2` and its dependencies (FFmpeg, libplacebo, libass) on its own. The AppImage built on Debian 13 plays the fixtures. The CI build runs on Ubuntu 22.04, so the AppImage also runs on older distributions.
+* **Linux AppImage:** the Tauri bundler collects `libmpv.so.2` and its dependencies (FFmpeg, libplacebo, libass) on its own. The AppImage built on Debian 13 plays the fixtures. The CI build runs on Ubuntu 24.04: Ubuntu 22.04 only has mpv 0.34 (`libmpv.so.1`, client API 1), which the `libmpv2` binding refuses with `VersionMismatch`. The AppImage therefore needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40). CI checks that the AppImage contains `libmpv.so.2`.
 * **Windows NSIS:** `scripts/setup-libmpv.ps1` downloads a pinned build of mpv for Windows (GPL, x86_64, checked against its SHA-256). It extracts `libmpv-2.dll`, and renames the MinGW import library `libmpv.dll.a` to `mpv.lib` for the MSVC linker. `build.rs` links against it and copies the DLL next to the executable for `pnpm desktop:dev`. `tauri.windows.conf.json` installs the DLL next to the app. Not tested yet.
 * **Windows NSIS from Linux:** `pnpm desktop:build:nsis:crossplatform` cross-builds the installer with `cargo-xwin`. `scripts/setup-libmpv.sh` is the Bash version of the PowerShell script and sets up the same files.
 * The builds on `zhongfly/mpv-winbuild` are only kept for about a month, so the pinned archive is mirrored in the `deps-libmpv-20261115` release of this repository. The repository is private, so the script reads the mirror through the `gh` CLI and falls back to the upstream link.

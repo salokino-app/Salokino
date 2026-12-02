@@ -20,6 +20,10 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 * [Remote control API](architecture/api-reference.md) covers HTTPS commands, WebSocket events and curl examples.
 * [Repository layout](architecture/repository-layout.md): folder roles, workspaces and naming rules.
 
+## Design
+
+* [Wireframes](design/README.md): every screen of the TV app and of the phone remote, with the keys of each screen.
+
 ## Team conventions
 
 * [Branches](conventions/branches.md)

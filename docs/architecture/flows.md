@@ -35,7 +35,7 @@ flowchart LR
     C --> D[Store device token]
 ```
 
-The phone verifies the TV’s certificate fingerprint using the TV screen, submits the QR secret or on-screen code over pinned HTTPS, and saves the issued token in Android Keystore-backed storage. Admin actions require separate authentication. [Pairing sequence and recovery](api-pairing.md)
+The phone prompts the user to scan the TV’s QR code, verifies the certificate against the scanned fingerprint, and sends the QR secret over pinned HTTPS. If scanning is unavailable, the user confirms that the full fingerprints on both screens match before entering the on-screen code. The phone saves the issued token in Android Keystore-backed storage. Admin actions require separate authentication. [Pairing sequence and recovery](api-pairing.md)
 
 ## Send a command
 

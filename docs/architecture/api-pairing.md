@@ -1,6 +1,6 @@
 # Pair a phone with a TV
 
-A person at the TV opens a pairing window to authorize one phone. The phone first verifies the TV's certificate using information on the TV screen. The TV then verifies the phone's one-time proof and issues a device token. The same token authenticates HTTPS commands and the WSS event subscription. [Remote control API](api-reference.md) · [ADR-006](../adr/006-remote-control-transport.md)
+A person at the TV opens a pairing window to authorize one phone. The phone prompts the user to scan the TV’s QR code to verify its certificate. If scanning is unavailable, the user can compare fingerprints and enter the on-screen code. The TV then verifies the phone's one-time proof and issues a device token. The same token authenticates HTTPS commands and the WSS event subscription. [Remote control API](api-reference.md) · [ADR-006](../adr/006-remote-control-transport.md)
 
 ```mermaid
 sequenceDiagram
@@ -13,10 +13,10 @@ sequenceDiagram
     Phone->>LAN: Browse and resolve the selected TV
     LAN-->>Phone: Resolved address and port, TXT TLS name and API version
     User->>TV: Open a five-minute pairing window
-    alt Scan the TV screen
+    alt Default: scan the TV’s QR code
         TV-->>Phone: QR with certificate fingerprint and one-time secret
         Phone->>TV: Verify TLS certificate against QR pin and hostname
-    else Enter the on-screen code
+    else Manual fallback when scanning is unavailable
         Phone->>TV: Inspect candidate TLS certificate without credentials
         User->>Phone: Compare full fingerprints on both screens and confirm
         Phone->>TV: Verify TLS certificate against confirmed pin and hostname
@@ -43,8 +43,8 @@ On Android, resolve the selected service with `NsdManager` and read `api` and `h
 
 The TV uses a persistent self-signed TLS certificate whose DNS subject alternative name covers its stable TLS hostname. The pin is the SHA-256 digest of the DER-encoded leaf certificate, represented as 64 hexadecimal digits. The TV displays it in groups for comparison. The phone's native TLS verifier checks the hostname, certificate validity and exact digest on every HTTPS and WSS connection. Trust is scoped to the paired TV. [ADR-006](../adr/006-remote-control-transport.md)
 
-- **QR.** The TV displays a QR encoding a UTF-8 JSON object with `fingerprint_sha256` and `qr_secret` strings. The secret is 16 cryptographically random bytes encoded as unpadded base64url. The phone uses the scanned fingerprint to verify the selected endpoint before sending the secret.
-- **Manual.** The phone reads the candidate certificate in a credential-free TLS probe and displays its fingerprint. The user compares the entire digest with the TV screen and confirms an exact match. The phone then opens a verified connection using that pin and accepts the code. A mismatch ends the attempt. The phone never submits a code on the probe connection.
+- **Scan the QR code (default).** The TV displays a QR code encoding a UTF-8 JSON object with `fingerprint_sha256` and `qr_secret` strings. The secret is 16 cryptographically random bytes encoded as unpadded base64url. The phone uses the scanned fingerprint to verify the selected endpoint before sending the secret.
+- **Pair manually (fallback).** The phone reads the candidate certificate in a credential-free TLS probe and displays its fingerprint. The user compares the entire digest with the TV screen and confirms an exact match. The phone then opens a verified connection using that pin and accepts the code. A mismatch ends the attempt. The phone never submits a code on the probe connection.
 
 For a curl client, export the public leaf certificate obtained from the TLS probe as PEM, compare its DER SHA-256 fingerprint with the TV display, and use that verified file with the TXT TLS name and the resolved endpoint. [API connection examples](api-reference.md#connect-a-paired-device)
 

@@ -1,23 +1,26 @@
 # Remote control API reference
 
-A paired phone sends HTTPS commands and receives WebSocket events (WSS) on the TV’s advertised LAN host and port. Both use `/api/v1`. [Remote-control transport](../adr/006-remote-control-transport.md) · [LAN discovery](../adr/007-mdns-zeroconf.md)
+A paired phone sends HTTPS commands and receives WebSocket events (WSS) over the TV’s resolved LAN address and port. Both use `/api/v1`. [Remote-control transport](../adr/006-remote-control-transport.md) · [LAN discovery](../adr/007-mdns-zeroconf.md)
 
 ## Connect a paired device
 
 Before using these endpoints, verify the TV’s certificate fingerprint using its screen and exchange a one-time proof for a device token over pinned HTTPS. [Pair a phone with a TV](api-pairing.md)
 
-The curl examples require a PEM copy of the verified TV certificate, a hostname covered by that certificate, and the TV’s advertised port. In each Bash terminal, set the address and certificate path for your TV and enter the token at the hidden prompt. Send the device token as `Authorization: Bearer <device-token>` on HTTPS requests and the WSS handshake. The TV enforces the active profile’s permissions and parental controls. [Users and permissions](users-and-permissions.md)
+The curl examples require a PEM copy of the verified TV certificate, its TLS hostname from the DNS-SD TXT `host` attribute, and the selected service’s resolved IP address and port. In each Bash terminal, set these values and the certificate path for your TV, then enter the token at the hidden prompt. If discovery returns a new endpoint, update the IP address and port and run the setup again. Send the device token as `Authorization: Bearer <device-token>` on HTTPS requests and the WSS handshake. The TV enforces the active profile’s permissions and parental controls. [Users and permissions](users-and-permissions.md)
 
 ```bash
-TV_ADDRESS='salokino.local:8443'
+TV_HOST='salokino-42ca71de.local'
+TV_IP='192.0.2.10' # Enclose IPv6 addresses in brackets.
+TV_PORT=8443
 TV_CERT="$HOME/certs/salokino-tv.pem"
-API_URL="https://$TV_ADDRESS/api/v1"
-WSS_URL="wss://$TV_ADDRESS/api/v1"
+API_URL="https://$TV_HOST:$TV_PORT/api/v1"
+WSS_URL="wss://$TV_HOST:$TV_PORT/api/v1"
 read -r -s -p 'Paired device token: ' DEVICE_TOKEN
 printf '\n'
 
 tv_curl() {
   curl --silent --show-error --cacert "$TV_CERT" \
+    --resolve "$TV_HOST:$TV_PORT:$TV_IP" \
     --header @<(printf 'Authorization: Bearer %s\n' "$DEVICE_TOKEN") "$@"
 }
 ```

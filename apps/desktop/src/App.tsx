@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { getAppInfo, onUptime, type AppInfo } from "./api/app";
+import { useEffect, useState } from 'react';
+import { getAppInfo, onUptime, type AppInfo } from './api/app';
 
 function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -7,15 +7,15 @@ function App() {
 
   useEffect(() => {
     getAppInfo()
-      .then((appInfo) => {
+      .then(appInfo => {
         setInfo(appInfo);
         document.title = appInfo.name;
       })
-      .catch((error: unknown) => console.error("get_app_info failed", error));
+      .catch((error: unknown) => console.error('get_app_info failed', error));
 
     const unlisten = onUptime(setUptime);
     return () => {
-      unlisten.then((stop) => stop());
+      unlisten.then(stop => stop());
     };
   }, []);
 

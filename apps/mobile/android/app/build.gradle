@@ -64,6 +64,9 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
+    lint {
+        abortOnError true
+    }
 }
 
 // An incomplete signing config can otherwise produce an unsigned release APK.

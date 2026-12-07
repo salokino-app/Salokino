@@ -103,7 +103,10 @@ fn label(track: &RawTrack, fallback: &str) -> String {
         .as_deref()
         .filter(|l| !l.is_empty())
         .map(|code| language_name(code).map_or_else(|| code.to_owned(), str::to_owned));
-    let title = track.title.as_deref().filter(|t| !t.is_empty());
+    let title = track
+        .title
+        .as_deref()
+        .filter(|t| !t.is_empty() && Some(*t) != track.lang.as_deref());
     match (language, title) {
         (Some(language), Some(title)) if !language.eq_ignore_ascii_case(title) => {
             format!("{language} - {title}")

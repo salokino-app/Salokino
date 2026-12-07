@@ -91,7 +91,7 @@ export function TrackMenu({
               onChoose(item.kind, item.id, item.label);
             }}
           >
-            {item.checked ? "● " : "○ "}
+            <span aria-hidden="true">{item.checked ? "● " : "○ "}</span>
             {item.label}
           </button>
         ) : null,

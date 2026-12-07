@@ -244,8 +244,11 @@ fn add_subtitle_files(mpv: &Mpv) {
     };
     for file in tracks::find_subtitle_files(Path::new(&video)) {
         let path = file.path.display().to_string();
+        // Named by its language when the file name gives one, else by the
+        // file name. mpv would otherwise title it with part of the name.
         let lang = file.lang.unwrap_or_default();
-        if let Err(error) = mpv.command("sub-add", &[&path, "auto", &file.title, &lang]) {
+        let title = if lang.is_empty() { &file.title } else { &lang };
+        if let Err(error) = mpv.command("sub-add", &[&path, "auto", title, &lang]) {
             eprintln!("subtitles {path} could not be added: {error}");
         }
     }

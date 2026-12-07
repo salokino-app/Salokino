@@ -11,6 +11,7 @@ use std::{
     thread,
 };
 
+use crate::library::Library;
 use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -173,12 +174,16 @@ fn with_mpv<T>(
 
 /// Opens a video from the videos folder and plays it from the start.
 ///
-/// Only files listed by [`player_videos`] are accepted, so the interface
+/// Only files listed by [`player_videos`] or stored in the library are accepted, so the interface
 /// cannot make mpv open an arbitrary path or URL.
 #[tauri::command]
-pub fn player_load(player: State<Player>, path: String) -> Result<(), String> {
-    if !is_playable(&path)? {
-        return Err(format!("not in the videos folder: {path}"));
+pub fn player_load(
+    player: State<Player>,
+    library: State<Library>,
+    path: String,
+) -> Result<(), String> {
+    if !is_playable(&path)? && !library.contains_file(&path) {
+        return Err(format!("not in the videos folder or the library: {path}"));
     }
     with_mpv(&player, |mpv| {
         mpv.command("loadfile", &[&path, "replace"])?;
@@ -320,7 +325,7 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 ];
 
 /// Tells whether `path` has one of the [`VIDEO_EXTENSIONS`], in any case.
-fn is_video(path: &Path) -> bool {
+pub(crate) fn is_video(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {

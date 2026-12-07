@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
   emit: (_state: PlayerState) => {},
   playerLoad: vi.fn(() => Promise.resolve()),
   playerSeek: vi.fn(() => Promise.resolve()),
+  playerSetAudioTrack: vi.fn((_id: string) => Promise.resolve()),
+  playerSetSubtitleTrack: vi.fn((_id: string | null) => Promise.resolve()),
   playerStop: vi.fn(() => Promise.resolve()),
   playerTogglePause: vi.fn(() => Promise.resolve()),
 }));
@@ -14,6 +16,8 @@ const api = vi.hoisted(() => ({
 vi.mock("../api/player", () => ({
   playerLoad: api.playerLoad,
   playerSeek: api.playerSeek,
+  playerSetAudioTrack: api.playerSetAudioTrack,
+  playerSetSubtitleTrack: api.playerSetSubtitleTrack,
   playerStop: api.playerStop,
   playerTogglePause: api.playerTogglePause,
   onPlayerState: vi.fn((handler: (state: PlayerState) => void) => {
@@ -139,5 +143,53 @@ describe("PlayerScreen", () => {
     unmount();
     expect(api.playerStop).toHaveBeenCalled();
     expect(fullscreen.set).toHaveBeenLastCalledWith(false);
+  });
+
+  describe("audio and subtitles", () => {
+    const ready = {
+      name: "tracks" as const,
+      value: {
+        status: "ready" as const,
+        audio_tracks: [
+          { id: "aud_1", label: "English" },
+          { id: "aud_2", label: "French" },
+        ],
+        subtitle_tracks: [{ id: "sub_1", label: "French" }],
+        audio_track_id: "aud_1",
+        subtitle_track_id: null,
+      },
+    };
+
+    it("opens the menu with T, chooses with the keys and announces it", async () => {
+      await renderPlayer();
+      act(() => api.emit(ready));
+      fireEvent.keyDown(window, { key: "t" });
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "ArrowDown" });
+      expect(screen.getAllByRole("menuitemradio")[1]).toHaveFocus();
+      fireEvent.keyDown(window, { key: "Enter" });
+      expect(api.playerSetAudioTrack).toHaveBeenCalledWith("aud_2");
+      await act(async () => {});
+      expect(screen.getByRole("status")).toHaveTextContent("Audio: French");
+      // The menu handles the keys: the video neither pauses nor seeks.
+      expect(api.playerTogglePause).not.toHaveBeenCalled();
+      expect(api.playerSeek).not.toHaveBeenCalled();
+    });
+
+    it("closes the menu with Escape without leaving the video", async () => {
+      const { onBack } = await renderPlayer();
+      act(() => api.emit(ready));
+      fireEvent.keyDown(window, { key: "t" });
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(onBack).not.toHaveBeenCalled();
+    });
+
+    it("says tracks are not available before the file is loaded", async () => {
+      await renderPlayer();
+      fireEvent.keyDown(window, { key: "t" });
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("not available yet");
+    });
   });
 });

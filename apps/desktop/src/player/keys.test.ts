@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { playerAction } from "./keys";
+import { menuAction, playerAction } from "./keys";
 
 describe("playerAction", () => {
   it("toggles pause with Space and Enter", () => {
@@ -22,5 +22,28 @@ describe("playerAction", () => {
 
   it("ignores other keys", () => {
     expect(playerAction("a")).toBeNull();
+  });
+
+  it("opens the track menu with T", () => {
+    expect(playerAction("t")).toEqual({ type: "tracks" });
+  });
+});
+
+describe("menuAction", () => {
+  it("moves with Up and Down, chooses with Enter and Space", () => {
+    expect(menuAction("ArrowDown")).toEqual({ type: "move", step: 1 });
+    expect(menuAction("ArrowUp")).toEqual({ type: "move", step: -1 });
+    expect(menuAction("Enter")).toEqual({ type: "select" });
+    expect(menuAction(" ")).toEqual({ type: "select" });
+  });
+
+  it("closes with Escape and remote Back keys", () => {
+    for (const key of ["Escape", "Backspace", "BrowserBack", "GoBack", "t"]) {
+      expect(menuAction(key)).toEqual({ type: "close" });
+    }
+  });
+
+  it("ignores other keys", () => {
+    expect(menuAction("ArrowLeft")).toBeNull();
   });
 });

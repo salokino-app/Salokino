@@ -1,0 +1,69 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { Tracks } from "../api/player";
+import { TrackMenu, menuItems } from "./TrackMenu";
+
+const tracks: Tracks = {
+  status: "ready",
+  audio_tracks: [
+    { id: "aud_1", label: "English" },
+    { id: "aud_2", label: "French" },
+  ],
+  subtitle_tracks: [{ id: "sub_1", label: "English" }],
+  audio_track_id: "aud_2",
+  subtitle_track_id: "sub_1",
+};
+
+function renderMenu(value: Tracks = tracks) {
+  const onChoose = vi.fn();
+  const onClose = vi.fn();
+  render(<TrackMenu tracks={value} onChoose={onChoose} onClose={onClose} />);
+  return { onChoose, onClose };
+}
+
+describe("TrackMenu", () => {
+  it("lists audio tracks, then Off and the subtitles", () => {
+    expect(menuItems(tracks).map((i) => `${i.kind}:${i.label}:${i.checked}`)).toEqual([
+      "audio:English:false",
+      "audio:French:true",
+      "subtitle:Off:false",
+      "subtitle:English:true",
+    ]);
+  });
+
+  it("focuses the current audio track and shows the selection", () => {
+    renderMenu();
+    const current = screen.getByRole("menuitemradio", { name: /French/ });
+    expect(current).toHaveFocus();
+    expect(current).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("moves with the arrows, wrapping around, and chooses with Enter", () => {
+    const { onChoose } = renderMenu();
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitemradio", { name: /Off/ })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onChoose).toHaveBeenCalledWith("subtitle", null, "Off");
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(screen.getAllByRole("menuitemradio")[3]).toHaveFocus();
+  });
+
+  it("closes with Escape", () => {
+    const { onClose } = renderMenu();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("chooses a track with the mouse too", () => {
+    const { onChoose } = renderMenu();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /English/, checked: false }));
+    expect(onChoose).toHaveBeenCalledWith("audio", "aud_1", "English");
+  });
+
+  it("offers only Off when the file has no subtitles", () => {
+    renderMenu({ ...tracks, subtitle_tracks: [], subtitle_track_id: null });
+    expect(screen.getByRole("menuitemradio", { name: /Off/, checked: true })).toBeInTheDocument();
+  });
+});

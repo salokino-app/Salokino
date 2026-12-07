@@ -26,20 +26,22 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
     <section className="videos" aria-label="Videos">
       <p className="videos__info">
         Videos folders: {library.dirs.join(", ") || "unknown"}{" "}
-        <button type="button" onClick={refresh}>
+        <button type="button" data-nav-id="refresh" onClick={refresh}>
           Refresh
         </button>
       </p>
       {error && <p className="videos__info">Videos folder error: {error}</p>}
       {!error && library.files.length === 0 && (
-        <p className="videos__info">No video yet: drop files in one of the folders above, then Refresh.</p>
+        <p className="videos__info">
+          No video yet: drop files in one of the folders above, then Refresh.
+        </p>
       )}
       <ul className="videos__list">
         {library.files.map((path) => {
           const title = titleFromPath(path);
           return (
             <li key={path}>
-              <button type="button" onClick={() => onPlay(path, title)}>
+              <button type="button" data-nav-id={path} onClick={() => onPlay(path, title)}>
                 {title}
               </button>
             </li>

@@ -41,9 +41,16 @@ body {
   font: inherit;
 }
 
-.videos button:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
+/* Focus ring readable from the sofa: 6 px white ring and an 8 px gap (#9, #31). */
+:focus-visible {
+  outline: 6px solid #fff;
+  outline-offset: 8px;
+}
+
+.app__screen {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
 }
 
 .app--player {
@@ -165,12 +172,6 @@ body {
   background: #2a2a2a;
   color: inherit;
   font: inherit;
-}
-
-.a11y button:focus-visible,
-.a11y input:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
 }
 
 .a11y__dialog {

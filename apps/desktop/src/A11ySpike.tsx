@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Announcer } from "./Announcer";
+import { useModalDialog } from "./nav/useModalDialog";
 
 interface SourceForm {
   address: string;
@@ -24,7 +25,12 @@ export function validate(form: SourceForm): Errors {
   return errors;
 }
 
-const FIELDS: { name: keyof SourceForm; label: string; type: string; mode?: "numeric" }[] = [
+const FIELDS: {
+  name: keyof SourceForm;
+  label: string;
+  type: string;
+  mode?: "numeric";
+}[] = [
   { name: "address", label: "Share address", type: "text" },
   { name: "username", label: "Username", type: "text" },
   { name: "password", label: "Password", type: "password" },
@@ -37,6 +43,7 @@ const FIELDS: { name: keyof SourceForm; label: string; type: string; mode?: "num
  */
 export function A11ySpike() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const modal = useModalDialog(dialog);
   const [form, setForm] = useState<SourceForm>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [saved, setSaved] = useState("");
@@ -46,7 +53,7 @@ export function A11ySpike() {
   const open = () => {
     setForm(EMPTY);
     setErrors({});
-    dialog.current?.showModal();
+    modal.show();
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -59,7 +66,7 @@ export function A11ySpike() {
       document.getElementById(`source-${first.name}`)?.focus();
       return;
     }
-    dialog.current?.close();
+    modal.close();
     setSaved(`Source ${form.address.trim()} added.`);
   };
 
@@ -72,11 +79,13 @@ export function A11ySpike() {
         <ul className="a11y__menu">
           {["Films", "Series", "Music", "Podcasts"].map((label) => (
             <li key={label}>
-              <button type="button">{label}</button>
+              <button type="button" data-nav-id={label}>
+                {label}
+              </button>
             </li>
           ))}
           <li>
-            <button type="button" onClick={open}>
+            <button type="button" data-nav-id="add-source" onClick={open}>
               Add a network source
             </button>
           </li>
@@ -95,8 +104,8 @@ export function A11ySpike() {
               errorCount === 0
                 ? ""
                 : errorCount === 1
-                  ? "1 field needs attention."
-                  : `${errorCount} fields need attention.`
+                ? "1 field needs attention."
+                : `${errorCount} fields need attention.`
             }
           />
           {FIELDS.map((field) => {
@@ -123,7 +132,7 @@ export function A11ySpike() {
             );
           })}
           <div className="a11y__actions">
-            <button type="button" onClick={() => dialog.current?.close()}>
+            <button type="button" onClick={modal.close}>
               Cancel
             </button>
             <button type="submit">Add source</button>

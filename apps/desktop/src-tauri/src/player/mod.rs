@@ -317,10 +317,10 @@ pub fn player_set_subtitle_track(
     player: State<Player>,
     track_id: Option<String>,
 ) -> Result<(), String> {
+    let list = current_tracks_checked(&player)?.subtitle_tracks;
     let Some(track_id) = track_id else {
         return with_mpv(&player, |mpv| mpv.set_property("sid", "no"));
     };
-    let list = current_tracks_checked(&player)?.subtitle_tracks;
     let id = tracks::resolve(&list, TrackKind::Subtitle, &track_id)?;
     with_mpv(&player, |mpv| mpv.set_property("sid", id))
 }

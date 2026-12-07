@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
 import { A11ySpike } from "./A11ySpike";
 import { PlayerScreen } from "./player/PlayerScreen";
@@ -9,7 +9,12 @@ function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [uptime, setUptime] = useState(0);
   const [settings, setSettings] = useState(false);
-  const [playing, setPlaying] = useState<{ path: string; title: string } | null>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const leftSettings = useRef(false);
+  const [playing, setPlaying] = useState<{
+    path: string;
+    title: string;
+  } | null>(null);
 
   useEffect(() => {
     getAppInfo()
@@ -25,18 +30,43 @@ function App() {
     };
   }, []);
 
+  // Back from the settings: the button that opened them is mounted again.
+  useEffect(() => {
+    if (!settings && leftSettings.current) {
+      leftSettings.current = false;
+      settingsButton.current?.focus();
+    }
+  }, [settings]);
+
   if (playing) {
     return (
-      <main className="app app--player" role="application" aria-label={info?.name ?? "Media centre"}>
-        <PlayerScreen path={playing.path} title={playing.title} onBack={() => setPlaying(null)} />
+      <main
+        className="app app--player"
+        role="application"
+        aria-label={info?.name ?? "Media centre"}
+      >
+        <PlayerScreen
+          path={playing.path}
+          title={playing.title}
+          onBack={() => setPlaying(null)}
+        />
       </main>
     );
   }
 
   if (settings) {
     return (
-      <main className="app" role="application" aria-label={info?.name ?? "Media centre"}>
-        <SourcesSettings onBack={() => setSettings(false)} />
+      <main
+        className="app"
+        role="application"
+        aria-label={info?.name ?? "Media centre"}
+      >
+        <SourcesSettings
+          onBack={() => {
+            leftSettings.current = true;
+            setSettings(false);
+          }}
+        />
       </main>
     );
   }
@@ -44,7 +74,11 @@ function App() {
   return (
     // role="application": screen readers send every key to the app instead of
     // using them for page navigation (browse mode), see ADR-019.
-    <main className="app" role="application" aria-label={info?.name ?? "Media centre"}>
+    <main
+      className="app"
+      role="application"
+      aria-label={info?.name ?? "Media centre"}
+    >
       <h1>Hello World</h1>
       {info && (
         <p>
@@ -53,7 +87,11 @@ function App() {
       )}
       <p>Running for {uptime} s</p>
       <A11ySpike />
-      <button type="button" onClick={() => setSettings(true)}>
+      <button
+        ref={settingsButton}
+        type="button"
+        onClick={() => setSettings(true)}
+      >
         Settings
       </button>
       <VideoList onPlay={(path, title) => setPlaying({ path, title })} />

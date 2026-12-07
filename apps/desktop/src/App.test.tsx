@@ -1,14 +1,21 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
 let emitUptime: (seconds: number) => void = () => {};
 
 vi.mock("./player/VideoList", () => ({ VideoList: () => null }));
+vi.mock("./api/library", () => ({
+  librarySources: vi.fn(() => Promise.resolve([])),
+  onLibraryScan: vi.fn(() => Promise.resolve(() => {})),
+}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("./A11ySpike", () => ({ A11ySpike: () => null }));
 
 vi.mock("./api/app", () => ({
-  getAppInfo: vi.fn(() => Promise.resolve({ name: "Placeholder", version: "0.1.0" })),
+  getAppInfo: vi.fn(() =>
+    Promise.resolve({ name: "Placeholder", version: "0.1.0" })
+  ),
   onUptime: vi.fn((handler: (seconds: number) => void) => {
     emitUptime = handler;
     return Promise.resolve(() => {});
@@ -22,7 +29,9 @@ describe("App", () => {
 
   it("shows Hello World as the main heading", async () => {
     render(<App />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Hello World");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Hello World"
+    );
     await screen.findByText("Placeholder 0.1.0");
   });
 
@@ -37,5 +46,14 @@ describe("App", () => {
     await screen.findByText("Placeholder 0.1.0");
     act(() => emitUptime(42));
     expect(screen.getByText("Running for 42 s")).toBeInTheDocument();
+  });
+
+  it("moves the focus to the Sources heading, then back to Settings", async () => {
+    render(<App />);
+    await screen.findByText("Placeholder 0.1.0");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("heading", { name: "Sources" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
   });
 });

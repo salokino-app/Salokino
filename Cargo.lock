@@ -561,6 +561,7 @@ dependencies = [
  "libmpv2",
  "raw-window-handle",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]

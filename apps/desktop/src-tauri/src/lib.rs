@@ -17,6 +17,9 @@ pub fn run() {
             player::player_stop,
             player::player_videos,
             player::player_snapshot,
+            player::player_tracks,
+            player::player_set_audio_track,
+            player::player_set_subtitle_track,
             speech::announce,
         ])
         .setup(|app| {

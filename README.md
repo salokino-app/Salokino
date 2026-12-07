@@ -5,6 +5,23 @@ A media centre for Linux and Windows, with an Android remote-control app. The pr
 * [Documentation](docs/README.md) — the source of truth, migrated from the project wiki.
 * [Contributing](CONTRIBUTING.md) — how to pick an issue and follow the team conventions.
 
+## Run all tests
+
+From the repository root, install the [desktop prerequisites](#prerequisites) and fetch the dependencies once while online:
+
+```sh
+pnpm install --frozen-lockfile
+cargo fetch --locked
+```
+
+Run `pnpm test` to execute all three suites in order. The command stops at the first failure and returns a nonzero exit status. The tests can run offline with loopback enabled for the Rust mock HTTP server.
+
+| Suite | Run individually | Example tests |
+| --- | --- | --- |
+| Rust | `cargo test --workspace` | [AppInfo serialization](apps/desktop/src-tauri/src/commands.rs), [mock metadata request](apps/desktop/src-tauri/tests/metadata.rs) |
+| Desktop (Vitest) | `pnpm desktop:test` | [React component](apps/desktop/src/App.test.tsx) |
+| Mobile (Jest) | `pnpm --filter mobile-app test --runInBand` | [React Native component](apps/mobile/__tests__/App.test.tsx) |
+
 ## Desktop app
 
 The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr/001-desktop-framework.md)).

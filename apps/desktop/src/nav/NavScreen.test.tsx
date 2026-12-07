@@ -133,6 +133,26 @@ describe("NavScreen rows", () => {
     expect(onBack).toHaveBeenCalledTimes(3);
   });
 
+  it("leaves Up and Down to a select", () => {
+    render(
+      <NavScreen name="settings">
+        <select aria-label="Language" data-row={0} data-col={0}>
+          <option>English</option>
+          <option>French</option>
+        </select>
+        <button type="button" data-row={1} data-col={0}>
+          Save
+        </button>
+      </NavScreen>
+    );
+    const select = screen.getByRole("combobox", { name: "Language" });
+    select.focus();
+    fireEvent.keyDown(select, { key: "ArrowDown" });
+    expect(select).toHaveFocus();
+    fireEvent.keyDown(select, { key: "ArrowUp" });
+    expect(select).toHaveFocus();
+  });
+
   it("ignores a held Back key", () => {
     const onBack = vi.fn();
     render(

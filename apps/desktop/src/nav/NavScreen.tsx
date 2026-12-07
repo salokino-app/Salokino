@@ -105,6 +105,8 @@ export function NavScreen({
       if (direction) {
         // Left and Right move the caret in a text field.
         if (typing && (direction === "left" || direction === "right")) return;
+        // Up and Down change the value of a select.
+        if (target?.matches("select") && (direction === "up" || direction === "down")) return;
         event.preventDefault();
         const items = focusables(scope);
         const active = document.activeElement;

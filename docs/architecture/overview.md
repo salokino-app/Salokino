@@ -37,6 +37,7 @@ All but the "Mobile App" are part of the desktop app.
 | [Remote control API](api-reference.md)            | HTTPS commands, WebSocket events and curl examples.         |
 | [Users and permissions](users-and-permissions.md) | Local accounts, admin/viewer roles and access checks.       |
 | [Data model: users](data-model-users.md)          | Profiles, progress, parental control, devices and settings. |
+| [Data model: library](data-model-library.md)      | Sources, files, media, scanning, caches, search and fields. |
 | [Offline downloads](offline-downloads.md)         | Saving media locally through the Rust download manager.     |
 | [Extension package](extension-package.md)         | Manifest, permissions, ZIP layout and local catalogue.      |
 | [Main flows](flows.md)                            | Diagrams covering the main actions.                         |

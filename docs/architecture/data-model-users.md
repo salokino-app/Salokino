@@ -416,6 +416,6 @@ The keychain is the `keyring` crate (Secret Service on Linux, Credential Manager
 
 ## Open points
 
-- The media reference depends on the library tables of [Data model: library](data-model-library.md) ([#12](https://github.com/salokino-app/Salokino/issues/12)); the conventions above must match it.
+- The media reference and the library entities it points to are defined in [Data model: library](data-model-library.md); the conventions above match that model.
 - Admin authentication (first-admin setup, secret, session expiry) is defined by [#62](https://github.com/salokino-app/Salokino/issues/62) and may add fields to `profile`.
 - The token lifecycle may add fields to `paired_device` once the pairing flow ([#14](https://github.com/salokino-app/Salokino/issues/14)) is written.

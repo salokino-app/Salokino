@@ -218,6 +218,7 @@ describe("PlayerScreen", () => {
       fireEvent.keyDown(window, { key: "Escape" });
       expect(screen.queryByRole("menu")).not.toBeInTheDocument();
       expect(onBack).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(document.body);
     });
 
     it("says tracks are not available before the file is loaded", async () => {

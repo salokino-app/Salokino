@@ -125,6 +125,12 @@ export function PlayerScreen({
     section.current?.focus();
   }, []);
 
+  // The focused menu item is removed with the menu: give focus back to the
+  // screen so that keys and screen readers keep their place.
+  useEffect(() => {
+    if (!menuOpen) section.current?.focus();
+  }, [menuOpen]);
+
   // Enters full screen, and restores the previous mode when leaving.
   useEffect(() => {
     const window = getCurrentWindow();

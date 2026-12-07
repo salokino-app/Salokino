@@ -61,6 +61,8 @@ export function PlayerScreen({
       switch (state.name) {
         case "pause":
           setPaused(state.value);
+          // Also pauses on its own at the end of the file (keep-open).
+          if (state.value) setBarVisible(true);
           announce(state.value ? `Paused at ${formatTime(position$.current)}` : "Playing");
           break;
         case "time-pos":
@@ -144,7 +146,10 @@ export function PlayerScreen({
     (seconds: number) => {
       void playerSeek(seconds)
         .then(() => {
-          // Let mpv report the new position before announcing it.
+          // Let mpv report the new position before announcing it. A held key
+          // seeks repeatedly: only the last seek is announced.
+          seekTimers.current.forEach(clearTimeout);
+          seekTimers.current.clear();
           const timer = setTimeout(() => {
             seekTimers.current.delete(timer);
             announce(`${formatTime(position$.current)} of ${formatTime(duration$.current)}`);

@@ -134,19 +134,27 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         }
     });
 
-    #[cfg(target_os = "linux")]
-    linux::attach(window, Arc::clone(&mpv))?;
+    // Past this point the event thread runs: on failure, quit mpv so it ends.
+    let setup = || -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        linux::attach(window, Arc::clone(&mpv))?;
 
-    // Plays a file at launch, to check playback without clicking:
-    // SALOKINO_SPIKE_FILE=<path>. Same allow-list as `player_load`, so the
-    // variable cannot make mpv open another path or a URL.
-    if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
-        if is_playable(&path).unwrap_or(false) {
-            mpv.command("loadfile", &[&path])
-                .map_err(|e| e.to_string())?;
-        } else {
-            eprintln!("SALOKINO_SPIKE_FILE is not in a videos folder: {path}");
+        // Plays a file at launch, to check playback without clicking:
+        // SALOKINO_SPIKE_FILE=<path>. Same allow-list as `player_load`, so the
+        // variable cannot make mpv open another path or a URL.
+        if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
+            if is_playable(&path).unwrap_or(false) {
+                mpv.command("loadfile", &[&path])
+                    .map_err(|e| e.to_string())?;
+            } else {
+                eprintln!("SALOKINO_SPIKE_FILE is not in a videos folder: {path}");
+            }
         }
+        Ok(())
+    };
+    if let Err(error) = setup() {
+        let _ = mpv.command("quit", &[]);
+        return Err(error);
     }
 
     *app.state::<Player>().0.lock().unwrap() = Some(mpv);

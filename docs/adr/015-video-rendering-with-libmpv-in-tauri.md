@@ -39,7 +39,7 @@ Tested on Parrot OS 6 (Debian 13), GNOME on X11, with Tauri 2.12, WebKitGTK 2.54
 | MP4 (H.264/AAC), MKV (H.265/Opus) and WebM (VP9/Opus) play through libmpv | OK |
 | React controls drawn over the video | OK |
 | Resizing the window: the video follows | OK |
-| Fullscreen in and out (F / Escape) | OK |
+| Fullscreen in and out (F in the accessibility spike; the player enters it on its own and leaves with Escape or Backspace) | OK |
 | Keyboard input reaches React (Space, arrows) | OK |
 | Closing the window: the render context is freed before mpv, exit code 0 | OK |
 

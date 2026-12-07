@@ -47,6 +47,22 @@ body {
   outline-offset: 8px;
 }
 
+/* The focused tile also grows and its name turns bold (#9 wireframes). */
+[data-nav-id] {
+  transition: transform 120ms ease-out;
+}
+
+[data-nav-id]:focus-visible {
+  transform: scale(1.08);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nav-id] {
+    transition: none;
+  }
+}
+
 .app__screen {
   display: flex;
   align-items: center;

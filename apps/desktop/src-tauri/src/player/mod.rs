@@ -176,22 +176,16 @@ fn with_mpv<T>(
 ///
 /// Only files listed by [`player_videos`] or stored in the library are accepted, so the interface
 /// cannot make mpv open an arbitrary path or URL.
+// Synchronous on purpose: Tauri runs sync commands one after the other on the
+// main thread, so `player_load` and `player_stop` are never reordered. The
+// library check is a single indexed lookup, cheap enough for that thread.
 #[tauri::command]
-pub async fn player_load(
-    player: State<'_, Player>,
-    library: State<'_, Library>,
+pub fn player_load(
+    player: State<Player>,
+    library: State<Library>,
     path: String,
 ) -> Result<(), String> {
-    let library = Library::clone(&library);
-    let allowed = {
-        let path = path.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            Ok::<_, String>(is_playable(&path)? || library.contains_file(&path))
-        })
-        .await
-        .map_err(|e| e.to_string())??
-    };
-    if !allowed {
+    if !is_playable(&path)? && !library.contains_file(&path) {
         return Err(format!("not in the videos folder or the library: {path}"));
     }
     with_mpv(&player, |mpv| {

@@ -141,6 +141,14 @@ fn start_scan(app: &AppHandle, library: &Library, source_id: i64) -> Result<(), 
         let emit = |event: ScanEvent| {
             let _ = app.emit(LIBRARY_SCAN_EVENT, event);
         };
+        // Shown at once, since a small folder may never reach a progress step.
+        emit(ScanEvent {
+            source_id,
+            state: "progress",
+            scanned: 0,
+            report: None,
+            message: None,
+        });
         let result = library.open().and_then(|mut conn| {
             scan::scan_source(&mut conn, source_id, &mut |scanned| {
                 emit(ScanEvent {

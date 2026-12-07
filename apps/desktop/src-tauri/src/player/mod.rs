@@ -185,8 +185,7 @@ pub fn player_load(
     library: State<Library>,
     path: String,
 ) -> Result<(), String> {
-    // A videos folder that cannot be resolved must not block library files.
-    if !is_playable(&path).unwrap_or(false) && !library.contains_file(&path) {
+    if !may_load(is_playable(&path), || library.contains_file(&path)) {
         return Err(format!("not in the videos folder or the library: {path}"));
     }
     with_mpv(&player, |mpv| {
@@ -339,6 +338,12 @@ pub(crate) fn is_video(path: &Path) -> bool {
         })
 }
 
+/// A file listed in a videos folder or stored in the library may be opened. A
+/// videos folder that cannot be resolved must not block library files.
+fn may_load(listed: Result<bool, String>, in_library: impl FnOnce() -> bool) -> bool {
+    listed.unwrap_or(false) || in_library()
+}
+
 /// Tells whether `path` is a file the player may open: one listed in a
 /// videos folder.
 fn is_playable(path: &str) -> Result<bool, String> {
@@ -395,6 +400,14 @@ pub async fn player_videos() -> Result<VideoLibrary, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn library_files_load_even_when_the_videos_folders_fail() {
+        assert!(super::may_load(Err("no folder".into()), || true));
+        assert!(!super::may_load(Err("no folder".into()), || false));
+        assert!(super::may_load(Ok(true), || false));
+        assert!(!super::may_load(Ok(false), || false));
+    }
+
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {

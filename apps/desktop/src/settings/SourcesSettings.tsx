@@ -14,8 +14,11 @@ import {
 export function describeScan(event: ScanEvent, name: string): string {
   if (event.state === "error") return `${name}: scan failed, ${event.message ?? "unknown error"}`;
   if (event.state === "done" && event.report) {
-    const { added, modified, removed, total } = event.report;
-    return `${name}: ${total} files, ${added} added, ${modified} modified, ${removed} removed`;
+    const { added, modified, removed, skipped, total } = event.report;
+    const summary = `${name}: ${total} files, ${added} added, ${modified} modified, ${removed} removed`;
+    return skipped > 0
+      ? `${summary}. Partial scan: ${skipped} folders could not be read, so no file was removed`
+      : summary;
   }
   return `${name}: scanning, ${event.scanned} files found`;
 }
@@ -108,7 +111,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
       <ul className="settings__sources">
         {sources.map((source) => {
           const scan = scans[source.id];
-          const scanning = scan?.state === "progress";
+          const scanning = scan ? scan.state === "progress" : source.scanning;
           return (
             <li key={source.id}>
               <strong>{source.name}</strong> {source.path} ({source.mediaCount} files)
@@ -128,12 +131,14 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
               >
                 Remove
               </button>
-              {scan && (
-                <p role="status">
-                  {scanning && <progress aria-label={`Scanning ${source.name}`} />}{" "}
-                  {describeScan(scan, source.name)}
+              {scanning && (
+                <p>
+                  <progress aria-label={`Scanning ${source.name}`} />{" "}
+                  {scan ? describeScan(scan, source.name) : `${source.name}: scanning`}
                 </p>
               )}
+              {/* Always mounted and only filled at the end: progress is not announced. */}
+              <p role="status">{scan && !scanning ? describeScan(scan, source.name) : ""}</p>
             </li>
           );
         })}

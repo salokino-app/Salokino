@@ -7,6 +7,8 @@ export interface Source {
   path: string;
   mediaCount: number;
   lastScannedAt: string | null;
+  /** A scan of the source is running right now. */
+  scanning: boolean;
 }
 
 export interface MediaItem {
@@ -22,6 +24,8 @@ export interface ScanReport {
   added: number;
   modified: number;
   removed: number;
+  /** Folders that could not be read; nothing was removed when not zero. */
+  skipped: number;
   total: number;
 }
 

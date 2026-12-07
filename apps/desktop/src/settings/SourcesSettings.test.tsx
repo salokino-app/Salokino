@@ -21,7 +21,7 @@ vi.mock("../api/library", () => ({
 
 describe("SourcesSettings", () => {
   beforeEach(() => {
-    sources = [{ id: 1, name: "Films", path: "/media/Films", mediaCount: 3, lastScannedAt: null }];
+    sources = [{ id: 1, name: "Films", path: "/media/Films", mediaCount: 3, lastScannedAt: null, scanning: false }];
   });
 
   it("adds the chosen folder under the given name", async () => {
@@ -37,17 +37,36 @@ describe("SourcesSettings", () => {
     render(<SourcesSettings onBack={() => {}} />);
     await screen.findByText(/3 files\)/);
     act(() => emitScan({ sourceId: 1, state: "progress", scanned: 100, report: null, message: null }));
-    expect(screen.getByRole("status")).toHaveTextContent("Films: scanning, 100 files found");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.getByText("Films: scanning, 100 files found")).toBeInTheDocument();
     act(() =>
       emitScan({
         sourceId: 1,
         state: "done",
         scanned: 4,
-        report: { added: 1, modified: 0, removed: 0, total: 4 },
+        report: { added: 1, modified: 0, removed: 0, skipped: 0, total: 4 },
         message: null,
       }),
     );
     expect(screen.getByRole("status")).toHaveTextContent("Films: 4 files, 1 added, 0 modified, 0 removed");
+  });
+
+  it("shows a scan already running when the screen is opened", async () => {
+    sources = [{ ...sources[0], scanning: true }];
+    render(<SourcesSettings onBack={() => {}} />);
+    await screen.findByLabelText("Scanning Films");
+    expect(screen.getByRole("button", { name: "Rescan Films" })).toBeDisabled();
+  });
+
+  it("reports a partial scan", () => {
+    const event: ScanEvent = {
+      sourceId: 1,
+      state: "done",
+      scanned: 3,
+      report: { added: 0, modified: 0, removed: 0, skipped: 2, total: 3 },
+      message: null,
+    };
+    expect(describeScan(event, "Films")).toContain("Partial scan: 2 folders");
   });
 
   it("removes a source from the library", async () => {

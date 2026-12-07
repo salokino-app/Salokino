@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { libraryMedia, type MediaItem } from "../api/library";
+import { libraryMedia, onLibraryScan, type MediaItem } from "../api/library";
 import { playerVideos, type VideoLibrary } from "../api/player";
 import { titleFromPath } from "./format";
 
@@ -9,10 +9,24 @@ import { titleFromPath } from "./format";
  * the library (#56) until it exists, then the videos of the library sources
  * added in the settings (#27). Choosing a video starts playback.
  */
-export function VideoList({ onPlay }: { onPlay: (path: string, title: string) => void }) {
+export function VideoList({
+  onPlay,
+}: {
+  onPlay: (path: string, title: string) => void;
+}) {
   const [library, setLibrary] = useState<VideoLibrary>({ dirs: [], files: [] });
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [error, setError] = useState("");
+  const [libraryError, setLibraryError] = useState("");
+
+  const refreshLibrary = useCallback(() => {
+    libraryMedia("video")
+      .then((items) => {
+        setMedia(items);
+        setLibraryError("");
+      })
+      .catch((reason: unknown) => setLibraryError(String(reason)));
+  }, []);
 
   const refresh = useCallback(() => {
     playerVideos()
@@ -21,12 +35,20 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
         setError("");
       })
       .catch((reason: unknown) => setError(String(reason)));
-    libraryMedia("video")
-      .then(setMedia)
-      .catch((reason: unknown) => setError(String(reason)));
-  }, []);
+    refreshLibrary();
+  }, [refreshLibrary]);
 
   useEffect(refresh, [refresh]);
+
+  // A finished scan changes what the library holds.
+  useEffect(() => {
+    const unlisten = onLibraryScan((event) => {
+      if (event.state === "done") refreshLibrary();
+    });
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  }, [refreshLibrary]);
 
   return (
     <section className="videos" aria-label="Videos">
@@ -37,9 +59,17 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
         </button>
       </p>
       {error && <p className="videos__info">Videos folder error: {error}</p>}
-      {!error && library.files.length === 0 && media.length === 0 && (
-        <p className="videos__info">No video yet: drop files in one of the folders above, then Refresh.</p>
+      {libraryError && (
+        <p className="videos__info">Library error: {libraryError}</p>
       )}
+      {!error &&
+        !libraryError &&
+        library.files.length === 0 &&
+        media.length === 0 && (
+          <p className="videos__info">
+            No video yet: drop files in one of the folders above, then Refresh.
+          </p>
+        )}
       <ul className="videos__list">
         {library.files.map((path) => {
           const title = titleFromPath(path);

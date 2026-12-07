@@ -106,7 +106,12 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
           return (
             <li key={source.id}>
               <strong>{source.name}</strong> {source.path} ({source.mediaCount} files)
-              <button type="button" disabled={scanning} onClick={() => run(libraryRescanSource(source.id))}>
+              <button
+                type="button"
+                disabled={scanning}
+                aria-label={`Rescan ${source.name}`}
+                onClick={() => run(libraryRescanSource(source.id))}
+              >
                 Rescan
               </button>
               <button

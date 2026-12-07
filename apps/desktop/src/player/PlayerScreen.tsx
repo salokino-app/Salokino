@@ -44,6 +44,7 @@ export function PlayerScreen({
   const position$ = useRef(0);
   const duration$ = useRef(0);
   // Announcement timers started by `seek`, cleared when the screen closes.
+  const section = useRef<HTMLElement>(null);
   const seekTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   // Shows the bar again; the effect below hides it after a delay.
@@ -99,6 +100,12 @@ export function PlayerScreen({
     };
   }, [path, title, announce]);
 
+  // The list button that opened the player is gone: without this, focus falls
+  // back to the page and screen readers lose their place.
+  useEffect(() => {
+    section.current?.focus();
+  }, []);
+
   // Enters full screen, and restores the previous mode when leaving.
   useEffect(() => {
     const window = getCurrentWindow();
@@ -153,6 +160,8 @@ export function PlayerScreen({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Shortcuts of the browser or the system (Alt+Left, Ctrl+Up) are not ours.
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target;
       // Keys typed in a form or a dialog belong to it, not to the player.
       if (target instanceof HTMLElement && target.closest("input, dialog")) return;
@@ -160,6 +169,8 @@ export function PlayerScreen({
       if (!action) return;
       event.preventDefault();
       wake();
+      // Holding a key repeats it: only seeking should follow.
+      if (event.repeat && action.type !== "seek") return;
       if (action.type === "back") onBack();
       else if (error) return;
       else if (action.type === "toggle-pause") togglePause();
@@ -172,7 +183,11 @@ export function PlayerScreen({
   const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
 
   return (
-    <section className="player" aria-label={`Player: ${title}`} onMouseMove={wake}>
+    <section
+      ref={section}
+      tabIndex={-1}
+      className="player"
+      aria-label={`Player: ${title}`} onMouseMove={wake}>
       {error ? (
         <div className="player__error" role="alert">
           <p className="player__error-title">This video cannot be played.</p>

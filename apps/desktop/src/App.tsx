@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
 import { A11ySpike } from "./A11ySpike";
 import { PlayerScreen } from "./player/PlayerScreen";
@@ -35,10 +35,12 @@ function App() {
     }
   }, [settings]);
 
+  const closePlayer = useCallback(() => setPlaying(null), []);
+
   if (playing) {
     return (
       <main className="app app--player" role="application" aria-label={info?.name ?? "Media centre"}>
-        <PlayerScreen path={playing.path} title={playing.title} onBack={() => setPlaying(null)} />
+        <PlayerScreen path={playing.path} title={playing.title} onBack={closePlayer} />
       </main>
     );
   }

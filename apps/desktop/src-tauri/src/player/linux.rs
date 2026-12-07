@@ -4,7 +4,11 @@
 //! Passing the window to mpv with `wid` was tried first: mpv then draws its
 //! own X11 surface on top of the webview and hides the interface.
 
-use std::{cell::RefCell, ffi::c_void, sync::Arc};
+use std::{
+    cell::RefCell,
+    ffi::c_void,
+    sync::{Arc, OnceLock},
+};
 
 use gtk::{glib, prelude::*};
 use libmpv2::{
@@ -50,7 +54,11 @@ fn get_proc_address(is_x11: &bool, name: &str) -> *mut c_void {
 
 /// Returns the framebuffer GTK bound for this frame.
 fn current_framebuffer(is_x11: bool) -> i32 {
-    let ptr = get_proc_address(&is_x11, "glGetIntegerv");
+    // Resolved once: this runs for every frame. The address is stored as a
+    // `usize` because raw pointers are not `Sync`.
+    static GL_GET_INTEGERV: OnceLock<usize> = OnceLock::new();
+    let ptr = *GL_GET_INTEGERV.get_or_init(|| get_proc_address(&is_x11, "glGetIntegerv") as usize)
+        as *mut c_void;
     if ptr.is_null() {
         return 0;
     }

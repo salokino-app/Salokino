@@ -20,13 +20,18 @@ export function Announcer({
   role?: "status" | "alert";
   className?: string;
 }) {
-  useEffect(() => {
-    if (message) invoke("announce", { text: message }).catch(() => {});
-  }, [message, id]);
-
   return (
     <div role={role} className={className}>
-      {message && <div key={id}>{message}</div>}
+      {message && <Message key={id} message={message} />}
     </div>
   );
+}
+
+/** One announcement. A new `key` mounts it again, so a repeated text is spoken again. */
+function Message({ message }: { message: string }) {
+  useEffect(() => {
+    invoke("announce", { text: message }).catch(() => {});
+  }, [message]);
+
+  return <div>{message}</div>;
 }

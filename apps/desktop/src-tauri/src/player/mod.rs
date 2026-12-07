@@ -141,7 +141,7 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     // SALOKINO_SPIKE_FILE=<path>. Same allow-list as `player_load`, so the
     // variable cannot make mpv open another path or a URL.
     if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
-        if is_playable(&path)? {
+        if is_playable(&path).unwrap_or(false) {
             mpv.command("loadfile", &[&path])
                 .map_err(|e| e.to_string())?;
         } else {
@@ -371,7 +371,7 @@ pub struct VideoLibrary {
 /// own videos folder. Debug builds also list the fixtures produced by
 /// `scripts/make-video-fixtures.sh`.
 #[tauri::command]
-pub fn player_videos() -> Result<VideoLibrary, String> {
+pub async fn player_videos() -> Result<VideoLibrary, String> {
     Ok(VideoLibrary {
         dirs: user_video_dirs()?
             .iter()

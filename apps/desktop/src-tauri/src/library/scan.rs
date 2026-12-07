@@ -165,6 +165,15 @@ pub fn scan_source(
         }
     }
 
+    // A folder that looks empty while the library has files for it is most
+    // likely an unmounted disk: keep the library and report it.
+    if found.is_empty() && !known.is_empty() {
+        return Err(format!(
+            "the folder is empty or offline, the {} files of the library were kept",
+            known.len()
+        ));
+    }
+
     let mut report = ScanReport {
         total: found.len(),
         ..ScanReport::default()
@@ -334,6 +343,18 @@ mod tests {
         conn.execute("UPDATE source SET path = ?1", [gone.to_str()])
             .unwrap();
         assert!(scan_source(&mut conn, id, &mut |_| {}).is_err());
+        assert_eq!(paths(&conn).len(), 3);
+    }
+
+    #[test]
+    fn an_emptied_folder_is_reported_and_keeps_the_library() {
+        let dir = sample_tree();
+        let (mut conn, id) = setup(dir.path());
+        scan_source(&mut conn, id, &mut |_| {}).unwrap();
+        fs::remove_dir_all(dir.path().join("Films")).unwrap();
+        fs::remove_file(dir.path().join("song.flac")).unwrap();
+        let error = scan_source(&mut conn, id, &mut |_| {}).unwrap_err();
+        assert!(error.contains("offline"), "{error}");
         assert_eq!(paths(&conn).len(), 3);
     }
 

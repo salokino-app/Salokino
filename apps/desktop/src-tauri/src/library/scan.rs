@@ -38,6 +38,8 @@ pub struct ScanReport {
     pub added: usize,
     pub modified: usize,
     pub removed: usize,
+    /// Folders that could not be read; when not zero nothing is removed.
+    pub skipped: usize,
     /// Media files in the source once the scan is done.
     pub total: usize,
 }
@@ -78,8 +80,9 @@ fn unix_secs(time: SystemTime) -> i64 {
 
 /// Walks `root` and lists its visible video and audio files, with paths
 /// relative to `root`. `progress` receives the number found so far.
-fn walk(root: &Path, progress: &mut dyn FnMut(usize)) -> Result<Vec<Found>, String> {
+fn walk(root: &Path, progress: &mut dyn FnMut(usize)) -> Result<(Vec<Found>, usize), String> {
     let mut found = Vec::new();
+    let mut skipped = 0;
     let entries = WalkDir::new(root)
         .min_depth(1)
         .into_iter()
@@ -89,7 +92,10 @@ fn walk(root: &Path, progress: &mut dyn FnMut(usize)) -> Result<Vec<Found>, Stri
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) if error.depth() == 0 => return Err(error.to_string()),
-            Err(_) => continue,
+            Err(_) => {
+                skipped += 1;
+                continue;
+            }
         };
         if !entry.file_type().is_file() {
             continue;
@@ -115,7 +121,7 @@ fn walk(root: &Path, progress: &mut dyn FnMut(usize)) -> Result<Vec<Found>, Stri
             progress(found.len());
         }
     }
-    Ok(found)
+    Ok((found, skipped))
 }
 
 /// Scans the folder of `source_id` and applies the differences in one
@@ -139,7 +145,7 @@ pub fn scan_source(
     if !root.is_dir() {
         return Err(format!("folder not found: {}", root.display()));
     }
-    let found = walk(root, progress)?;
+    let (found, skipped) = walk(root, progress)?;
     progress(found.len());
 
     // Immediate: a deferred transaction that reads then writes fails at once
@@ -176,6 +182,7 @@ pub fn scan_source(
 
     let mut report = ScanReport {
         total: found.len(),
+        skipped,
         ..ScanReport::default()
     };
     for file in &found {
@@ -203,10 +210,13 @@ pub fn scan_source(
             Some(_) => {}
         }
     }
-    for (id, _, _) in known.values() {
-        tx.execute("DELETE FROM media_file WHERE id = ?1", [id])
-            .map_err(sql)?;
-        report.removed += 1;
+    // Files of a folder that could not be read look missing: keep them.
+    if skipped == 0 {
+        for (id, _, _) in known.values() {
+            tx.execute("DELETE FROM media_file WHERE id = ?1", [id])
+                .map_err(sql)?;
+            report.removed += 1;
+        }
     }
     tx.execute(
         "UPDATE source SET last_scanned_at = ?1 WHERE id = ?2",
@@ -265,6 +275,7 @@ mod tests {
             added,
             modified,
             removed,
+            skipped: 0,
             total,
         }
     }
@@ -355,6 +366,29 @@ mod tests {
         fs::remove_file(dir.path().join("song.flac")).unwrap();
         let error = scan_source(&mut conn, id, &mut |_| {}).unwrap_err();
         assert!(error.contains("offline"), "{error}");
+        assert_eq!(paths(&conn).len(), 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_subfolder_keeps_its_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = sample_tree();
+        let (mut conn, id) = setup(dir.path());
+        scan_source(&mut conn, id, &mut |_| {}).unwrap();
+        let locked = dir.path().join("Films/Sub");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        // Root ignores permissions, so there is nothing to test.
+        if fs::read_dir(&locked).is_ok() {
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+            return;
+        }
+        fs::remove_file(dir.path().join("song.flac")).unwrap_or(());
+        let result = scan_source(&mut conn, id, &mut |_| {});
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let result = result.unwrap();
+        assert_eq!(result.skipped, 1);
+        assert_eq!(result.removed, 0);
         assert_eq!(paths(&conn).len(), 3);
     }
 

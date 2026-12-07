@@ -61,6 +61,8 @@ export function PlayerScreen({
       switch (state.name) {
         case "pause":
           setPaused(state.value);
+          // Also pauses on its own at the end of the file (keep-open).
+          if (state.value) setBarVisible(true);
           announce(state.value ? `Paused at ${formatTime(position$.current)}` : "Playing");
           break;
         case "time-pos":

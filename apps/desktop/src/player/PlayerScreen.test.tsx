@@ -128,6 +128,16 @@ describe("PlayerScreen", () => {
     expect(screen.getByTestId("player-bar")).not.toHaveClass("player__bar--hidden");
   });
 
+  it("shows the bar again when mpv pauses by itself", async () => {
+    vi.useFakeTimers();
+    await renderPlayer();
+    const bar = screen.getByTestId("player-bar");
+    act(() => vi.advanceTimersByTime(BAR_HIDE_MS));
+    expect(bar).toHaveClass("player__bar--hidden");
+    act(() => api.emit({ name: "pause", value: true }));
+    expect(bar).not.toHaveClass("player__bar--hidden");
+  });
+
   it("ignores an error from the previous video", async () => {
     await renderPlayer();
     act(() => api.emit({ name: "error", value: "late failure of the last video" }));

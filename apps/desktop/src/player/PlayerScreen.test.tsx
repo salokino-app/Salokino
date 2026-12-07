@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
 import type { PlayerState } from "../api/player";
 import { BAR_HIDE_MS, PlayerScreen } from "./PlayerScreen";
 
@@ -144,6 +145,20 @@ describe("PlayerScreen", () => {
     await act(async () => {});
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("announces only the last of several quick seeks", async () => {
+    vi.useFakeTimers();
+    await renderPlayer();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
+    await act(async () => {});
+    vi.mocked(invoke).mockClear();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    const spoken = vi.mocked(invoke).mock.calls.filter(([name]) => name === "announce");
+    expect(spoken).toHaveLength(1);
   });
 
   it("shows an error for an unreadable file and still goes back", async () => {

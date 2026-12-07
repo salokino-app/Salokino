@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 use serde::Serialize;
 use walkdir::WalkDir;
 
@@ -142,7 +142,11 @@ pub fn scan_source(
     let found = walk(root, progress)?;
     progress(found.len());
 
-    let tx = conn.transaction().map_err(sql)?;
+    // Immediate: a deferred transaction that reads then writes fails at once
+    // with SQLITE_BUSY_SNAPSHOT when another connection wrote in between.
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(sql)?;
     let mut known: HashMap<String, (i64, i64, String)> = HashMap::new();
     {
         let mut stmt = tx

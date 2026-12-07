@@ -202,3 +202,46 @@ body {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.settings {
+  max-width: 800px;
+}
+
+.settings__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.settings__sources {
+  padding: 0;
+  list-style: none;
+}
+
+.settings__sources li {
+  margin-bottom: 12px;
+}
+
+.settings__error {
+  color: #ff8a80;
+}
+
+.settings button,
+.settings input,
+.app > button {
+  padding: 6px 12px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #2a2a2a;
+  color: inherit;
+  font: inherit;
+}
+
+.settings button:focus-visible,
+.settings input:focus-visible,
+.app > button:focus-visible {
+  border-color: #fff;
+  outline: none;
+}

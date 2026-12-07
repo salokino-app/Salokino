@@ -314,7 +314,9 @@ impl LoadState {
 
     /// mpv reports a loaded file. Returns `None` when it is not the requested
     /// one (a late event of the previous file), else whether the external
-    /// subtitles still have to be added; the state is then `Ready`.
+    /// subtitles still have to be added. The state stays `Loading` until
+    /// [`LoadState::subtitles_added`] when they do, so that no one reads a
+    /// list that lacks them.
     pub fn file_loaded(&mut self, loaded: &str) -> Option<bool> {
         if self
             .path
@@ -323,8 +325,19 @@ impl LoadState {
         {
             return None;
         }
-        self.status = TrackStatus::Ready;
-        Some(!std::mem::replace(&mut self.subtitles_added, true))
+        let add = !std::mem::replace(&mut self.subtitles_added, true);
+        if !add {
+            self.status = TrackStatus::Ready;
+        }
+        Some(add)
+    }
+
+    /// The external subtitles of `loaded` are added: the lists are complete,
+    /// unless another file was requested meanwhile.
+    pub fn subtitles_added(&mut self, loaded: &str) {
+        if self.status == TrackStatus::Loading && self.path.as_deref().is_none_or(|p| p == loaded) {
+            self.status = TrackStatus::Ready;
+        }
     }
 }
 
@@ -541,10 +554,16 @@ mod tests {
         assert_eq!(state.status, TrackStatus::Loading);
         // The requested file adds its subtitles once.
         assert_eq!(state.file_loaded("/videos/b.mkv"), Some(true));
+        assert_eq!(state.status, TrackStatus::Loading);
+        state.subtitles_added("/videos/b.mkv");
         assert_eq!(state.status, TrackStatus::Ready);
         assert_eq!(state.file_loaded("/videos/b.mkv"), Some(false));
         assert_eq!(tracks_for(state.status, read).status, TrackStatus::Ready);
         state.begin("/videos/c.mkv");
         assert_eq!(state.file_loaded("/videos/c.mkv"), Some(true));
+        // Another file requested while the subtitles were added stays loading.
+        state.begin("/videos/d.mkv");
+        state.subtitles_added("/videos/c.mkv");
+        assert_eq!(state.status, TrackStatus::Loading);
     }
 }

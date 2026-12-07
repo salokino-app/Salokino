@@ -160,6 +160,7 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                     if let Some(add) = add {
                         if add {
                             add_subtitle_files(&events, &loaded);
+                            load.lock().unwrap().subtitles_added(&loaded);
                         }
                         let _ = app_handle.emit(
                             PLAYER_STATE_EVENT,

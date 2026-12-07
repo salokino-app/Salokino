@@ -160,6 +160,8 @@ export function PlayerScreen({
       if (!action) return;
       event.preventDefault();
       wake();
+      // Holding a key repeats it: only seeking should follow.
+      if (event.repeat && action.type !== "seek") return;
       if (action.type === "back") onBack();
       else if (error) return;
       else if (action.type === "toggle-pause") togglePause();

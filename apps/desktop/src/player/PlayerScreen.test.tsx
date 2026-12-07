@@ -88,6 +88,17 @@ describe("PlayerScreen", () => {
     expect(api.playerSeek).toHaveBeenNthCalledWith(2, -60);
   });
 
+  it("ignores key repeats except for seeks", async () => {
+    const onBack = vi.fn();
+    await renderPlayer(onBack);
+    fireEvent.keyDown(window, { key: "Enter", repeat: true });
+    fireEvent.keyDown(window, { key: "Escape", repeat: true });
+    expect(api.playerTogglePause).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
+    expect(api.playerSeek).toHaveBeenCalledWith(10);
+  });
+
   it("hides the bar while playing and shows it again on a key", async () => {
     vi.useFakeTimers();
     await renderPlayer();

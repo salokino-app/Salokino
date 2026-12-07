@@ -15,7 +15,7 @@ const MIGRATIONS: &[&str] = &[
         id              INTEGER PRIMARY KEY,
         name            TEXT NOT NULL CHECK (length(name) > 0),
         kind            TEXT NOT NULL DEFAULT 'local' CHECK (kind IN ('local')),
-        path            TEXT NOT NULL,
+        path            TEXT NOT NULL UNIQUE,
         created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
         last_scanned_at TEXT
     );

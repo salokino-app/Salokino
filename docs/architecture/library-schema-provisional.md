@@ -17,7 +17,7 @@ Conventions follow [Data model: users](data-model-users.md): `INTEGER` identifie
 | `source`     | `id`              | INTEGER | No   | Primary key.                                        |
 |              | `name`            | TEXT    | No   | Name given by the user.                             |
 |              | `kind`            | TEXT    | No   | `local` only for now.                               |
-|              | `path`            | TEXT    | No   | Absolute folder path.                               |
+|              | `path`            | TEXT    | No   | Canonical absolute folder path, unique.             |
 |              | `created_at`      | TEXT    | No   | When the source was added.                          |
 |              | `last_scanned_at` | TEXT    | Yes  | End of the last successful scan.                    |
 | `media_file` | `id`              | INTEGER | No   | Primary key.                                        |
@@ -33,6 +33,7 @@ A rescan compares the folder with the `media_file` rows of the source: a new pat
 
 ## To align with #12
 
+- Folders: a source path is canonicalized, unique, and never a filesystem root. A folder that is missing or looks empty while the library holds files is reported as offline and the rows are kept.
 - Scan state: files that disappear are deleted here; #12 may want a `missing` state and a source-offline state instead ([ADR-020](../adr/020-network-share-discovery-and-failures.md)).
 - `media_file` is not yet linked to film, episode or track rows, and has no metadata, FTS5 or cache tables.
 - Media references from [Data model: users](data-model-users.md) (`media_kind` + `media_id`) cannot point to `media_file` until the playable entities exist.

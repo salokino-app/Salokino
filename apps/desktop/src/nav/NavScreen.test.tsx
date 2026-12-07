@@ -165,6 +165,16 @@ describe("NavScreen rows", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it("cancels the browser's own click on a held Enter", () => {
+    render(
+      <NavScreen name="home">
+        <Rows />
+      </NavScreen>
+    );
+    expect(fireEvent.keyDown(tile("Sintel"), { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(tile("Sintel"), { key: "a", repeat: true })).toBe(true);
+  });
+
   it("moves the focus again when the focused tile disappears", async () => {
     const { rerender } = render(
       <NavScreen name="home">

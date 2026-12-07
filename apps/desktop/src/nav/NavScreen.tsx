@@ -139,8 +139,12 @@ export function NavScreen({
         return;
       }
 
-      // A held key must not click or go back over and over.
-      if (event.repeat) return;
+      // A held key must not click or go back over and over. The browser also
+      // clicks a button, or submits a form, on every repeated Enter.
+      if (event.repeat) {
+        if (event.key === "Enter" && !target?.matches("textarea")) event.preventDefault();
+        return;
+      }
 
       if (event.key === "Enter") {
         if (target && !target.matches(ACTIVATES_ON_ENTER) && scope.contains(target)) {

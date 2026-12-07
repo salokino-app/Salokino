@@ -56,6 +56,15 @@ describe("TrackMenu", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("ignores shortcuts with a modifier and repeated Enter", () => {
+    const { onChoose, onClose } = renderMenu();
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "t", metaKey: true });
+    fireEvent.keyDown(window, { key: "Enter", repeat: true });
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("chooses a track with the mouse too", () => {
     const { onChoose } = renderMenu();
     fireEvent.click(screen.getByRole("menuitemradio", { name: /English/, checked: false }));

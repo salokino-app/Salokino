@@ -54,9 +54,13 @@ export function TrackMenu({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Shortcuts of the browser or the system (Ctrl+T, Alt+Enter) are not ours.
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       const action = menuAction(event.key);
       if (!action) return;
       event.preventDefault();
+      // Holding Enter must not choose (and announce) again and again.
+      if (event.repeat && action.type !== "move") return;
       if (action.type === "close") onClose();
       else if (action.type === "move") {
         setIndex((i) => (Math.min(i, items.length - 1) + action.step + items.length) % items.length);

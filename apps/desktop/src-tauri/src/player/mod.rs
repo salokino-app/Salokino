@@ -185,7 +185,8 @@ pub fn player_load(
     library: State<Library>,
     path: String,
 ) -> Result<(), String> {
-    if !is_playable(&path)? && !library.contains_file(&path) {
+    // A videos folder that cannot be resolved must not block library files.
+    if !is_playable(&path).unwrap_or(false) && !library.contains_file(&path) {
         return Err(format!("not in the videos folder or the library: {path}"));
     }
     with_mpv(&player, |mpv| {

@@ -32,9 +32,7 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
       </p>
       {error && <p className="videos__info">Videos folder error: {error}</p>}
       {!error && library.files.length === 0 && (
-        <p className="videos__info">
-          No video yet: drop files in one of the folders above, then Refresh.
-        </p>
+        <p className="videos__info">No video yet: drop files in one of the folders above, then Refresh.</p>
       )}
       <ul className="videos__list">
         {library.files.map((path) => {

@@ -8,10 +8,7 @@ import { VideoList } from "./player/VideoList";
 function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [uptime, setUptime] = useState(0);
-  const [playing, setPlaying] = useState<{
-    path: string;
-    title: string;
-  } | null>(null);
+  const [playing, setPlaying] = useState<{ path: string; title: string } | null>(null);
 
   useEffect(() => {
     getAppInfo()

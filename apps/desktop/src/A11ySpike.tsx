@@ -25,12 +25,7 @@ export function validate(form: SourceForm): Errors {
   return errors;
 }
 
-const FIELDS: {
-  name: keyof SourceForm;
-  label: string;
-  type: string;
-  mode?: "numeric";
-}[] = [
+const FIELDS: { name: keyof SourceForm; label: string; type: string; mode?: "numeric" }[] = [
   { name: "address", label: "Share address", type: "text" },
   { name: "username", label: "Username", type: "text" },
   { name: "password", label: "Password", type: "password" },
@@ -104,8 +99,8 @@ export function A11ySpike() {
               errorCount === 0
                 ? ""
                 : errorCount === 1
-                ? "1 field needs attention."
-                : `${errorCount} fields need attention.`
+                  ? "1 field needs attention."
+                  : `${errorCount} fields need attention.`
             }
           />
           {FIELDS.map((field) => {

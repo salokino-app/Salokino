@@ -99,6 +99,16 @@ describe("PlayerScreen", () => {
     expect(api.playerSeek).toHaveBeenCalledWith(10);
   });
 
+  it("moves focus to the player and ignores shortcuts with modifiers", async () => {
+    await renderPlayer();
+    expect(screen.getByRole("region")).toHaveFocus();
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    fireEvent.keyDown(window, { key: " ", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "ArrowUp", metaKey: true });
+    expect(api.playerSeek).not.toHaveBeenCalled();
+    expect(api.playerTogglePause).not.toHaveBeenCalled();
+  });
+
   it("hides the bar while playing and shows it again on a key", async () => {
     vi.useFakeTimers();
     await renderPlayer();
@@ -128,6 +138,8 @@ describe("PlayerScreen", () => {
   it("does not announce a seek after the player closes", async () => {
     vi.useFakeTimers();
     const { unmount } = await renderPlayer();
+    // jsdom defers a selection update after the focus; let it run.
+    vi.advanceTimersByTime(0);
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await act(async () => {});
     unmount();

@@ -183,7 +183,10 @@ export function PlayerScreen({
         kind === "audio" ? playerSetAudioTrack(id ?? "") : playerSetSubtitleTrack(id);
       change
         .then(() => announce(kind === "audio" ? `Audio: ${label}` : `Subtitles: ${label}`))
-        .catch(console.error);
+        .catch((error) => {
+          console.error(error);
+          announce(`Could not change the ${kind === "audio" ? "audio track" : "subtitles"}`);
+        });
     },
     [announce],
   );

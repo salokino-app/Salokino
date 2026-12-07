@@ -176,6 +176,18 @@ describe("PlayerScreen", () => {
       expect(api.playerSeek).not.toHaveBeenCalled();
     });
 
+    it("announces when the track cannot be changed", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      api.playerSetAudioTrack.mockRejectedValueOnce(new Error("refused"));
+      await renderPlayer();
+      act(() => api.emit(ready));
+      fireEvent.keyDown(window, { key: "t" });
+      fireEvent.keyDown(window, { key: "ArrowDown" });
+      fireEvent.keyDown(window, { key: "Enter" });
+      await act(async () => {});
+      expect(screen.getByRole("status")).toHaveTextContent("Could not change the audio track");
+    });
+
     it("closes the menu with Escape without leaving the video", async () => {
       const { onBack } = await renderPlayer();
       act(() => api.emit(ready));

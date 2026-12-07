@@ -132,6 +132,8 @@ pub struct SourceInfo {
     pub path: String,
     pub media_count: i64,
     pub last_scanned_at: Option<String>,
+    /// Whether a scan of the source is running right now.
+    pub scanning: bool,
 }
 
 /// A media file of the library, with its absolute path.
@@ -158,7 +160,8 @@ struct ScanEvent {
     message: Option<String>,
 }
 
-fn source_info(conn: &Connection, id: i64) -> Result<SourceInfo, String> {
+fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceInfo, String> {
+    let scanning = library.scanning().contains(&id);
     conn.query_row(
         "SELECT s.id, s.name, s.path, s.last_scanned_at,
                 (SELECT count(*) FROM media_file m WHERE m.source_id = s.id)
@@ -171,6 +174,7 @@ fn source_info(conn: &Connection, id: i64) -> Result<SourceInfo, String> {
                 path: r.get(2)?,
                 last_scanned_at: r.get(3)?,
                 media_count: r.get(4)?,
+                scanning,
             })
         },
     )
@@ -244,7 +248,9 @@ pub async fn library_sources(library: State<'_, Library>) -> Result<Vec<SourceIn
             .prepare("SELECT id FROM source ORDER BY name, id")
             .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
             .map_err(|e| e.to_string())?;
-        ids.into_iter().map(|id| source_info(&conn, id)).collect()
+        ids.into_iter()
+            .map(|id| source_info(&library, &conn, id))
+            .collect()
     })
     .await
 }
@@ -268,13 +274,25 @@ fn insert_source(conn: &Connection, name: &str, path: &str) -> Result<i64, Strin
     let folder = folder
         .to_str()
         .ok_or("the folder path is not valid Unicode")?;
-    let existing: Option<String> = conn
-        .query_row("SELECT name FROM source WHERE path = ?1", [folder], |r| {
-            r.get(0)
-        })
-        .ok();
-    if let Some(existing) = existing {
-        return Err(format!("this folder is already the source \"{existing}\""));
+    let mut stmt = conn
+        .prepare("SELECT name, path FROM source")
+        .map_err(|e| e.to_string())?;
+    let sources: Vec<(String, String)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .and_then(|rows| rows.collect())
+        .map_err(|e| e.to_string())?;
+    for (existing, root) in sources {
+        let root = Path::new(&root);
+        if root == Path::new(folder) {
+            return Err(format!("this folder is already the source \"{existing}\""));
+        }
+        // Nested folders would list the same files twice.
+        if Path::new(folder).starts_with(root) {
+            return Err(format!("this folder is inside the source \"{existing}\""));
+        }
+        if root.starts_with(folder) {
+            return Err(format!("this folder contains the source \"{existing}\""));
+        }
     }
     conn.execute(
         "INSERT INTO source (name, path) VALUES (?1, ?2)",
@@ -296,7 +314,7 @@ pub async fn library_add_source(
         let conn = library.open()?;
         let id = insert_source(&conn, &name, &path)?;
         start_scan(&app, &library, id)?;
-        source_info(&conn, id)
+        source_info(&library, &conn, id)
     })
     .await
 }
@@ -309,7 +327,7 @@ pub async fn library_rescan_source(
     source_id: i64,
 ) -> Result<(), String> {
     blocking(&library, move |library| {
-        source_info(&library.open()?, source_id)?;
+        source_info(&library, &library.open()?, source_id)?;
         start_scan(&app, &library, source_id)
     })
     .await
@@ -322,12 +340,13 @@ pub async fn library_remove_source(
     source_id: i64,
 ) -> Result<(), String> {
     blocking(&library, move |library| {
-        if library.scanning().contains(&source_id) {
+        let conn = library.open()?;
+        // Held until the DELETE is done, so a scan cannot start in between.
+        let scanning = library.scanning();
+        if scanning.contains(&source_id) {
             return Err("wait for the scan to finish before removing this source".into());
         }
-        library
-            .open()?
-            .execute("DELETE FROM source WHERE id = ?1", [source_id])
+        conn.execute("DELETE FROM source WHERE id = ?1", [source_id])
             .map(|_| ())
             .map_err(|e| e.to_string())
     })
@@ -427,6 +446,25 @@ mod tests {
         let same = dir.path().join(".");
         let error = insert_source(&conn, "B", same.to_str().unwrap()).unwrap_err();
         assert!(error.contains("already"), "{error}");
+    }
+
+    #[test]
+    fn refuses_a_folder_inside_or_around_a_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let inner = dir.path().join("Films");
+        let sibling = dir.path().join("Films2");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::create_dir_all(&sibling).unwrap();
+        let conn = conn();
+        insert_source(&conn, "Inner", inner.to_str().unwrap()).unwrap();
+        let error = insert_source(&conn, "Outer", dir.path().to_str().unwrap()).unwrap_err();
+        assert!(error.contains("contains"), "{error}");
+        let deeper = inner.join("Sub");
+        std::fs::create_dir_all(&deeper).unwrap();
+        let error = insert_source(&conn, "Deep", deeper.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("inside"), "{error}");
+        // A name sharing a prefix is not nested.
+        insert_source(&conn, "Sibling", sibling.to_str().unwrap()).unwrap();
     }
 
     #[test]

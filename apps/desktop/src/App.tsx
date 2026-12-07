@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
 import { A11ySpike } from "./A11ySpike";
 import { PlayerScreen } from "./player/PlayerScreen";
@@ -9,6 +9,8 @@ function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [uptime, setUptime] = useState(0);
   const [settings, setSettings] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const leftSettings = useRef(false);
   const [playing, setPlaying] = useState<{ path: string; title: string } | null>(null);
 
   useEffect(() => {
@@ -25,6 +27,14 @@ function App() {
     };
   }, []);
 
+  // Back from the settings: the button that opened them is mounted again.
+  useEffect(() => {
+    if (!settings && leftSettings.current) {
+      leftSettings.current = false;
+      settingsButton.current?.focus();
+    }
+  }, [settings]);
+
   if (playing) {
     return (
       <main className="app app--player" role="application" aria-label={info?.name ?? "Media centre"}>
@@ -36,7 +46,12 @@ function App() {
   if (settings) {
     return (
       <main className="app" role="application" aria-label={info?.name ?? "Media centre"}>
-        <SourcesSettings onBack={() => setSettings(false)} />
+        <SourcesSettings
+          onBack={() => {
+            leftSettings.current = true;
+            setSettings(false);
+          }}
+        />
       </main>
     );
   }
@@ -53,7 +68,7 @@ function App() {
       )}
       <p>Running for {uptime} s</p>
       <A11ySpike />
-      <button type="button" onClick={() => setSettings(true)}>
+      <button ref={settingsButton} type="button" onClick={() => setSettings(true)}>
         Settings
       </button>
       <VideoList onPlay={(path, title) => setPlaying({ path, title })} />

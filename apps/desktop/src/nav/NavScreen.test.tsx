@@ -133,6 +133,18 @@ describe("NavScreen rows", () => {
     expect(onBack).toHaveBeenCalledTimes(3);
   });
 
+  it("ignores a held Back key", () => {
+    const onBack = vi.fn();
+    render(
+      <NavScreen name="home" onBack={onBack}>
+        <Rows />
+      </NavScreen>
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "Escape", repeat: true });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it("moves the focus again when the focused tile disappears", async () => {
     const { rerender } = render(
       <NavScreen name="home">

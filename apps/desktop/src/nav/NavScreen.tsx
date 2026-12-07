@@ -137,6 +137,9 @@ export function NavScreen({
         return;
       }
 
+      // A held key must not click or go back over and over.
+      if (event.repeat) return;
+
       if (event.key === "Enter") {
         if (target && !target.matches(ACTIVATES_ON_ENTER) && scope.contains(target)) {
           event.preventDefault();

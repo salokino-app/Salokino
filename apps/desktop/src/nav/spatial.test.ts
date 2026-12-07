@@ -35,6 +35,11 @@ describe("findNext", () => {
     expect(findNext(box(2, 0), grid, "down")?.name).toBe("e");
   });
 
+  it("stays aligned with the anchor column", () => {
+    // Coming back up from the shorter row returns to the starting column.
+    expect(findNext(box(1, 1), grid, "up", box(2, 0).left + 40)?.name).toBe("c");
+  });
+
   it("returns null at an edge", () => {
     expect(findNext(box(0, 0), grid, "left")).toBeNull();
     expect(findNext(box(0, 1), grid, "down")).toBeNull();

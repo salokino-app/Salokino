@@ -32,11 +32,16 @@ const CROSS_WEIGHT = 3;
  * an edge. Works for rows and grids alike: a candidate must lie beyond the
  * current item in that direction, and the closest one wins, with a heavy
  * penalty for drifting off the row or column.
+ *
+ * `anchor` is the position on the cross axis (x for up/down, y for left/right)
+ * to stay aligned with, like a TV that remembers the column across rows. It
+ * defaults to the centre of `from`.
  */
 export function findNext<T extends { rect: Box }>(
   from: Box,
   candidates: T[],
-  direction: Direction
+  direction: Direction,
+  anchor?: number
 ): T | null {
   const origin = centre(from);
   const horizontal = direction === "left" || direction === "right";
@@ -47,7 +52,8 @@ export function findNext<T extends { rect: Box }>(
     const point = centre(candidate.rect);
     const along = (horizontal ? point.x - origin.x : point.y - origin.y) * sign;
     if (along <= 0) continue;
-    const across = Math.abs(horizontal ? point.y - origin.y : point.x - origin.x);
+    const cross = anchor ?? (horizontal ? origin.y : origin.x);
+    const across = Math.abs((horizontal ? point.y : point.x) - cross);
     score: {
       // Gap between the edges when the boxes do not touch, else the centre distance.
       const edge = horizontal

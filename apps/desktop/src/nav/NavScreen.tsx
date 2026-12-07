@@ -34,6 +34,10 @@ export function NavScreen({
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  // Cross-axis position kept while moving along one axis, like a TV keeps the
+  // column when going down through rows of different lengths.
+  const anchor = useRef<{ horizontal: boolean; value: number } | null>(null);
+  const moving = useRef(false);
   const back = useRef(onBack);
   useEffect(() => {
     back.current = onBack;
@@ -72,6 +76,7 @@ export function NavScreen({
     };
 
     const onFocusIn = (event: FocusEvent) => {
+      if (!moving.current) anchor.current = null;
       if (settling) return;
       // The user moved: stop waiting for the remembered item.
       wanted = undefined;
@@ -108,14 +113,27 @@ export function NavScreen({
           if (items.length > 0) focusElement(items[0]);
           return;
         }
+        const from = current.getBoundingClientRect();
+        const horizontal = direction === "left" || direction === "right";
+        if (anchor.current?.horizontal !== horizontal) {
+          anchor.current = {
+            horizontal,
+            value: horizontal ? (from.top + from.bottom) / 2 : (from.left + from.right) / 2,
+          };
+        }
         const next = findNext(
-          current.getBoundingClientRect(),
+          from,
           items
             .filter((item) => item !== current)
             .map((item) => ({ item, rect: item.getBoundingClientRect() })),
-          direction
+          direction,
+          anchor.current.value
         );
-        if (next) focusElement(next.item);
+        if (next) {
+          moving.current = true;
+          focusElement(next.item);
+          moving.current = false;
+        }
         return;
       }
 

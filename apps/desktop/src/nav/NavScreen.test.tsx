@@ -76,6 +76,39 @@ describe("NavScreen rows", () => {
     expect(tile("Sintel")).toHaveFocus();
   });
 
+  it("keeps the column across a shorter row, like a TV", () => {
+    render(
+      <NavScreen name="home">
+        <Rows />
+      </NavScreen>
+    );
+    key("ArrowRight");
+    key("ArrowRight");
+    expect(tile("Spring")).toHaveFocus();
+    key("ArrowDown");
+    expect(tile("Elephants")).toHaveFocus();
+    key("ArrowUp");
+    expect(tile("Spring")).toHaveFocus();
+  });
+
+  it("forgets the column after a sideways move or a click", () => {
+    render(
+      <NavScreen name="home">
+        <Rows />
+      </NavScreen>
+    );
+    key("ArrowRight");
+    key("ArrowRight");
+    key("ArrowDown");
+    key("ArrowLeft");
+    expect(tile("Cosmos")).toHaveFocus();
+    key("ArrowUp");
+    expect(tile("Sintel")).toHaveFocus();
+    tile("Elephants").focus();
+    key("ArrowUp");
+    expect(tile("Tears of Steel")).toHaveFocus();
+  });
+
   it("activates the focused element with Enter", () => {
     const onOpen = vi.fn();
     render(

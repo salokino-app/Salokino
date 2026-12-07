@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 /// What is known about the tracks of the current media.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrackStatus {
     /// No media is loaded: both lists are empty.
+    #[default]
     Idle,
     /// A file is opening and its tracks are not known yet.
     Loading,
@@ -84,6 +85,7 @@ pub fn parse_track_list(raw: &[RawTrack]) -> Tracks {
                 label: label(track, fallback),
             });
         }
+        number_duplicates(&mut list);
         if kind == "audio" {
             tracks.audio_tracks = list;
             tracks.audio_track_id = selected;
@@ -95,18 +97,35 @@ pub fn parse_track_list(raw: &[RawTrack]) -> Tracks {
     tracks
 }
 
+/// Numbers tracks that share a label (`English 1`, `English 2`) so that the
+/// menu can tell them apart.
+fn number_duplicates(list: &mut [Track]) {
+    let original: Vec<String> = list.iter().map(|t| t.label.clone()).collect();
+    for (i, track) in list.iter_mut().enumerate() {
+        if original.iter().filter(|l| **l == original[i]).count() > 1 {
+            let rank = original[..=i].iter().filter(|l| **l == original[i]).count();
+            track.label = format!("{} {rank}", original[i]);
+        }
+    }
+}
+
 /// Names the track by its language and title, for example `French` or
-/// `English - Commentary`.
+/// `English - Commentary`. A `forced`, `SDH` or `CC` title becomes a marker:
+/// `English (forced)`.
 fn label(track: &RawTrack, fallback: &str) -> String {
     let language = track
         .lang
         .as_deref()
         .filter(|l| !l.is_empty())
-        .map(|code| language_name(code).map_or_else(|| code.to_owned(), str::to_owned));
+        .map(language_label);
     let title = track
         .title
         .as_deref()
         .filter(|t| !t.is_empty() && Some(*t) != track.lang.as_deref());
+    if let Some(marker) = title.and_then(marker_of) {
+        let base = language.unwrap_or_else(|| format!("{fallback} {}", track.id));
+        return format!("{base} ({marker})");
+    }
     match (language, title) {
         (Some(language), Some(title)) if !language.eq_ignore_ascii_case(title) => {
             format!("{language} - {title}")
@@ -114,6 +133,29 @@ fn label(track: &RawTrack, fallback: &str) -> String {
         (Some(language), _) => language,
         (None, Some(title)) => title.to_owned(),
         (None, None) => format!("{fallback} {}", track.id),
+    }
+}
+
+/// The marker a title stands for, if it is only that.
+fn marker_of(title: &str) -> Option<&'static str> {
+    match title.to_ascii_lowercase().as_str() {
+        "forced" => Some("forced"),
+        "sdh" => Some("SDH"),
+        "cc" => Some("CC"),
+        _ => None,
+    }
+}
+
+/// `English` for `en`, `Portuguese (BR)` for `pt-BR`; an unknown code stays as is.
+fn language_label(code: &str) -> String {
+    let (primary, region) = match code.split_once('-') {
+        Some((primary, region)) => (primary, Some(region)),
+        None => (code, None),
+    };
+    match (language_name(primary), region) {
+        (Some(name), Some(region)) => format!("{name} ({})", region.to_ascii_uppercase()),
+        (Some(name), None) => name.to_owned(),
+        (None, _) => code.to_owned(),
     }
 }
 
@@ -171,14 +213,19 @@ pub fn resolve(list: &[Track], kind: TrackKind, track_id: &str) -> Result<i64, S
 #[derive(Debug, PartialEq, Eq)]
 pub struct SubtitleFile {
     pub path: PathBuf,
-    /// The file name, shown when the language is unknown.
+    /// The file name, shown when nothing better names the track.
     pub title: String,
-    /// Language code from `film.fr.srt`, if any.
+    /// Language from `film.fr.srt` or `film.pt-BR.srt`, if any.
     pub lang: Option<String>,
+    /// `forced`, `SDH` or `CC` from `film.en.forced.srt`, if any.
+    pub marker: Option<&'static str>,
 }
 
-/// Lists the `.srt` files named like the video (`film.srt`, `film.fr.srt`),
-/// sorted by name. Names and extensions are compared ignoring case.
+const SUBTITLE_EXTENSIONS: [&str; 4] = ["srt", "ass", "ssa", "vtt"];
+
+/// Lists the subtitle files named like the video (`film.srt`, `film.fr.srt`,
+/// `film.en.forced.ass`), sorted by name. Names and extensions are compared
+/// ignoring case.
 pub fn find_subtitle_files(video: &Path) -> Vec<SubtitleFile> {
     let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().and_then(|s| s.to_str()))
     else {
@@ -191,11 +238,12 @@ pub fn find_subtitle_files(video: &Path) -> Vec<SubtitleFile> {
         .filter(|entry| entry.path().is_file())
         .filter_map(|entry| {
             let name = entry.file_name().to_str()?.to_owned();
-            let lang = subtitle_language(&name, stem)?;
+            let (lang, marker) = parse_subtitle_name(&name, stem)?;
             Some(SubtitleFile {
                 path: entry.path(),
                 title: name,
                 lang,
+                marker,
             })
         })
         .collect();
@@ -203,24 +251,89 @@ pub fn find_subtitle_files(video: &Path) -> Vec<SubtitleFile> {
     found
 }
 
-/// For `name` equal to `<stem>.srt` returns `Some(None)`, for
-/// `<stem>.<code>.srt` returns the code, otherwise `None`.
-fn subtitle_language(name: &str, stem: &str) -> Option<Option<String>> {
-    let base_len = name.len().checked_sub(".srt".len())?;
-    if !name.is_char_boundary(base_len) || !name[base_len..].eq_ignore_ascii_case(".srt") {
+/// Reads `<stem>.<ext>` or `<stem>.<lang>[-REGION][.forced|.sdh|.cc].<ext>`
+/// and returns the language and marker, or `None` for any other name.
+fn parse_subtitle_name(name: &str, stem: &str) -> Option<(Option<String>, Option<&'static str>)> {
+    let (base, extension) = name.rsplit_once('.')?;
+    if !SUBTITLE_EXTENSIONS.contains(&extension.to_lowercase().as_str()) {
         return None;
     }
-    let base = &name[..base_len];
-    if base.eq_ignore_ascii_case(stem) {
-        return Some(None);
+    let base = base.to_lowercase();
+    let rest = base.strip_prefix(&stem.to_lowercase())?;
+    if rest.is_empty() {
+        return Some((None, None));
     }
-    let start = base.get(..stem.len())?;
-    if !start.eq_ignore_ascii_case(stem) {
+    let mut parts = rest.strip_prefix('.')?.split('.');
+    let lang = language_code(parts.next()?)?;
+    let marker = match parts.next() {
+        None => None,
+        Some(flag) => Some(marker_of(flag)?),
+    };
+    parts.next().is_none().then_some((Some(lang), marker))
+}
+
+/// `en` or `pt-br` (2 or 3 letters, then an optional region of 2 letters or
+/// 3 digits), returned as `en` or `pt-BR`.
+fn language_code(code: &str) -> Option<String> {
+    let (primary, region) = match code.split_once('-') {
+        Some((primary, region)) => (primary, Some(region)),
+        None => (code, None),
+    };
+    if !(2..=3).contains(&primary.len()) || !primary.chars().all(|c| c.is_ascii_alphabetic()) {
         return None;
     }
-    let code = base[stem.len()..].strip_prefix('.')?;
-    let is_code = (2..=3).contains(&code.len()) && code.chars().all(|c| c.is_ascii_alphabetic());
-    is_code.then(|| Some(code.to_owned()))
+    match region {
+        None => Some(primary.to_owned()),
+        Some(r)
+            if (r.len() == 2 && r.chars().all(|c| c.is_ascii_alphabetic()))
+                || (r.len() == 3 && r.chars().all(|c| c.is_ascii_digit())) =>
+        {
+            Some(format!("{primary}-{}", r.to_ascii_uppercase()))
+        }
+        Some(_) => None,
+    }
+}
+
+/// What the event thread and the commands both need to know about the file
+/// being opened, so that they agree on the track status.
+#[derive(Debug, Default)]
+pub struct LoadState {
+    pub status: TrackStatus,
+    /// The path asked of mpv by the last `player_load`.
+    path: Option<String>,
+    subtitles_added: bool,
+}
+
+impl LoadState {
+    /// A new file is requested: its tracks are unknown until it is loaded.
+    pub fn begin(&mut self, path: &str) {
+        self.status = TrackStatus::Loading;
+        self.path = Some(path.to_owned());
+        self.subtitles_added = false;
+    }
+
+    /// mpv reports a loaded file. Returns `None` when it is not the requested
+    /// one (a late event of the previous file), else whether the external
+    /// subtitles still have to be added; the state is then `Ready`.
+    pub fn file_loaded(&mut self, loaded: &str) -> Option<bool> {
+        if self
+            .path
+            .as_deref()
+            .is_some_and(|expected| expected != loaded)
+        {
+            return None;
+        }
+        self.status = TrackStatus::Ready;
+        Some(!std::mem::replace(&mut self.subtitles_added, true))
+    }
+}
+
+/// The tracks to report: only a loaded file has any, read with `read`.
+pub fn tracks_for(status: TrackStatus, read: impl FnOnce() -> Tracks) -> Tracks {
+    match status {
+        TrackStatus::Ready => read(),
+        other => Tracks::empty(other),
+    }
 }
 
 #[cfg(test)]
@@ -305,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn finds_srt_files_next_to_the_video() {
+    fn finds_subtitle_files_next_to_the_video() {
         let dir = std::env::temp_dir().join(format!("salokino-srt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -314,6 +427,7 @@ mod tests {
             "film.srt",
             "film.fr.srt",
             "FILM.EN.SRT",
+            "film.en.forced.ass",
             "film.txt",
             "film.french.srt",
             "film2.srt",
@@ -322,18 +436,115 @@ mod tests {
             std::fs::write(dir.join(name), b"").unwrap();
         }
         let found = find_subtitle_files(&dir.join("film.mkv"));
-        let summary: Vec<(&str, Option<&str>)> = found
+        let summary: Vec<(&str, Option<&str>, Option<&str>)> = found
             .iter()
-            .map(|f| (f.title.as_str(), f.lang.as_deref()))
+            .map(|f| (f.title.as_str(), f.lang.as_deref(), f.marker))
             .collect();
         assert_eq!(
             summary,
             [
-                ("FILM.EN.SRT", Some("EN")),
-                ("film.fr.srt", Some("fr")),
-                ("film.srt", None)
+                ("FILM.EN.SRT", Some("en"), None),
+                ("film.en.forced.ass", Some("en"), Some("forced")),
+                ("film.fr.srt", Some("fr"), None),
+                ("film.srt", None, None)
             ]
         );
         assert!(find_subtitle_files(&dir.join("missing").join("x.mkv")).is_empty());
+    }
+
+    #[test]
+    fn parses_subtitle_names() {
+        let parse = |name| parse_subtitle_name(name, "My Film");
+        assert_eq!(parse("My Film.srt"), Some((None, None)));
+        assert_eq!(parse("My Film.vtt"), Some((None, None)));
+        assert_eq!(parse("my film.SSA"), Some((None, None)));
+        assert_eq!(parse("My Film.en.srt"), Some((Some("en".into()), None)));
+        assert_eq!(
+            parse("My Film.pt-br.ass"),
+            Some((Some("pt-BR".into()), None))
+        );
+        assert_eq!(
+            parse("My Film.es-419.srt"),
+            Some((Some("es-419".into()), None))
+        );
+        assert_eq!(
+            parse("My Film.en.forced.srt"),
+            Some((Some("en".into()), Some("forced")))
+        );
+        assert_eq!(
+            parse("My Film.fr.SDH.vtt"),
+            Some((Some("fr".into()), Some("SDH")))
+        );
+        assert_eq!(
+            parse("My Film.en.cc.srt"),
+            Some((Some("en".into()), Some("CC")))
+        );
+        for rejected in [
+            "My Film.french.srt",
+            "My Film.en.commentary.srt",
+            "My Film.en.forced.sdh.srt",
+            "My Film 2.srt",
+            "My Film.en.txt",
+            "My Film.en",
+            "Other.en.srt",
+            "My Film.e-US.srt",
+            "My Film.en-U.srt",
+        ] {
+            assert_eq!(parse(rejected), None, "{rejected}");
+        }
+    }
+
+    #[test]
+    fn matches_the_stem_with_unicode_case_folding() {
+        assert!(parse_subtitle_name("ÉTÉ.fr.srt", "Été").is_some());
+        assert!(parse_subtitle_name("été.srt", "ÉTÉ").is_some());
+        assert!(parse_subtitle_name("été2.srt", "Été").is_none());
+    }
+
+    #[test]
+    fn labels_forced_and_regional_subtitles() {
+        let sub = |lang, title| label(&raw("sub", 1, lang, title, false), "Subtitles");
+        assert_eq!(sub(Some("en"), Some("forced")), "English (forced)");
+        assert_eq!(sub(Some("fr"), Some("SDH")), "French (SDH)");
+        assert_eq!(sub(Some("en"), Some("CC")), "English (CC)");
+        assert_eq!(sub(Some("pt-BR"), None), "Portuguese (BR)");
+        assert_eq!(sub(None, Some("Forced")), "Subtitles 1 (forced)");
+    }
+
+    #[test]
+    fn numbers_tracks_with_the_same_label() {
+        let tracks = parse_track_list(&[
+            raw("audio", 1, Some("eng"), None, true),
+            raw("audio", 2, Some("fre"), None, false),
+            raw("audio", 3, Some("eng"), None, false),
+            raw("sub", 1, Some("en"), None, false),
+        ]);
+        let labels: Vec<&str> = tracks
+            .audio_tracks
+            .iter()
+            .map(|t| t.label.as_str())
+            .collect();
+        assert_eq!(labels, ["English 1", "French", "English 2"]);
+        assert_eq!(tracks.subtitle_tracks[0].label, "English");
+    }
+
+    #[test]
+    fn reports_loading_until_the_requested_file_is_loaded() {
+        let mut state = LoadState::default();
+        assert_eq!(state.status, TrackStatus::Idle);
+        state.begin("/videos/b.mkv");
+        assert_eq!(state.status, TrackStatus::Loading);
+        let read = || Tracks::empty(TrackStatus::Ready);
+        assert_eq!(tracks_for(state.status, read).status, TrackStatus::Loading);
+        // A late event of the previous file changes nothing.
+        assert_eq!(state.file_loaded("/videos/a.mkv"), None);
+        assert_eq!(state.status, TrackStatus::Loading);
+        // The requested file adds its subtitles once.
+        assert_eq!(state.file_loaded("/videos/b.mkv"), Some(true));
+        assert_eq!(state.status, TrackStatus::Ready);
+        assert_eq!(state.file_loaded("/videos/b.mkv"), Some(false));
+        assert_eq!(tracks_for(state.status, read).status, TrackStatus::Ready);
+        state.begin("/videos/c.mkv");
+        assert_eq!(state.file_loaded("/videos/c.mkv"), Some(true));
     }
 }

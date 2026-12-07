@@ -17,14 +17,14 @@ use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
-use tracks::{RawTrack, TrackKind, TrackStatus, Tracks};
+use tracks::{LoadState, RawTrack, TrackKind, TrackStatus, Tracks};
 
 /// Event emitted when an observed playback property changes.
 pub const PLAYER_STATE_EVENT: &str = "player-state";
 
 /// Holds the libmpv instance once it has been attached to the main window.
 #[derive(Default)]
-pub struct Player(Mutex<Option<Arc<Mpv>>>);
+pub struct Player(Mutex<Option<Arc<Mpv>>>, Arc<Mutex<LoadState>>);
 
 /// A playback property change sent to the frontend.
 #[derive(Clone, Serialize)]
@@ -84,7 +84,7 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         // to yt-dlp when it is installed.
         init.set_option("ytdl", "no")?;
         init.set_option("idle", "yes")?;
-        // `.srt` files next to the video are added by `add_subtitle_files`,
+        // subtitle files next to the video are added by `add_subtitle_files`,
         // so they are listed once and named by their language.
         init.set_option("sub-auto", "no")?;
         // The React interface handles all input and on-screen controls.
@@ -116,10 +116,11 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
 
     let events = Arc::clone(&mpv);
     let app_handle = app.clone();
+    let shared = Arc::clone(&app.state::<Player>().1);
     thread::spawn(move || {
         // Tracks are only read once the file is loaded: before that mpv
         // reports the previous file's list or an empty one.
-        let mut track_status = TrackStatus::Idle;
+        let load = shared;
         loop {
             match events.wait_event(-1.0) {
                 Some(Ok(Event::PropertyChange { name, change, .. })) => {
@@ -130,7 +131,7 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                         ("filename", PropertyData::Str(v)) => PlayerState::Filename(v.to_owned()),
                         ("idle-active", PropertyData::Flag(v)) => {
                             if v {
-                                track_status = TrackStatus::Idle;
+                                load.lock().unwrap().status = TrackStatus::Idle;
                                 let _ = app_handle.emit(
                                     PLAYER_STATE_EVENT,
                                     PlayerState::Tracks(Tracks::empty(TrackStatus::Idle)),
@@ -139,7 +140,7 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                             PlayerState::Idle(v)
                         }
                         ("track-list" | "aid" | "sid", _) => {
-                            if track_status == TrackStatus::Ready {
+                            if load.lock().unwrap().status == TrackStatus::Ready {
                                 let _ = app_handle.emit(
                                     PLAYER_STATE_EVENT,
                                     PlayerState::Tracks(read_tracks(&events)),
@@ -152,17 +153,24 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                     let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
                 }
                 Some(Ok(Event::FileLoaded)) => {
-                    add_subtitle_files(&events);
-                    track_status = TrackStatus::Ready;
-                    let _ = app_handle.emit(
-                        PLAYER_STATE_EVENT,
-                        PlayerState::Tracks(read_tracks(&events)),
-                    );
+                    // A late event of the previous file must not add its
+                    // subtitles to the one being opened.
+                    let loaded = events.get_property::<String>("path").unwrap_or_default();
+                    let add = load.lock().unwrap().file_loaded(&loaded);
+                    if let Some(add) = add {
+                        if add {
+                            add_subtitle_files(&events, &loaded);
+                        }
+                        let _ = app_handle.emit(
+                            PLAYER_STATE_EVENT,
+                            PlayerState::Tracks(read_tracks(&events)),
+                        );
+                    }
                 }
                 // mpv sends start-file before anything else about a file,
                 // including its error, and handles loadfile commands in order.
                 Some(Ok(Event::StartFile)) => {
-                    track_status = TrackStatus::Loading;
+                    load.lock().unwrap().status = TrackStatus::Loading;
                     let _ = app_handle.emit(
                         PLAYER_STATE_EVENT,
                         PlayerState::Tracks(Tracks::empty(TrackStatus::Loading)),
@@ -237,17 +245,18 @@ fn read_tracks(mpv: &Mpv) -> Tracks {
     tracks::parse_track_list(&raw)
 }
 
-/// Adds the `.srt` files named like the playing video as subtitle tracks.
-fn add_subtitle_files(mpv: &Mpv) {
-    let Ok(video) = mpv.get_property::<String>("path") else {
-        return;
-    };
-    for file in tracks::find_subtitle_files(Path::new(&video)) {
+/// Adds the subtitle files named like the playing video as subtitle tracks.
+fn add_subtitle_files(mpv: &Mpv, video: &str) {
+    for file in tracks::find_subtitle_files(Path::new(video)) {
         let path = file.path.display().to_string();
-        // Named by its language when the file name gives one, else by the
-        // file name. mpv would otherwise title it with part of the name.
+        // Named by its language and kind when the file name gives them, else
+        // by the file name. mpv would otherwise title it with part of the name.
         let lang = file.lang.unwrap_or_default();
-        let title = if lang.is_empty() { &file.title } else { &lang };
+        let title = match file.marker {
+            Some(marker) => marker,
+            None if lang.is_empty() => &file.title,
+            None => &lang,
+        };
         if let Err(error) = mpv.command("sub-add", &[&path, "auto", title, &lang]) {
             eprintln!("subtitles {path} could not be added: {error}");
         }
@@ -267,6 +276,7 @@ pub fn player_load(player: State<Player>, path: String) -> Result<(), String> {
         // A choice made in the previous video must not carry over.
         mpv.set_property("aid", "auto")?;
         mpv.set_property("sid", "auto")?;
+        player.1.lock().unwrap().begin(&path);
         mpv.command("loadfile", &[&path, "replace"])?;
         mpv.set_property("pause", false)
     })
@@ -292,15 +302,12 @@ pub fn player_seek(player: State<Player>, seconds: f64) -> Result<(), String> {
 /// Returns the audio and subtitle tracks of the current file.
 #[tauri::command]
 pub fn player_tracks(player: State<Player>) -> Result<Tracks, String> {
-    with_mpv(&player, |mpv| Ok(current_tracks(mpv)))
+    with_mpv(&player, |mpv| Ok(current_tracks(&player, mpv)))
 }
 
-fn current_tracks(mpv: &Mpv) -> Tracks {
-    if mpv.get_property("idle-active").unwrap_or(true) {
-        Tracks::empty(TrackStatus::Idle)
-    } else {
-        read_tracks(mpv)
-    }
+fn current_tracks(player: &Player, mpv: &Mpv) -> Tracks {
+    let status = player.1.lock().unwrap().status;
+    tracks::tracks_for(status, || read_tracks(mpv))
 }
 
 /// Switches the audio track without restarting playback.
@@ -327,7 +334,7 @@ pub fn player_set_subtitle_track(
 
 /// The tracks, refused while no file is loaded (`invalid_state` in the API).
 fn current_tracks_checked(player: &State<Player>) -> Result<Tracks, String> {
-    let tracks = with_mpv(player, |mpv| Ok(current_tracks(mpv)))?;
+    let tracks = with_mpv(player, |mpv| Ok(current_tracks(player, mpv)))?;
     if tracks.status == TrackStatus::Ready {
         Ok(tracks)
     } else {
@@ -359,7 +366,7 @@ pub fn player_snapshot(player: State<Player>) -> Result<Vec<PlayerState>, String
         if let Ok(v) = mpv.get_property("time-pos") {
             states.push(PlayerState::TimePos(v));
         }
-        states.push(PlayerState::Tracks(current_tracks(mpv)));
+        states.push(PlayerState::Tracks(current_tracks(&player, mpv)));
         Ok(states)
     })
 }

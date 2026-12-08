@@ -4,7 +4,7 @@ Architecture decision records (ADRs) describe the technical choices for the desk
 
 Contexts refer to the project brief. Options are unranked; choices that depend on another ADR remain conditional.
 
-All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits (ADR-018) and performance budgets (ADR-022) remain open. The Rust server framework (ADR-006) and mobile end-to-end tool (ADR-013) still need to be selected. See [Open work](../todo.md) for follow-up tasks.
+All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits (ADR-018) and performance budgets (ADR-022) remain open. The mobile end-to-end tool (ADR-013) still needs to be selected. See [Open work](../todo.md) for follow-up tasks.
 
 | ADR | Title | Status | Decision |
 |-----|-------|--------|----------|
@@ -13,7 +13,7 @@ All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extens
 | [ADR-003](003-mobile-framework.md) | Mobile framework and target platform | Accepted | React Native with TypeScript; Android |
 | [ADR-004](004-local-persistence.md) | Local persistence technology | Accepted | SQLite (WAL, FTS5) |
 | [ADR-005](005-network-media-source-protocol.md) | Network media-source protocol | Accepted | SMB2/3 via `smb` and libmpv stream callbacks |
-| [ADR-006](006-remote-control-transport.md) | Remote-control transport and server technology | Accepted | HTTPS with JSON commands and secure WebSocket events. Open: Rust server framework (axum, actix-web or warp) |
+| [ADR-006](006-remote-control-transport.md) | Remote-control transport and server technology | Accepted | HTTPS with JSON commands and secure WebSocket events; axum 0.8 + axum-server + rustls |
 | [ADR-007](007-mdns-zeroconf.md) | mDNS/Zeroconf implementation | Accepted | Platform-native services: Avahi (Linux), Windows DNS-SD APIs, Android NsdManager |
 | [ADR-008](008-credential-storage-and-cryptography.md) | Credential storage and cryptography libraries | Accepted | `keyring` crate with an encrypted-vault fallback; RustCrypto crates (`argon2`, `chacha20poly1305`, `rand`) |
 | [ADR-009](009-extension-execution.md) | Extension execution technology | Accepted | WebAssembly with Wasmtime |

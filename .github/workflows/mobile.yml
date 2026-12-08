@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths: &mobile_paths
       - "apps/mobile/**"
+      - ".oxlintrc.json"
+      - ".oxfmtrc.json"
+      - "scripts/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -26,6 +29,31 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter mobile-app test --runInBand
-      - run: pnpm --filter mobile-app exec tsc --noEmit
+      - run: pnpm lint:format
       - run: pnpm --filter mobile-app lint
+      - run: pnpm --filter mobile-app typecheck
+      - run: pnpm --filter mobile-app test --runInBand
+
+  android-lint:
+    name: Android Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # JDK 25 runs the Gradle daemon; JDK 17 is the React Native compilation toolchain.
+          java-version: |
+            17
+            25
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+      - run: pnpm lint:android

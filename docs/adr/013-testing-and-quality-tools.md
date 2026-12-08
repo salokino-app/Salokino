@@ -2,6 +2,8 @@
 
 **Status:** Accepted
 
+**Note:** The JavaScript static-analysis choice (ESLint + Prettier) is superseded by [ADR-024](024-javascript-linting-and-formatting-with-oxc.md).
+
 ## Context
 
 The brief requires desktop, extension, API, and mobile tests that run without external API access, plus accessibility checks and performance measurements (§03-A/B, pp. 7-8).
@@ -40,7 +42,7 @@ The brief requires desktop, extension, API, and mobile tests that run without ex
 | Desktop frontend | Vitest + React Testing Library |
 | Mobile app | Jest + React Native Testing Library |
 | Accessibility | Orca (Linux), NVDA (Windows), TalkBack / Accessibility Scanner (Android) |
-| Static analysis | rustfmt + Clippy, ESLint + Prettier + `tsc --noEmit`, Android Lint |
+| Static analysis | rustfmt + Clippy, Oxlint + Oxfmt + `tsc --noEmit`, Android Lint |
 
 * Vitest: native to Vite, which Tauri's frontend templates use; fast, with a Jest-compatible API.
 * Jest + RNTL: already included in the React Native template.

@@ -1,0 +1,16 @@
+[package]
+name = "actix-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+probe-support = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+actix-web = { workspace = true }
+actix-ws = { workspace = true }
+futures-util = { workspace = true }
+
+[dev-dependencies]
+tokio-tungstenite = { workspace = true }

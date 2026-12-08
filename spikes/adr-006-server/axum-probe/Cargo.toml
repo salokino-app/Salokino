@@ -1,0 +1,15 @@
+[package]
+name = "axum-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+probe-support = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
+axum-server = { workspace = true }
+
+[dev-dependencies]
+tokio-tungstenite = { workspace = true }

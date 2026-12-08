@@ -8,11 +8,7 @@ import { titleFromPath } from "./format";
  * folder (`Vidéos` on a French Windows). Stands in for
  * the library (#27, #56) until it exists: choosing a video starts playback.
  */
-export function VideoList({
-  onPlay,
-}: {
-  onPlay: (path: string, title: string) => void;
-}) {
+export function VideoList({ onPlay }: { onPlay: (path: string, title: string) => void }) {
   const [query, setQuery] = useState("");
   const [library, setLibrary] = useState<VideoLibrary>({ dirs: [], files: [] });
   const [error, setError] = useState("");
@@ -42,9 +38,7 @@ export function VideoList({
       </p>
       {error && <p className="videos__info">Videos folder error: {error}</p>}
       {!error && library.files.length === 0 && (
-        <p className="videos__info">
-          No video yet: drop files in one of the folders above, then Refresh.
-        </p>
+        <p className="videos__info">No video yet: drop files in one of the folders above, then Refresh.</p>
       )}
       <TextField
         label="Search videos"
@@ -60,11 +54,7 @@ export function VideoList({
           const title = titleFromPath(path);
           return (
             <li key={path}>
-              <button
-                type="button"
-                data-nav-id={path}
-                onClick={() => onPlay(path, title)}
-              >
+              <button type="button" data-nav-id={path} onClick={() => onPlay(path, title)}>
                 {title}
               </button>
             </li>

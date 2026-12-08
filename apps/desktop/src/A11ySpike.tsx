@@ -92,11 +92,7 @@ export function A11ySpike() {
       </nav>
       <Announcer message={saved} id={attempt} className="a11y__status" />
 
-      <dialog
-        ref={dialog}
-        className="a11y__dialog"
-        aria-labelledby="source-title"
-      >
+      <dialog ref={dialog} className="a11y__dialog" aria-labelledby="source-title">
         <form onSubmit={submit} noValidate>
           <h2 id="source-title">Add a network source</h2>
           <Announcer
@@ -107,8 +103,8 @@ export function A11ySpike() {
               errorCount === 0
                 ? ""
                 : errorCount === 1
-                ? "1 field needs attention."
-                : `${errorCount} fields need attention.`
+                  ? "1 field needs attention."
+                  : `${errorCount} fields need attention.`
             }
           />
           {FIELDS.map(({ name, label, kind }) => (

@@ -6,8 +6,8 @@
 
 The page covers:
 
-1. Start: first launch, profile picker (options A and B) and PIN.
-2. Home screen (options A and B) and the empty library.
+1. Start: first launch, profile picker, profile creation with the number pad for the PIN, and the PIN screen.
+2. Home screen (preview panel, then rows) and the empty library.
 3. Library pages, search with the on-screen keyboard, and My list (favourites, playlists, downloads).
 4. Detail pages for series, films, albums, podcasts and extensions, and the "More" menu.
 5. Playback: video bar, audio and subtitles, next episode, music with lyrics, errors, media sent from a phone.
@@ -16,7 +16,7 @@ The page covers:
 8. Navigation rules, focus state and text sizes.
 9. A table that maps each interface requirement of the brief to its screens.
 
-Each section lists the keys of its screens (arrows, Enter and Back). Choices that the team still has to make are listed under "To decide".
+Each section lists the keys of its screens (arrows, Enter and Back). Team choices are listed under "Decided".
 
 ### Conventions
 

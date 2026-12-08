@@ -91,32 +91,29 @@ summary{cursor:pointer;font-weight:600}
 
 <section class="band" id="start">
   <h2>1. Start: first launch, who's watching, PIN</h2>
-  <p>On the very first launch there is no profile: the app asks for the first admin profile, then for a media source. On every later launch it opens on the profile picker. Picker A and B are two options; the team picks one.</p>
+  <p>On the very first launch there is no profile: the app asks for the first admin profile, then for a media source. On every later launch it opens on the profile picker. The team kept picker A, a row of tiles. A PIN field always opens the number pad instead of the letter keyboard.</p>
   <div class="board"><h3>First launch: create the admin profile</h3><div class="vp" data-b="firstRun"></div></div>
-  <div class="pair">
-    <div class="board"><h3>Picker A · row of tiles, every profile visible</h3><div class="vp" data-b="pickerA"></div></div>
-    <div class="board"><h3>Picker B · focused carousel, one large profile</h3><div class="vp" data-b="pickerB"></div></div>
-  </div>
+  <div class="board"><h3>Profile picker: row of tiles, every profile visible</h3><div class="vp" data-b="pickerA"></div></div>
+  <div class="board"><h3>Create a profile with a PIN: the PIN field switches to the number pad</h3><div class="vp" data-b="newProfile"></div></div>
   <div class="board"><h3>PIN: locked profile, leaving the kids profile, admin actions</h3><div class="vp" data-b="pin"></div></div>
   <div class="keys-slot" data-k="start"></div>
-  <div class="qs"><h3>To decide</h3><ul>
-    <li>Picker A or B.</li>
-    <li>Back on the picker at launch: quit after a confirmation (proposed), or do nothing.</li>
-    <li>Kids profile: badge only (proposed), or its own colour.</li>
+  <div class="qs"><h3>Decided</h3><ul>
+    <li>Picker A (row of tiles).</li>
+    <li>Back on the picker at launch: quit after a confirmation.</li>
+    <li>Kids profile: a badge only.</li>
+    <li>Kids profile exit: after 5 wrong tries, the PIN screen offers "Unlock with the admin PIN"; the admin PIN opens the picker at once.</li>
   </ul></div>
 </section>
 
 <section class="band" id="home">
   <h2>2. Home screen</h2>
-  <p>Horizontal rows: continue watching, recently added, films, series, music, podcasts, extensions. The top bar gives the library sections, search, settings and the profile. The yellow dashed line is the bottom of the 1080p screen: rows below it scroll up as the focus moves down. A and B are two options.</p>
-  <div class="pair">
-    <div class="board"><h3>Home A · stacked rows with captions</h3><div class="vp" data-b="homeA"></div></div>
-    <div class="board"><h3>Home B · preview panel of the focused item, then rows</h3><div class="vp" data-b="homeB"></div></div>
-  </div>
+  <p>Horizontal rows: continue watching, recently added, films, series, music, podcasts, extensions. The top bar gives the library sections, search, settings and the profile. The yellow dashed line is the bottom of the 1080p screen: rows below it scroll up as the focus moves down. The team kept B: a preview panel of the focused item above the rows. Nothing plays by itself.</p>
+  <div class="board"><h3>Home: preview panel of the focused item, then rows</h3><div class="vp" data-b="homeB"></div></div>
   <div class="board"><h3>Empty library: right after the first launch, or every source removed</h3><div class="vp" data-b="homeEmpty"></div></div>
   <div class="keys-slot" data-k="home"></div>
-  <div class="qs"><h3>To decide</h3><ul>
-    <li>Home A (more rows visible) or B (details of the focused item).</li>
+  <div class="qs"><h3>Decided</h3><ul>
+    <li>Home B, with no automatic playback: no trailer or preview starts by itself.</li>
+    <li>The backdrop and the item details sit below the top bar, so the bar stays readable.</li>
     <li>Kids profile: no Extensions row, and items above its age level hidden everywhere (ADR-017).</li>
   </ul></div>
 </section>
@@ -144,9 +141,9 @@ summary{cursor:pointer;font-weight:600}
   </div>
   <div class="board"><h3>"More" menu, opened from any detail page</h3><div class="vp" data-b="moreMenu"></div></div>
   <div class="keys-slot" data-k="details"></div>
-  <div class="qs"><h3>To decide</h3><ul>
-    <li>Episodes in a horizontal row (proposed, more summary visible) or a vertical list.</li>
-    <li>Enter on "Continue watching": resume at once (proposed), or open the detail page first.</li>
+  <div class="qs"><h3>Decided</h3><ul>
+    <li>Episodes in a horizontal row (more summary visible).</li>
+    <li>Enter on "Continue watching": resume at once.</li>
   </ul></div>
 </section>
 
@@ -168,11 +165,11 @@ summary{cursor:pointer;font-weight:600}
 
 <section class="band" id="settings">
   <h2>6. Settings</h2>
-  <p>One page, a list of sections on the left and the section on the right. Every profile sees "My profile" and "About". Admin sections are drawn greyed out in the list: shown to admins, hidden for viewers. Opening an admin section asks the admin PIN once per visit.</p>
-  <div class="board"><h3>My profile: language, tracks, autoplay, theme (any profile)</h3><div class="vp" data-b="setMine"></div></div>
+  <p>One page, a list of sections on the left and the section on the right. Every profile sees "My profile", "Appearance" and "About". Admin sections are drawn greyed out in the list: shown to admins, hidden for viewers. Opening an admin section asks the admin PIN once per visit.</p>
+  <div class="board"><h3>My profile: language, tracks, autoplay (any profile)</h3><div class="vp" data-b="setMine"></div></div>
   <div class="pair">
     <div class="board"><h3>Profiles (admin): list and editing</h3><div class="vp" data-b="setProfiles"></div></div>
-    <div class="board"><h3>Parental control of a kids profile (admin)</h3><div class="vp" data-b="setParental"></div></div>
+    <div class="board"><h3>Parental control (admin): pick the kids profile, then its limits</h3><div class="vp" data-b="setParental"></div></div>
   </div>
   <div class="pair">
     <div class="board"><h3>Sources (admin): the four states of ADR-020</h3><div class="vp" data-b="setSources"></div></div>
@@ -184,16 +181,18 @@ summary{cursor:pointer;font-weight:600}
   </div>
   <div class="pair">
     <div class="board"><h3>Remote and phones (admin): pairing and paired devices</h3><div class="vp" data-b="setRemote"></div></div>
-    <div class="board"><h3>Appearance (admin): default theme, switched live</h3><div class="vp" data-b="setTheme"></div></div>
+    <div class="board"><h3>Appearance (any profile): theme of this profile, switched live</h3><div class="vp" data-b="setTheme"></div></div>
   </div>
   <div class="pair">
     <div class="board"><h3>Storage and downloads (admin)</h3><div class="vp" data-b="setStorage"></div></div>
     <div class="board"><h3>About: version, licences, demo library</h3><div class="vp" data-b="setAbout"></div></div>
   </div>
   <div class="keys-slot" data-k="settings"></div>
-  <div class="qs"><h3>To decide</h3><ul>
-    <li>Admin PIN once per visit of Settings (proposed), or for every admin action.</li>
-    <li>How the TV confirms a pairing: a 6-digit code typed on the phone (proposed) and a QR code for the same data. The TV trust exchange is still open in <code>flows.md</code>.</li>
+  <div class="qs"><h3>Decided</h3><ul>
+    <li>Admin PIN once per visit of Settings.</li>
+    <li>Appearance is open to every profile, and the theme is saved per profile.</li>
+    <li>Parental control first asks which kids profile to set.</li>
+    <li>Pairing: a 6-digit code typed on the phone, and a QR code for the same data. The TV trust exchange is still open in <code>flows.md</code>.</li>
   </ul></div>
 </section>
 
@@ -203,9 +202,16 @@ summary{cursor:pointer;font-weight:600}
   <div class="board"><h3>Find the TV, pair, remote control, now playing</h3><div class="vp" data-b="phones1"></div></div>
   <div class="board"><h3>Send to TV, type from the phone, errors</h3><div class="vp" data-b="phones2"></div></div>
   <div class="board"><h3>Switch the TV profile from the phone</h3><div class="vp" data-b="phones3"></div></div>
-  <div class="qs"><h3>To decide</h3><ul>
+  <div class="qs"><h3>Decided</h3><ul>
     <li>Android share intent: not kept for now (ADR-016), the "paste a link" field is the trigger.</li>
-    <li>Pairing code and QR code are a proposal until the pairing specification (#14) is written.</li>
+    <li>The remote shows Play / Pause and ±10 s only while something plays.</li>
+    <li>Pairing code and QR code stay a proposal until the pairing specification (#14) is written.</li>
+  </ul></div>
+  <div class="qs"><h3>Proposal: open the phone keyboard by itself</h3><ul>
+    <li>When a text field gets the focus on the TV (search, SMB form, profile name), the TV sends a new <code>input.focused</code> event with the field label; when the focus leaves it, <code>input.blurred</code>.</li>
+    <li>A phone with the remote open shows screen 7 at once with the Android keyboard up; Send calls <code>POST /input/text</code>. The TV shows "You can also type on Pixel 8".</li>
+    <li>PIN fields send nothing: a PIN is never typed through <code>/input/text</code>, the phone uses its own PIN screens (10, 11).</li>
+    <li>Needs an addition to api-reference.md (two events), to be done with #14.</li>
   </ul></div>
 </section>
 
@@ -290,6 +296,7 @@ const firstRun = () => ({ h: 1080, html: `${safe}
   </div>
   ${tag(130, 120, 'only shown while the database has no profile')}
   ${tag(1100, 260, 'on-screen keyboard (ADR-019); a plugged-in keyboard also works')}
+  ${tag(130, 940, 'PIN field focused: the number pad replaces the keyboard (see Create a profile)')}
   ${hints(['Arrows: move', 'Enter: type / choose', 'Back: erase'])}` });
 
 const pickerA = () => {
@@ -309,31 +316,31 @@ const pickerA = () => {
       </div>`).join('')}</div>
     <span class="admin">${btn('Manage profiles')}</span>
   </div>
-  ${tag(430, 250, 'FOCUS: 6 px white ring + 8 px gap, scale 1.08, name in bold')}
+  ${tag(130, 140, 'FOCUS: 6 px white ring + 8 px gap, scale 1.08, name in bold')}
   ${tag(1230, 800, '"Add profile" and "Manage profiles": admin only, PIN asked')}
   ${tag(760, 860, 'Kids badge: no PIN to enter, PIN to leave')}
   ${hints(['Left / Right: choose', 'Enter: open', 'Back: quit'])}` };
 };
 
-const pickerB = () => {
-  const ps = [['A'], ['S', 0, 1], ['L', 1], ['M'], ['+', 0, 0, 1]];
+const newProfile = () => {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Erase', '0', 'Done'];
   return { h: 1080, html: `${safe}
-  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:56px">
-    <div style="font-size:56px;font-weight:700">Who's watching?</div>
-    <div style="display:flex;gap:72px;align-items:center">${ps.map(([i, f, l, a]) => { const s = f ? 320 : 200; return `
-      <div class="tile ${f ? 'focus' : ''} ${a ? 'admin' : ''}" style="width:${s}px;height:${s}px;border-radius:${f ? 32 : 24}px;${f || a ? '' : 'opacity:.6'}">
-        <span style="font-size:${f ? 120 : 72}px;font-weight:700;color:#C9CED6">${i}</span>
-        ${l ? `<div class="lock" style="width:52px;height:52px;right:-10px;bottom:-10px">${ico.lock(26)}</div>` : ''}
-      </div>`; }).join('')}</div>
-    <div style="display:flex;flex-direction:column;align-items:center;gap:12px">
-      <div style="font-size:48px;font-weight:700">Leo</div>
-      <div style="display:flex;gap:16px;align-items:center"><span class="badge">Kids</span><span style="font-size:28px;color:#9AA1AB">Up to 12+ · no explicit music</span></div>
+  <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:160px">
+    <div style="width:640px;display:flex;flex-direction:column;gap:28px">
+      <div style="font-size:48px;font-weight:700">New profile</div>
+      ${field('Name', 'Sam')}
+      ${choice('Role', 'Viewer', { sub: 'Admin · Viewer · Kids' })}
+      ${toggle('Lock with a PIN', true)}
+      ${field('PIN (4 digits)', '••', { f: true })}
+      <div style="display:flex;gap:24px">${btn('Create', { p: true })}${btn('Cancel')}</div>
     </div>
-    <span class="admin">${btn('Manage profiles')}</span>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;width:504px">${keys.map(k => `
+      <div class="tile ${k === '7' ? 'focus' : ''}" style="height:120px;font-size:${k.length > 1 ? 28 : 48}px;font-weight:600;${k === '7' ? 'color:#fff;outline-offset:6px' : 'color:#C9CED6'}">${k}</div>`).join('')}</div>
   </div>
-  ${tag(1180, 290, 'focused profile always centred, 320 px; others 200 px at 60 % opacity')}
-  ${tag(1180, 760, 'name and limits of the focused profile only')}
-  ${hints(['Left / Right: choose (the list scrolls)', 'Enter: open', 'Back: quit'])}` };
+  ${tag(130, 120, 'Settings › Profiles › Add a profile (admin), and the first launch for the admin PIN')}
+  ${tag(1180, 150, 'the PIN field has the focus: number pad instead of the letter keyboard; Name gets the letter keyboard back')}
+  ${tag(130, 940, 'a profile with a PIN, or an admin: the PIN is asked twice to confirm it')}
+  ${hints(['Arrows: move', 'Enter: type the digit', 'Back: erase, then the form'])}` };
 };
 
 const pin = () => {
@@ -351,7 +358,7 @@ const pin = () => {
   </div>
   ${tag(1500, 290, 'arrows move on the pad, Enter types the digit')}
   ${tag(1500, 810, '4th digit: checked at once, no OK button')}
-  ${tag(150, 860, 'Same screen for a locked profile, leaving Kids, parental settings and admin sections (ADR-017). Wrong PIN: dots shake and "Wrong PIN" is read out; the 5th wrong try in a row blocks that PIN for 60 s (api-reference.md)')}
+  ${tag(150, 860, 'Same screen for a locked profile, leaving Kids, parental settings and admin sections (ADR-017). Wrong PIN: dots shake and "Wrong PIN" is read out; the 5th wrong try in a row blocks that PIN (api-reference.md). Leaving Kids: after 5 wrong tries, "Unlock with the admin PIN" appears and the admin PIN opens the picker')}
   ${hints(['Arrows: move', 'Enter: type the digit', 'Back: erase, then cancel'])}` };
 };
 
@@ -369,23 +376,18 @@ const rows = (sizes, captions, gap) => ROWS.map(([t, s, n, p]) => { const [w, h]
   </div>`; }).join('');
 const fold = `<div style="position:absolute;left:0;right:0;top:1080px;border-top:4px dashed #FFD54A;z-index:2"></div>${tag(1300, 1092, 'bottom of the 1080p screen')}`;
 
-const homeA = () => ({ h: 1080, html: `${fold}<div style="padding-top:54px">${topBar('Home')}
-  <div style="display:flex;flex-direction:column;gap:56px;padding-top:40px">${rows({ wide: [400, 225], poster: [220, 330], square: [240, 240], app: [200, 200] }, true, 32)}</div></div>
-  ${tag(520, 236, 'focus on open: first "Continue watching" tile (or "Recently added" when empty)')}
-  ${tag(560, 160, 'tabs open the library pages; "›" after a row title: Enter there opens the same page')}` });
-
-const homeB = () => ({ h: 1080, html: `${fold}
-  <div style="position:relative;height:600px;background:#23272D;padding-top:54px">
-    <div style="position:absolute;right:0;top:0;width:1100px;height:600px;background:#2E333A;display:flex;align-items:center;justify-content:center;font-size:28px;color:#9AA1AB">[backdrop of the focused item]</div>
-    ${topBar('Home')}
-    <div style="position:relative;margin:56px 0 0 96px;width:760px;display:flex;flex-direction:column;gap:20px">
+const homeB = () => ({ h: 1080, html: `${fold}<div style="padding-top:54px">${topBar('Home')}</div>
+  <div style="position:relative;height:480px;background:#23272D;margin-top:16px">
+    <div style="position:absolute;right:0;top:0;width:1100px;height:480px;background:#2E333A;display:flex;align-items:center;justify-content:center;font-size:28px;color:#9AA1AB">[backdrop of the focused item, still image]</div>
+    <div style="position:relative;padding:72px 0 0 96px;width:760px;display:flex;flex-direction:column;gap:20px">
       <div style="font-size:64px;font-weight:700;line-height:1.05">[Series title]</div>
       <div style="font-size:28px;color:#C9CED6">S2 E4 · [Episode title] · 12 min left · 12+</div>
       <div style="font-size:28px;line-height:1.4;color:#C9CED6">[Two lines of summary, from TMDB or the file tags. Cut after two lines.]</div>
     </div>
   </div>
   <div style="display:flex;flex-direction:column;gap:48px;padding-top:40px">${rows({ wide: [360, 203], poster: [200, 300], square: [220, 220], app: [180, 180] }, false, 28)}</div>
-  ${tag(900, 480, 'the panel follows the focus; it has no button: Enter on a tile plays or opens')}` });
+  ${tag(900, 520, 'the panel follows the focus; it has no button: Enter on a tile plays or opens. Nothing plays by itself')}
+  ${tag(1200, 30, 'backdrop starts below the top bar: the bar stays readable')}` });
 
 const homeEmpty = () => ({ h: 1080, html: `<div style="padding-top:54px">${topBar('Home')}</div>
   <div style="position:absolute;left:0;right:0;top:300px;display:flex;flex-direction:column;align-items:center;gap:32px;text-align:center">
@@ -653,7 +655,7 @@ const sendTv = () => ({ h: 1080, html: `${videoBg}
   ${tag(1060, 440, 'no question asked: the sent item replaces current playback at once, the queue is kept (api-reference.md); the notice hides after 5 s and is read out')}` });
 
 /* ---------- 6. settings ---------- */
-const SECTIONS = [['My profile', 0], ['Profiles', 1], ['Parental control', 1], ['Sources', 1], ['Extensions', 1], ['Remote and phones', 1], ['Appearance', 1], ['Storage and downloads', 1], ['About', 0]];
+const SECTIONS = [['My profile', 0], ['Profiles', 1], ['Parental control', 1], ['Sources', 1], ['Extensions', 1], ['Remote and phones', 1], ['Appearance', 0], ['Storage and downloads', 1], ['About', 0]];
 const settings = (active, content, focusList) => ({ h: 1080, html: `
   <div style="position:absolute;inset:0;display:flex">
     <div style="width:520px;flex:none;background:#1E2126;padding:96px 40px 96px 96px;display:flex;flex-direction:column;gap:8px">
@@ -669,7 +671,6 @@ const setMine = () => { const b = settings('My profile', `${H('My profile', 'Ale
   ${choice('Preferred audio', 'French', { f: true })}
   ${choice('Preferred subtitles', 'Off')}
   ${toggle('Play the next episode automatically', true)}
-  ${choice('Theme', 'Default (Dark)', { sub: 'Switches at once, no restart' })}
   <div style="display:flex;gap:24px;margin-top:8px">${btn('Change my avatar', { s: true })}${btn('Lock with a PIN', { s: true })}</div>`);
   b.html += tag(1100, 40, 'Left / Right changes a value in place; changes are saved at once') + tag(110, 990, 'greyed sections: admins only, hidden for viewers');
   return b; };
@@ -681,12 +682,15 @@ const setProfiles = () => { const b = settings('Profiles', `${H('Profiles', '4 p
   b.html += tag(1100, 40, 'whole section: admin PIN asked once when entering Settings › admin sections');
   return b; };
 
-const setParental = () => settings('Parental control', `${H('Parental control', 'Leo · kids profile')}
-  ${choice('Highest age rating', '12+', { f: true, sub: 'All audiences · 7+ · 12+ · 16+ · 18+ (TMDB certifications)' })}
+const setParental = () => { const b = settings('Parental control', `${H('Parental control', 'Limits of one kids profile')}
+  ${choice('Kids profile', 'Leo', { f: true, sub: 'Left / Right: the other kids profiles. Each one has its own limits.' })}
+  ${choice('Highest age rating', '12+', { sub: 'All audiences · 7+ · 12+ · 16+ · 18+ (TMDB certifications)' })}
   ${toggle('Allow explicit music and podcasts', false)}
   ${toggle('Show unrated items', false, { sub: 'Unrated content is hidden for a kids profile (ADR-017)' })}
-  ${choice('PIN to leave this profile', '••••', { sub: 'Also protects these settings' })}
-  <div style="font-size:24px;color:#9AA1AB">Last change: 28 Nov 2026 by Alex</div>`);
+  ${choice('PIN to leave this profile', '••••', { sub: 'After 5 wrong tries, an admin unlocks it with the admin PIN' })}
+  <div style="font-size:24px;color:#9AA1AB">Last change to Leo: 28 Nov 2026 by Alex</div>`);
+  b.html += tag(1100, 40, 'the limits below apply only to the kids profile chosen here');
+  return b; };
 
 const STATES = [['Living room NAS', 'smb://192.168.1.20/films', 'Online · 1,204 items · scanned 2 h ago', 0], ['Office share', 'smb://office/music', 'Offline · retrying every 30 s', 1], ['Old NAS', 'smb://nas-old/series', 'Credentials refused', 2], ['Backup', 'smb://backup/podcasts', 'Share not found', 3], ['This computer', '~/Videos', 'Online · 86 items', 0]];
 const setSources = () => settings('Sources', `${H('Sources', 'Folders and network shares (SMB 2/3)')}
@@ -737,11 +741,12 @@ const setRemote = () => settings('Remote and phones', `${H('Remote and phones', 
   <div style="font-size:28px;font-weight:700">Paired phones</div>
   ${[['Pixel 8', 'last seen 5 min ago'], ['Galaxy A54', 'last seen 3 days ago']].map(([n, s], i) => `<div style="display:flex;align-items:center;gap:24px;padding:16px 24px;border-radius:12px;${i === 0 ? 'background:#3A3F47;outline:6px solid #fff;outline-offset:4px' : 'background:#1E2126'}"><span style="flex:1;font-size:28px;font-weight:600">${n}</span><span style="font-size:24px;color:#9AA1AB">${s}</span>${btn('Revoke', { s: true })}</div>`).join('')}`);
 
-const setTheme = () => settings('Appearance', `${H('Appearance', 'Default theme for profiles without their own choice')}
-  <div style="display:flex;gap:40px">${['Dark', 'Light'].map((t, i) => `<div style="display:flex;flex-direction:column;gap:16px"><div style="width:520px;height:292px;border-radius:16px;${i === 0 ? 'background:#0F1113;outline:6px solid #fff;outline-offset:8px' : 'background:#E9ECEF'};display:flex;align-items:center;justify-content:center;font-size:24px;color:${i ? '#16181C' : '#C9CED6'}">[preview of the ${t} theme home]</div><span style="font-size:28px;font-weight:${i ? 400 : 700}">${t}${i ? '' : ' · in use'}</span></div>`).join('')}</div>
-  <div style="font-size:24px;color:#9AA1AB;line-height:1.4">A theme sets colours, typography and the home layout (ADR-011). Choosing one applies it at once, without a restart. The two themes and the charter are still to be designed (PD-002, PD-003).</div>
+const setTheme = () => settings('Appearance', `${H('Appearance', 'Theme of Alex · every profile picks its own')}
+  <div style="display:flex;gap:40px">${['Dark', 'Light'].map((t, i) => `<div style="display:flex;flex-direction:column;gap:16px"><div style="width:520px;height:292px;border-radius:16px;${i === 0 ? 'background:#0F1113;outline:6px solid #fff;outline-offset:8px' : 'background:#E9ECEF'};display:flex;align-items:center;justify-content:center;font-size:24px;color:${i ? '#16181C' : '#C9CED6'}">[preview of the ${t} theme home]</div><span style="font-size:28px;font-weight:${i ? 400 : 700}">${t}${i ? '' : ' · in use for Alex'}</span></div>`).join('')}</div>
+  <div style="font-size:24px;color:#9AA1AB;line-height:1.4">A theme sets colours, typography and the home layout (ADR-011). Choosing one applies it at once, without a restart, and only to this profile. A new profile starts with the default theme. The two themes and the charter are still to be designed (PD-002, PD-003).</div>
+  <div class="admin" style="display:flex;flex-direction:column;gap:20px">${choice('Default theme for new profiles', 'Dark')}
   ${choice('Interface language for new profiles', 'English')}
-  ${choice('Language of film and series details', 'English', { sub: 'Asked from TMDB' })}`);
+  ${choice('Language of film and series details', 'English', { sub: 'Asked from TMDB' })}</div>`);
 
 const setStorage = () => settings('Storage and downloads', `${H('Storage and downloads')}
   ${choice('Download folder', '~/Salokino/Downloads')}
@@ -769,8 +774,8 @@ const phones1 = () => ({ h: 1040, html: `<div style="position:absolute;inset:0;d
       ${[['▲', 'left:50%;top:14px;transform:translateX(-50%)'], ['▼', 'left:50%;bottom:14px;transform:translateX(-50%)'], ['◀', 'left:14px;top:50%;transform:translateY(-50%)'], ['▶', 'right:14px;top:50%;transform:translateY(-50%)']].map(([t, p]) => `<span style="position:absolute;${p};width:56px;height:56px;display:flex;align-items:center;justify-content:center;font-size:24px">${t}</span>`).join('')}
       <span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100px;height:100px;border-radius:50px;background:#3A3F47;display:flex;align-items:center;justify-content:center;font-weight:700">OK</span></div>
     <div style="display:flex;gap:10px">${pbtn('Back', 0, 'flex:1')}${pbtn('Home', 0, 'flex:1')}</div>
-    <div style="display:flex;gap:10px">${pbtn('−10 s', 0, 'flex:1')}${pbtn('Play / Pause', 1, 'flex:2')}${pbtn('+10 s', 0, 'flex:1')}</div>
-    <div style="display:flex;gap:10px">${pbtn('Send', 0, 'flex:1')}${pbtn('Type', 0, 'flex:1')}</div>`)}
+    <div style="display:flex;gap:10px">${pbtn('Send', 0, 'flex:1')}${pbtn('Type', 0, 'flex:1')}</div>
+    <div class="plabel">Nothing is playing: no Play / Pause or ±10 s here. They appear while a video or a song plays (screen 4).</div>`)}
   ${ph('4 · Now playing', `<div class="plabel">Playing on Living room</div><div class="tile" style="width:100%;height:200px">[artwork]</div>
     <div style="font-weight:700;font-size:20px">[Series] · S2 E4</div><div class="plabel">[Episode title]</div>
     <div style="display:flex;align-items:center;gap:8px;font-size:14px"><span>31:40</span><div style="flex:1;height:6px;border-radius:3px;background:#5A616B"><i style="display:block;width:72%;height:6px;border-radius:3px;background:#F2F2F2"></i></div><span>43:50</span></div>
@@ -786,7 +791,7 @@ const phones2 = () => ({ h: 1040, html: `<div style="position:absolute;inset:0;d
   ${ph('6 · Sending a song', `<div style="font-size:28px;font-weight:700">Sending…</div><div class="tile" style="width:100%;height:160px">[cover from tags]</div>
     <div style="font-weight:700">[Track] · [Artist]</div><div style="height:6px;border-radius:3px;background:#5A616B"><i style="display:block;width:64%;height:6px;border-radius:3px;background:#F2F2F2"></i></div>
     <div class="plabel">4.1 of 6.4 MB. It plays on the TV as soon as the upload ends.</div><div style="flex:1"></div>${pbtn('Cancel')}`)}
-  ${ph('7 · Type from the phone', `<div style="font-size:28px;font-weight:700">Type on the TV</div><div class="plabel">The text goes to the field that has the focus on the TV: Search (POST /input/text)</div>
+  ${ph('7 · Type from the phone', `<div style="font-size:28px;font-weight:700">Type on the TV</div><div class="plabel">Opens by itself, keyboard up, when a text field gets the focus on the TV while the remote is open. The text goes to that field: Search (POST /input/text)</div>
     <div class="pfield" style="color:#F2F2F2">star</div>${pbtn('Send', 1)}<div class="plabel">Enter on the remote submits the search.</div><div style="flex:1"></div>
     <div style="height:220px;border-radius:12px;background:#2A2E35;display:flex;align-items:center;justify-content:center" class="plabel">[Android keyboard]</div>`)}
   ${ph('8 · Errors', `<div style="font-size:28px;font-weight:700">Can't reach the TV</div>
@@ -803,9 +808,9 @@ const phones3 = () => ({ h: 1040, html: `<div style="position:absolute;inset:0;d
     <div class="plabel">Switching saves progress and stops playback on the TV.</div>`)}
   ${ph('10 · PIN on the phone', `<div style="font-size:28px;font-weight:700">Enter Sam's PIN</div>
     <div style="display:flex;gap:10px">${[1, 1, 0, 0].map(d => `<div style="flex:1;height:56px;border-radius:10px;border:2px solid #5A616B;display:flex;align-items:center;justify-content:center;font-size:24px">${d ? '•' : ''}</div>`).join('')}</div>
-    <div style="font-weight:600">Wrong PIN. 3 tries left.</div><div class="plabel">After 5 wrong tries in a row, this PIN is blocked for 60 s, on every phone.</div>
+    <div style="font-weight:600">Wrong PIN. 3 tries left.</div><div class="plabel">After 5 wrong tries in a row, this PIN is blocked for a while, on every phone.</div>
     <div style="flex:1"></div>${pbtn('Switch', 1)}`)}
-  ${ph('11 · Leaving Kids', `<div style="font-size:28px;font-weight:700">Leave Leo's profile?</div><div class="plabel">The parental PIN is asked first, then the PIN of the profile you open, if it has one.</div>
+  ${ph('11 · Leaving Kids', `<div style="font-size:28px;font-weight:700">Leave Leo's profile?</div><div class="plabel">The parental PIN is asked first, then the PIN of the profile you open, if it has one. After 5 wrong tries, an admin enters the admin PIN instead.</div>
     <div style="display:flex;gap:10px">${[0, 0, 0, 0].map(() => '<div style="flex:1;height:56px;border-radius:10px;border:2px solid #5A616B"></div>').join('')}</div>
     <div style="flex:1"></div>${pbtn('Continue', 1)}${pbtn('Cancel')}`)}
   </div>
@@ -896,7 +901,7 @@ document.querySelectorAll('.keys-slot').forEach(s => { s.innerHTML = keyTable(KE
 const TRACE = [
   ['Full-screen TV interface, usable with arrows, Enter and Back only (§02-B)', 'All TV screens; navigation rules (8); key tables', '§02-B'],
   ['Carefully designed default theme for a TV (§02-A)', 'Specs (8): focus, sizes, safe area; final look comes with the charter', '§02-A, PD-002'],
-  ['Several profiles, a kids profile with parental control and a code (§02-B/D)', 'Picker A/B, PIN, Profiles, Parental control', 'ADR-017'],
+  ['Several profiles, a kids profile with parental control and a code (§02-B/D)', 'Profile picker, Create a profile, PIN, Profiles, Parental control', 'ADR-017'],
   ['History, favourites, progress and playlists per profile (§02-C/D)', 'Home "Continue watching", My list, detail pages, "More" menu', 'data-model-users.md'],
   ['Resume, next episode, chain episodes automatically (§02-D)', 'Series detail, video player, next episode countdown, My profile', 'ADR-017'],
   ['Native playback, never the browser player (§02-B)', 'Video player, tracks panel, music player', 'ADR-002, ADR-015'],
@@ -905,17 +910,17 @@ const TRACE = [
   ['Network sources added from the interface, credentials, unavailable shares (§02-C)', 'Sources, Add a network share, greyed offline items, playback error', 'ADR-005, ADR-020'],
   ['Offline downloads', 'My list › Downloads, "More" › Download, Storage', 'offline-downloads.md'],
   ['Extensions: install, update, disable, uninstall without restart; permissions (§02-E)', 'Extensions settings, permission approval, extension detail, Home row', 'ADR-009, ADR-018'],
-  ['Two complete themes switched live (§02-E)', 'Appearance, My profile › Theme', 'ADR-011, PD-003'],
+  ['Two complete themes switched live (§02-E)', 'Appearance (per profile)', 'ADR-011, PD-003'],
   ['Remote-control API, pairing, current state (§02-F)', 'Remote and phones, phone screens 1 to 4 and 8 to 11', 'ADR-006, ADR-007, api-reference.md'],
   ['Send a video link or a song from the phone (§02-F)', 'Phone screens 5 and 6, "sent from a phone" panel on the TV', 'ADR-016'],
   ['Accessibility: screen reader, contrast 4.5:1, focus visible at 3 m (§03-A)', 'Specs, navigation rules 9 and 10, dialogs, error alerts', 'ADR-019'],
-  ['On-screen keyboard for search, PIN and the SMB form', 'First launch, Search, PIN, Add a network share', 'ADR-019'],
+  ['On-screen keyboard for search, PIN and the SMB form', 'First launch, Create a profile (number pad), Search, PIN, Add a network share, phone screen 7', 'ADR-019'],
   ['Demo library with licences (§02-G)', 'Empty home "Load the demo library", About › credits', 'PD-006']
 ];
 document.querySelector('#traceTable tbody').innerHTML = TRACE.map(([r, s, d]) => `<tr><th>${r}</th><td>${s}</td><td>${d}</td></tr>`).join('');
 
 /* ---------- render the frames ---------- */
-const boards = { firstRun, pickerA, pickerB, pin, homeA, homeB, homeEmpty, library, search, mylist, series, film, album, podcast, extension, moreMenu, player, tracks, upnext, music, playError, sendTv, setMine, setProfiles, setParental, setSources, addSource, setExtensions, approve, setRemote, setTheme, setStorage, setAbout, phones1, phones2, phones3, navRules, specs };
+const boards = { firstRun, pickerA, newProfile, pin, homeB, homeEmpty, library, search, mylist, series, film, album, podcast, extension, moreMenu, player, tracks, upnext, music, playError, sendTv, setMine, setProfiles, setParental, setSources, addSource, setExtensions, approve, setRemote, setTheme, setStorage, setAbout, phones1, phones2, phones3, navRules, specs };
 const paper = { navRules: 1, specs: 1 };
 const desk = { phones1: 1, phones2: 1, phones3: 1 };
 const vps = [...document.querySelectorAll('.vp')];

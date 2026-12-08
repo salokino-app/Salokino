@@ -156,7 +156,7 @@ export function NavScreen({
 
       if (BACK_KEYS.includes(event.key)) {
         // Backspace erases text in a field; a dialog handles its own Back.
-        if (typing && event.key === "Backspace") return;
+        if (typing && event.key === "Backspace" && !target?.hasAttribute("data-entry-idle")) return;
         if (openDialog() || !back.current) return;
         event.preventDefault();
         back.current();

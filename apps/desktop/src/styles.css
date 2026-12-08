@@ -193,7 +193,9 @@ body {
 }
 
 .a11y__dialog {
-  min-width: 420px;
+  box-sizing: border-box;
+  width: min(44rem, 96vw);
+  min-width: 0;
   border: none;
   border-radius: 10px;
   background: #1c1c1c;
@@ -202,13 +204,6 @@ body {
 
 .a11y__dialog::backdrop {
   background: rgb(0 0 0 / 60%);
-}
-
-.a11y__field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
 }
 
 .a11y__error {
@@ -220,4 +215,44 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.text-entry {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 1rem;
+}
+
+.text-entry input,
+.entry-keys button {
+  min-width: 0;
+  padding: 0.6em;
+  border: 2px solid #68717b;
+  border-radius: 6px;
+  background: #292d32;
+  color: #fff;
+  font: inherit;
+}
+
+.text-entry input[aria-invalid="true"] {
+  border-color: #ff8a80;
+}
+
+.entry-keys {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  background: #191c20;
+}
+
+.entry-keys__row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+}
+
+.entry-keys button:focus-visible {
+  position: relative;
+  outline-offset: 0;
 }

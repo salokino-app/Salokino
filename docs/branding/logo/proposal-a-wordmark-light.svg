@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128" role="img" aria-label="Salokino">
+<rect x="8" y="8" width="112" height="112" rx="28" fill="#FFB020"/>
+<path d="M86 42C80 27 42 27 42 48C42 66 86 60 86 80C86 101 48 101 40 86" fill="none" stroke="#0E1116" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="150" y="86" font-family="Inter, Poppins, Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-1" fill="#0E1116">Salokino</text>
+</svg>

@@ -36,9 +36,9 @@ Server implementation: ADR-001 chose Rust, so the server is a Rust HTTP/WebSocke
 * Playback state is pushed instantly over the WebSocket, so the remote stays in sync without polling.
 * Trade-off: authentication and reconnection are handled on both channels.
 
-**Server framework: axum 0.8.9 with axum-server 0.9.2 and rustls 0.23.48.**
+**Server framework: axum 0.8 with axum-server and rustls.**
 
-axum uses the same tokio 1.54.1 and hyper 1.12.0 versions as Tauri and starts through `tauri::async_runtime::spawn` without another runtime. axum-server provides the rustls listener through `tls-rustls-ring`, keeping OpenSSL and aws-lc-rs out of the build. WebSocket upgrades come from axum itself, with authentication before the upgrade. A broadcast sends close code 1001 to active sockets, and `Handle::graceful_shutdown` then stops the listener.
+axum 0.8 runs on the same tokio 1.x and hyper 1.x lines as Tauri and starts through `tauri::async_runtime::spawn` without another runtime. axum-server provides the rustls listener through `tls-rustls-ring`, keeping OpenSSL and aws-lc-rs out of the build. WebSocket upgrades come from axum itself, with authentication before the upgrade. A broadcast sends close code 1001 to active sockets, and `Handle::graceful_shutdown` then stops the listener.
 
 actix-web and warp also passed the probe. axum was preferred because its TLS listener and runtime integration are built in. The probe needed a hand-written TLS accept loop for warp, and actix-web brings its own worker lifecycle.
 
@@ -62,6 +62,8 @@ The probe loaded the certificate and key in memory and set ALPN to `http/1.1`. `
 
 ## Candidate maintenance
 
+Versions checked on 6 December 2026.
+
 | Candidate            | Releases                                    | Licence and MSRV             |
 | -------------------- | ------------------------------------------- | ---------------------------- |
 | axum / axum-server   | 0.8.9 (Apr 2026), 0.9.2 (Nov 2026)          | MIT, MSRV 1.80 and 1.82      |
@@ -72,20 +74,23 @@ Shared TLS: rustls 0.23.48, tokio-rustls 0.26.6, rcgen 0.14.11. All three reposi
 
 ## Spike evidence
 
-On 6 December 2026, three probe crates ran on Ubuntu 24.04 WSL2 with Rust 1.100.0. All three bound `127.0.0.1:0` and generated an rcgen certificate for rustls. An authenticated command returned `204`, while a missing or wrong token returned `401 invalid_token` with `WWW-Authenticate: Bearer`. The WSS endpoint sent one `playback.state` event, and a missing or wrong token received `401` before the upgrade. Shutdown sent close code `1001`, released the port and exited 0.
+On 6 December 2026, three probe crates ran on Ubuntu 24.04 WSL2 with Rust 1.100.0; the workspace locked tokio 1.54.1 and hyper 1.12.0, the same versions as Tauri. All three bound `127.0.0.1:0` and generated an rcgen certificate for rustls. An authenticated command returned `204`, while a missing or wrong token returned `401 invalid_token` with `WWW-Authenticate: Bearer`. The WSS endpoint sent one `playback.state` event, and a missing or wrong token received `401` before the upgrade. Shutdown sent close code `1001`, released the port and exited 0.
+
+On 8 December 2026, the cross-built `axum-probe.exe` also ran on Windows. An authenticated request returned `204`, and a request without a token returned `401 invalid_token` with `WWW-Authenticate: Bearer`. That run covered the HTTPS command path only; WSS and shutdown were not exercised on Windows.
 
 | Check          | Result                                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------------------- |
 | Contract tests | 15/15, plus one actix runtime test                                                                    |
 | CLI            | 204, 401 and exit 0 on Ctrl+C                                                                         |
-| Builds         | Linux release 30.4 s, Windows MSVC cross-build 28.8 s (not run), Tauri 2.12.5 `cargo check` 47.3 s    |
+| Builds         | Linux release 30.4 s, Windows MSVC cross-build 28.8 s, Tauri 2.12.5 `cargo check` 47.3 s              |
+| Windows run    | cross-built `axum-probe.exe`: 204 with a token, 401 without                                           |
 | Isolation      | loopback, ephemeral ports, fixed token, pinned certificate, no DNS/mDNS/metadata/Samba/internet/proxy |
 
 The probe workspace ran `cargo fetch --locked`, `cargo test --workspace --offline`, `cargo build --release --workspace --offline` and `cargo xwin build --release --workspace --target x86_64-pc-windows-msvc`.
 
 ## Limitations
 
-- Windows was cross-compiled only. No Windows runtime or Tauri window was tested.
+- On Windows, only the cross-built axum binary's HTTPS command path was run. WSS, shutdown and the Tauri window were not tested on Windows.
 - Only axum was checked inside Tauri. actix-web and warp ran on plain Tokio.
 - Load, backpressure, close codes 1008/1013 and the heartbeat timeout were not tested.
 - Pairing and certificate provisioning remain #14. warp's TLS accept loop is probe code.

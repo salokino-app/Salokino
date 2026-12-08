@@ -13,7 +13,7 @@ All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extens
 | [ADR-003](003-mobile-framework.md) | Mobile framework and target platform | Accepted | React Native with TypeScript; Android |
 | [ADR-004](004-local-persistence.md) | Local persistence technology | Accepted | SQLite (WAL, FTS5) |
 | [ADR-005](005-network-media-source-protocol.md) | Network media-source protocol | Accepted | SMB2/3 via `smb` and libmpv stream callbacks |
-| [ADR-006](006-remote-control-transport.md) | Remote-control transport and server technology | Accepted | HTTPS with JSON commands and secure WebSocket events; axum 0.8.9 with axum-server 0.9.2 and rustls |
+| [ADR-006](006-remote-control-transport.md) | Remote-control transport and server technology | Accepted | HTTPS with JSON commands and secure WebSocket events; axum 0.8 + axum-server + rustls |
 | [ADR-007](007-mdns-zeroconf.md) | mDNS/Zeroconf implementation | Accepted | Platform-native services: Avahi (Linux), Windows DNS-SD APIs, Android NsdManager |
 | [ADR-008](008-credential-storage-and-cryptography.md) | Credential storage and cryptography libraries | Accepted | `keyring` crate with an encrypted-vault fallback; RustCrypto crates (`argon2`, `chacha20poly1305`, `rand`) |
 | [ADR-009](009-extension-execution.md) | Extension execution technology | Accepted | WebAssembly with Wasmtime |

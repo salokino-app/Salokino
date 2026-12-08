@@ -47,9 +47,11 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
+          # JDK 25 runs the Gradle daemon; JDK 17 is the React Native compilation toolchain.
           java-version: |
             17
             25
+          cache: gradle
       - run: pnpm install --frozen-lockfile
       - name: Install Android SDK packages
         run: |

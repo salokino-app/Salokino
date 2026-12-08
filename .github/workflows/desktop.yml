@@ -79,9 +79,7 @@ jobs:
       # Formatting and lints do not depend on the OS, so they run only once.
       - name: Rust checks
         if: runner.os == 'Linux'
-        run: |
-          cargo fmt --all --check
-          cargo clippy --workspace --locked --all-targets -- -D warnings
+        run: pnpm lint:rust
       - name: Build installer
         run: pnpm --filter desktop-app tauri build --bundles ${{ matrix.bundle }}
       - uses: actions/upload-artifact@v4

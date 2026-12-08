@@ -6,7 +6,7 @@
     "lint": "pnpm lint:format && pnpm lint:js && pnpm lint:rust && pnpm lint:android",
     "lint:format": "oxfmt --check \"apps/**/*.{js,jsx,mjs,cjs,ts,tsx,css,html,json}\" \"scripts/**/*.{js,mjs,cjs,json}\"",
     "lint:js": "oxlint . --deny-warnings && pnpm --filter desktop-app typecheck && pnpm --filter mobile-app typecheck",
-    "lint:rust": "cargo fmt --all --check && cargo clippy --all-targets -- -D warnings",
+    "lint:rust": "cargo fmt --all --check && cargo clippy --workspace --locked --all-targets -- -D warnings",
     "lint:android": "node scripts/android-lint.mjs",
     "format": "oxfmt --write \"apps/**/*.{js,jsx,mjs,cjs,ts,tsx,css,html,json}\" \"scripts/**/*.{js,mjs,cjs,json}\" && cargo fmt --all",
     "test": "cargo test --workspace && pnpm desktop:test && pnpm --filter mobile-app test --runInBand",

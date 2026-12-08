@@ -37,6 +37,16 @@ Contrast ratios (WCAG 2.x), checked with a script:
 
 On a light background, amber (1.7:1) and teal fail as text colours: the light theme needs darker accents.
 
+### Colour themes
+
+Each colour family of the logo C can become a colour theme, chosen per profile in Settings › Appearance. The page `themes/index.html` shows Home B in eleven families, with the values in `themes/themes.json`.
+
+- The lens colour gives the accent and tints the background and the surfaces. The beam colour is the second accent.
+- The logo in the interface takes the colours of the active theme. The app icon and the installer keep the default family, since they can't change at runtime.
+- The focus ring stays white in every theme, and the error colour stays `#FF6B6B`.
+- A family is accepted only if every pair of the page passes: 4.5:1 for text, 3:1 for the focus ring and non-text accents. The ruby lens was lightened to `#F2557A` for that reason.
+- These colours come on top of the two complete themes of PD-003 (dark with rows, light with a grid), which also change the typography and the home layout.
+
 ## 2. Typography
 
 - **Font:** Inter, under the SIL Open Font License 1.1, which allows redistribution with the app. Fallback: `system-ui, sans-serif`.
@@ -73,7 +83,8 @@ Proposal C (lens and beam) was picked in #114. The colour and effect variants ar
 
 ## To do before closing #8
 
-- [ ] Pick the final logo colours and effect with the team.
+- [ ] Pick the final logo colours and effect with the team, and which colour themes to keep.
+- [ ] Add light versions of the colour themes.
 - [ ] Fix the field border contrast, and define the light theme colours with their ratios.
 - [ ] Check the TV font sizes on a real screen at 3 m.
 - [ ] Export to PDF (1 to 2 pages) and get a teammate's review.

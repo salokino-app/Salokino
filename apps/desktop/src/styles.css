@@ -43,9 +43,32 @@ body {
   font: inherit;
 }
 
-.videos button:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
+/* Focus ring readable from the sofa: 6 px white ring and an 8 px gap (#9, #31). */
+:focus-visible {
+  outline: 6px solid #fff;
+  outline-offset: 8px;
+}
+
+/* The focused tile also grows and its name turns bold (#9 wireframes). */
+[data-nav-id] {
+  transition: transform 120ms ease-out;
+}
+
+[data-nav-id]:focus-visible {
+  transform: scale(1.08);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nav-id] {
+    transition: none;
+  }
+}
+
+.app__screen {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
 }
 
 .app--player {
@@ -169,14 +192,10 @@ body {
   font: inherit;
 }
 
-.a11y button:focus-visible,
-.a11y input:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
-}
-
 .a11y__dialog {
-  min-width: 420px;
+  box-sizing: border-box;
+  width: min(44rem, 96vw);
+  min-width: 0;
   border: none;
   border-radius: 10px;
   background: #1c1c1c;
@@ -185,13 +204,6 @@ body {
 
 .a11y__dialog::backdrop {
   background: rgb(0 0 0 / 60%);
-}
-
-.a11y__field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
 }
 
 .a11y__error {
@@ -232,7 +244,7 @@ body {
 
 .settings button,
 .settings input,
-.app > button {
+.app__screen > button {
   padding: 6px 12px;
   border: 2px solid transparent;
   border-radius: 6px;
@@ -243,7 +255,47 @@ body {
 
 .settings button:focus-visible,
 .settings input:focus-visible,
-.app > button:focus-visible {
+.app__screen > button:focus-visible {
   border-color: #fff;
   outline: none;
+}
+
+.text-entry {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 1rem;
+}
+
+.text-entry input,
+.entry-keys button {
+  min-width: 0;
+  padding: 0.6em;
+  border: 2px solid #68717b;
+  border-radius: 6px;
+  background: #292d32;
+  color: #fff;
+  font: inherit;
+}
+
+.text-entry input[aria-invalid="true"] {
+  border-color: #ff8a80;
+}
+
+.entry-keys {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  background: #191c20;
+}
+
+.entry-keys__row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+}
+
+.entry-keys button:focus-visible {
+  position: relative;
+  outline-offset: 0;
 }

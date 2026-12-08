@@ -8,7 +8,10 @@ let emitScan: (event: ScanEvent) => void = () => {};
 
 vi.mock("../api/player", () => ({
   playerVideos: vi.fn(() =>
-    Promise.resolve({ dirs: ["/apps/videos"], files: ["/apps/videos/Sintel.mkv"] }),
+    Promise.resolve({
+      dirs: ["/apps/videos"],
+      files: ["/apps/videos/Sintel.mkv"],
+    })
   ),
 }));
 
@@ -55,4 +58,14 @@ describe("VideoList", () => {
     expect(await screen.findByText("Library error: database locked")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sintel" })).toBeInTheDocument();
   });
+});
+
+it("filters the loaded videos as the search field changes", async () => {
+  render(<VideoList onPlay={vi.fn()} />);
+  const title = await screen.findByRole("button", { name: "Sintel" });
+  const field = screen.getByRole("searchbox", { name: "Search videos" });
+  fireEvent.change(field, { target: { value: "missing" } });
+  expect(title).not.toBeInTheDocument();
+  fireEvent.change(field, { target: { value: "INT" } });
+  expect(screen.getByRole("button", { name: "Sintel" })).toBeVisible();
 });

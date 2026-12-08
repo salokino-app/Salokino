@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128" role="img" aria-label="Salokino">
+<path d="M70 50L112 24V104L70 78Z" fill="#E08A64" stroke="#E08A64" stroke-width="8" stroke-linejoin="round"/>
+<circle cx="40" cy="64" r="30" fill="#8C5FD6"/>
+<circle cx="40" cy="64" r="11" fill="#F6F4EF"/>
+<text x="150" y="86" font-family="Inter, Poppins, Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-1" fill="#141414">Salokino</text>
+</svg>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { TextField } from "../input/TextField";
 import { playerVideos, type VideoLibrary } from "../api/player";
 import { titleFromPath } from "./format";
 
@@ -7,7 +8,12 @@ import { titleFromPath } from "./format";
  * folder (`Vidéos` on a French Windows). Stands in for
  * the library (#27, #56) until it exists: choosing a video starts playback.
  */
-export function VideoList({ onPlay }: { onPlay: (path: string, title: string) => void }) {
+export function VideoList({
+  onPlay,
+}: {
+  onPlay: (path: string, title: string) => void;
+}) {
+  const [query, setQuery] = useState("");
   const [library, setLibrary] = useState<VideoLibrary>({ dirs: [], files: [] });
   const [error, setError] = useState("");
 
@@ -22,6 +28,10 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
 
   useEffect(refresh, [refresh]);
 
+  const matches = library.files.filter((path) =>
+    titleFromPath(path).toLowerCase().includes(query.trim().toLowerCase())
+  );
+
   return (
     <section className="videos" aria-label="Videos">
       <p className="videos__info">
@@ -32,14 +42,29 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
       </p>
       {error && <p className="videos__info">Videos folder error: {error}</p>}
       {!error && library.files.length === 0 && (
-        <p className="videos__info">No video yet: drop files in one of the folders above, then Refresh.</p>
+        <p className="videos__info">
+          No video yet: drop files in one of the folders above, then Refresh.
+        </p>
+      )}
+      <TextField
+        label="Search videos"
+        kind="search"
+        value={query}
+        onChange={setQuery}
+      />
+      {!error && library.files.length > 0 && !matches.length && (
+        <p>No matching videos.</p>
       )}
       <ul className="videos__list">
-        {library.files.map((path) => {
+        {matches.map((path) => {
           const title = titleFromPath(path);
           return (
             <li key={path}>
-              <button type="button" data-nav-id={path} onClick={() => onPlay(path, title)}>
+              <button
+                type="button"
+                data-nav-id={path}
+                onClick={() => onPlay(path, title)}
+              >
                 {title}
               </button>
             </li>

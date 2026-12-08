@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" width="520" height="128" role="img" aria-label="Salokino">
+<defs><linearGradient id="r" x1="66" y1="0" x2="118" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2EC4B6"/><stop offset="1" stop-color="#2EC4B6" stop-opacity=".25"/></linearGradient></defs>
+<g stroke="url(#r)" stroke-width="7" stroke-linecap="round" fill="none"><path d="M74 52L112 28"/><path d="M76 64H114"/><path d="M74 76L112 100"/></g><circle cx="40" cy="64" r="30" fill="#FFB020"/><circle cx="40" cy="64" r="11" fill="#0E1116"/>
+<text x="150" y="86" font-family="Inter, Poppins, Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-1" fill="#F5F5F5">Salokino</text>
+</svg>

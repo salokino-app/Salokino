@@ -6,6 +6,7 @@ import { BAR_HIDE_MS, PlayerScreen } from "./PlayerScreen";
 
 const api = vi.hoisted(() => ({
   emit: (_state: PlayerState) => {},
+  chooseNext: vi.fn(() => Promise.resolve()),
   playerLoad: vi.fn(() => Promise.resolve()),
   playerSeek: vi.fn(() => Promise.resolve()),
   playerStop: vi.fn(() => Promise.resolve()),
@@ -14,6 +15,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock("../api/player", () => ({
   playerLoad: api.playerLoad,
+  chooseNext: api.chooseNext,
   playerSeek: api.playerSeek,
   playerStop: api.playerStop,
   playerTogglePause: api.playerTogglePause,
@@ -180,6 +182,22 @@ describe("PlayerScreen", () => {
     expect(api.playerTogglePause).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onBack).toHaveBeenCalled();
+  });
+
+  it("lets a remote choose or cancel the pending episode", async () => {
+    await renderPlayer();
+    act(() => api.emit({ name: "up-next", value: { path: "/videos/Episode 2.mp4", seconds: 10, session: 8 } }));
+    expect(screen.getByRole("button", { name: "Play now" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(api.chooseNext).toHaveBeenCalledWith(8, true);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(api.chooseNext).toHaveBeenCalledWith(8, false);
+    act(() => api.emit({ name: "playing-item", value: "/videos/Episode 2.mp4" }));
+    expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", {name: "Player: Episode 2"})).toHaveFocus();
+    expect(api.playerLoad).toHaveBeenCalledTimes(1);
   });
 
   it("stops playback and leaves full screen when closed", async () => {

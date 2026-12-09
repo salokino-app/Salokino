@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
+import { onPlayerState, playerSnapshot } from "./api/player";
+import { titleFromPath } from "./player/format";
+import { Announcer } from "./Announcer";
 import { A11ySpike } from "./A11ySpike";
 import { PlayerScreen } from "./player/PlayerScreen";
 import { VideoList } from "./player/VideoList";
@@ -11,7 +14,7 @@ function App() {
   const [settings, setSettings] = useState(false);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const leftSettings = useRef(false);
-  const [playing, setPlaying] = useState<{ path: string; title: string } | null>(null);
+  const [playing, setPlaying] = useState<{ path: string; title: string; fromStart?: boolean; attached?: boolean } | null>(null);
 
   useEffect(() => {
     getAppInfo()
@@ -35,12 +38,62 @@ function App() {
     }
   }, [settings]);
 
-  const closePlayer = useCallback(() => setPlaying(null), []);
+  const [notice, setNotice] = useState("");
+  const closePlayer = useCallback((message = "") => {
+    setNotice(message);
+    setPlaying(null);
+  }, []);
+
+  // A load from another controller (or the launch fixture) already owns a Rust session.
+  useEffect(() => {
+    let mounted = true;
+    let revision = 0;
+    const attach = (path: string) => {
+      if (mounted) setPlaying((current) => current ?? { path, title: titleFromPath(path), attached: true });
+    };
+    const listener = onPlayerState((state) => {
+      if (state.name === "playing-item") {
+        revision++;
+        attach(state.value);
+      } else if (state.name === "returned" || (state.name === "idle" && state.value)) {
+        revision++;
+      }
+    });
+    void listener.then(async () => {
+      const request = revision;
+      const snapshot = await playerSnapshot();
+      if (request === revision) {
+        const item = snapshot.find((state) => state.name === "playing-item");
+        if (item?.name === "playing-item") attach(item.value);
+      }
+    }).catch(() => {});
+    return () => {
+      mounted = false;
+      void listener.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
+
+  // This branch predates NavScreen. Keep all home actions reachable by remote.
+  useEffect(() => {
+    if (settings || playing) return;
+    const move = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]")) return;
+      if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(event.key)) return;
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("main button:not(:disabled)"))
+        .filter((button) => !button.closest("dialog"));
+      const index = buttons.findIndex((button) => button === document.activeElement);
+      const step = ["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : -1;
+      buttons[Math.max(0, Math.min(index + step, buttons.length - 1))]?.focus();
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", move);
+    return () => window.removeEventListener("keydown", move);
+  }, [playing, settings]);
 
   if (playing) {
     return (
       <main className="app app--player" role="application" aria-label={info?.name ?? "Media centre"}>
-        <PlayerScreen path={playing.path} title={playing.title} onBack={closePlayer} />
+        <PlayerScreen path={playing.path} title={playing.title} fromStart={playing.fromStart} attached={playing.attached} onBack={closePlayer} />
       </main>
     );
   }
@@ -73,7 +126,8 @@ function App() {
       <button ref={settingsButton} type="button" onClick={() => setSettings(true)}>
         Settings
       </button>
-      <VideoList onPlay={(path, title) => setPlaying({ path, title })} />
+      <Announcer message={notice} id={0} className="videos__info" />
+      <VideoList onPlay={(path, title, fromStart) => setPlaying({ path, title, fromStart })} />
     </main>
   );
 }

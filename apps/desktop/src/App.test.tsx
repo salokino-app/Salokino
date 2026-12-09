@@ -4,6 +4,10 @@ import App from "./App";
 
 let emitUptime: (seconds: number) => void = () => {};
 
+vi.mock("./api/player", () => ({
+  onPlayerState: vi.fn(() => Promise.resolve(() => {})),
+  playerSnapshot: vi.fn(() => Promise.resolve([])),
+}));
 vi.mock("./player/VideoList", () => ({ VideoList: () => null }));
 vi.mock("./api/library", () => ({
   librarySources: vi.fn(() => Promise.resolve([])),

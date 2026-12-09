@@ -247,3 +247,30 @@ body {
   border-color: #fff;
   outline: none;
 }
+
+.player__next {
+  position: absolute;
+  right: 3vw;
+  bottom: 20%;
+  padding: 1.5rem;
+  background: #171717;
+  border-radius: 8px;
+}
+
+.player__next button {
+  padding: 0.6em 1em;
+  margin-right: 0.5em;
+  font: inherit;
+}
+
+.player__next button:focus-visible {
+  outline: 3px solid #ffd54a;
+}
+
+.videos button:disabled {
+  opacity: 0.6;
+}
+
+.videos button[aria-pressed="true"] {
+  background: #555;
+}

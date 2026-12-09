@@ -12,7 +12,7 @@ A 5 to 10 minute tour of what Salokino does today, on Linux with a keyboard only
 ## Get the demo videos
 
 ```sh
-scripts/demo-setup.sh              # films and Caminandes episodes into ~/Videos/salokino-demo (about 1.5 GB)
+scripts/demo-setup.sh              # films and Caminandes episodes into ~/Videos/salokino-demo (about 1.7 GB)
 scripts/demo-setup.sh --offline    # no download: small synthetic videos with the same names (needs ffmpeg)
 ```
 

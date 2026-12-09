@@ -16,6 +16,12 @@ vi.mock("./player/VideoList", () => ({
         value={props.query}
         onChange={(event) => props.onQueryChange(event.target.value)}
       />
+      <button type="button" data-nav-id="refresh">
+        Refresh
+      </button>
+      <button type="button" data-nav-id="video" data-nav-default>
+        Video
+      </button>
       <button onClick={() => props.onPlay("/v.mkv", "V")}>Play</button>
     </>
   ),
@@ -43,6 +49,12 @@ describe("App", () => {
   it("shows Hello World as the main heading", async () => {
     render(<App />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Hello World");
+    await screen.findByText("Placeholder 0.1.0");
+  });
+
+  it("focuses the first video on launch, not the first button", async () => {
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Video" })).toHaveFocus();
     await screen.findByText("Placeholder 0.1.0");
   });
 

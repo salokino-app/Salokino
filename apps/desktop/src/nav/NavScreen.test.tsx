@@ -304,3 +304,125 @@ describe("dialog focus", () => {
     expect(tile("Open")).toHaveFocus();
   });
 });
+
+describe("default focus", () => {
+  it("focuses the item named by data-nav-default instead of the first", () => {
+    render(
+      <NavScreen name="home">
+        <button type="button" data-nav-id="menu">
+          Menu
+        </button>
+        <button type="button" data-nav-id="video" data-nav-default data-row="1">
+          Video
+        </button>
+      </NavScreen>
+    );
+    expect(tile("Video")).toHaveFocus();
+  });
+
+  it("moves to a default that loads after the first item got the focus", async () => {
+    const Home = ({ loaded }: { loaded: boolean }) => (
+      <NavScreen name="home">
+        <button type="button" data-nav-id="menu">
+          Menu
+        </button>
+        {loaded && (
+          <button type="button" data-nav-id="video" data-nav-default data-row="1">
+            Video
+          </button>
+        )}
+      </NavScreen>
+    );
+    const view = render(<Home loaded={false} />);
+    expect(tile("Menu")).toHaveFocus();
+    view.rerender(<Home loaded />);
+    await Promise.resolve();
+    expect(tile("Video")).toHaveFocus();
+  });
+
+  it("does not steal the focus once the user moved", async () => {
+    const Home = ({ loaded }: { loaded: boolean }) => (
+      <NavScreen name="home">
+        <button type="button" data-nav-id="menu">
+          Menu
+        </button>
+        <button type="button" data-nav-id="other" data-row="1">
+          Other
+        </button>
+        {loaded && (
+          <button type="button" data-nav-id="video" data-nav-default data-row="2">
+            Video
+          </button>
+        )}
+      </NavScreen>
+    );
+    const view = render(<Home loaded={false} />);
+    key("ArrowDown");
+    view.rerender(<Home loaded />);
+    await Promise.resolve();
+    expect(tile("Other")).toHaveFocus();
+  });
+});
+
+describe("lost focus", () => {
+  it("goes to the nearest surviving item, not the first", async () => {
+    const List = ({ items }: { items: string[] }) => (
+      <NavScreen name="list">
+        {items.map((label, i) => (
+          <button key={label} type="button" data-nav-id={label} data-row={i}>
+            {label}
+          </button>
+        ))}
+      </NavScreen>
+    );
+    const view = render(<List items={["A", "B", "C", "D"]} />);
+    key("ArrowDown");
+    key("ArrowDown");
+    expect(tile("C")).toHaveFocus();
+    view.rerender(<List items={["A", "B", "D"]} />);
+    await Promise.resolve();
+    expect(tile("D")).toHaveFocus();
+    key("ArrowDown");
+    view.rerender(<List items={["A", "B"]} />);
+    await Promise.resolve();
+    expect(tile("B")).toHaveFocus();
+  });
+});
+
+describe("IME and modifiers", () => {
+  it("ignores Back while composing text", () => {
+    const onBack = vi.fn();
+    render(
+      <NavScreen name="home" onBack={onBack}>
+        <Rows />
+      </NavScreen>
+    );
+    fireEvent.keyDown(window, { key: "Escape", isComposing: true });
+    fireEvent.keyDown(window, { key: "Escape", keyCode: 229 });
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("does not close a dialog on Escape while composing", () => {
+    render(<WithDialog onBack={vi.fn()} />);
+    fireEvent.click(tile("Open"));
+    fireEvent.keyDown(tile("No"), { key: "Escape", isComposing: true });
+    fireEvent.keyDown(tile("No"), { key: "Escape", keyCode: 229 });
+    expect(document.querySelector("dialog")).toHaveAttribute("open");
+  });
+
+  it("does not close a dialog on Alt, Ctrl or Meta + Back", () => {
+    render(<WithDialog onBack={vi.fn()} />);
+    fireEvent.click(tile("Open"));
+    fireEvent.keyDown(tile("No"), { key: "Escape", altKey: true });
+    fireEvent.keyDown(tile("No"), { key: "Backspace", ctrlKey: true });
+    fireEvent.keyDown(tile("No"), { key: "Escape", metaKey: true });
+    expect(document.querySelector("dialog")).toHaveAttribute("open");
+  });
+
+  it("ignores a held Back key in a dialog", () => {
+    render(<WithDialog onBack={vi.fn()} />);
+    fireEvent.click(tile("Open"));
+    fireEvent.keyDown(tile("No"), { key: "Escape", repeat: true });
+    expect(document.querySelector("dialog")).toHaveAttribute("open");
+  });
+});

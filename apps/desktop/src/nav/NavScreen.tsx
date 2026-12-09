@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { focusElement, focusables, openDialog, recallFocus, rememberFocus } from "./focus";
+import { defaultItem, focusElement, focusables, isComposing, openDialog, recallFocus, rememberFocus } from "./focus";
 import { ARROWS, BACK_KEYS, findNext } from "./spatial";
 
 /** Elements that already do something on Enter, or use the arrows to type. */
@@ -17,8 +17,10 @@ const TEXT_FIELD =
  * - Back (Escape, Backspace, BrowserBack, GoBack) calls `onBack`.
  * - The focused item (tagged with `data-nav-id`) is remembered under `name`,
  *   so coming back to the screen focuses it again. If the focus is ever lost,
- *   for example because the focused item is removed, it moves to the first
- *   item.
+ *   for example because the focused item is removed, it moves to the nearest
+ *   item left.
+ * - With nothing remembered, the focus goes to the item tagged
+ *   `data-nav-default`, else the first item.
  *
  * Do not use it around a screen with its own keys, such as the player.
  */
@@ -52,6 +54,11 @@ export function NavScreen({
     // focus waits on `fallback` and moves once the item appears.
     let wanted = recallFocus(name);
     let fallback: HTMLElement | null = null;
+    let movable = false;
+
+    // Items and focused item at the last settle, to find the nearest survivor.
+    let previous: HTMLElement[] = [];
+    let last: HTMLElement | null = null;
 
     const focus = (target: HTMLElement) => {
       settling = true;
@@ -70,16 +77,48 @@ export function NavScreen({
         fallback = null;
         focus(remembered);
       } else if (!inside && items.length > 0) {
-        fallback = items[0];
+        const close = nearest(items);
+        fallback = close ?? defaultItem(items) ?? items[0];
+        // Only a default pick may still move when a better default loads.
+        movable = !close;
         focus(fallback);
+      } else if (movable && inside && active === fallback && !wanted) {
+        // The default item can load after the first one got the focus.
+        const preferred = defaultItem(items);
+        if (preferred && preferred !== fallback) {
+          fallback = preferred;
+          movable = false;
+          focus(preferred);
+        }
       }
+      if (document.activeElement instanceof HTMLElement && element.contains(document.activeElement)) {
+        last = document.activeElement;
+      }
+      previous = items;
+    };
+
+    /** The surviving item closest to the lost one: its slot, else a neighbour. */
+    const nearest = (items: HTMLElement[]): HTMLElement | undefined => {
+      const index = last ? previous.indexOf(last) : -1;
+      if (index < 0) return undefined;
+      for (let step = 1; step < previous.length; step++) {
+        for (const candidate of [previous[index + step], previous[index - step]]) {
+          if (candidate && items.includes(candidate)) return candidate;
+        }
+      }
+      return undefined;
     };
 
     const onFocusIn = (event: FocusEvent) => {
       if (!moving.current) anchor.current = null;
+      if (event.target instanceof HTMLElement) {
+        last = event.target;
+        previous = focusables(element);
+      }
       if (settling) return;
       // The user moved: stop waiting for the remembered item.
       wanted = undefined;
+      fallback = null;
       rememberFocus(name, event.target as Element);
     };
 
@@ -95,7 +134,7 @@ export function NavScreen({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (isComposing(event) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const scope = openDialog() ?? root.current;
       if (!scope) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
@@ -112,7 +151,8 @@ export function NavScreen({
         const active = document.activeElement;
         const current = active instanceof HTMLElement && items.includes(active) ? active : null;
         if (!current) {
-          if (items.length > 0) focusElement(items[0]);
+          const first = defaultItem(items);
+          if (first) focusElement(first);
           return;
         }
         const from = current.getBoundingClientRect();

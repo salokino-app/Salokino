@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TextField } from "../input/TextField";
 import { playerVideos, type VideoLibrary } from "../api/player";
 import { titleFromPath } from "./format";
@@ -21,16 +21,29 @@ export function VideoList({
   const [library, setLibrary] = useState<VideoLibrary>({ dirs: [], files: [] });
   const [error, setError] = useState("");
 
+  // Only the latest request may update the list: an older Refresh that
+  // finishes last, or one that finishes after unmount, is ignored.
+  const request = useRef(0);
+
   const refresh = useCallback(() => {
+    const id = ++request.current;
     playerVideos()
       .then((videos) => {
+        if (id !== request.current) return;
         setLibrary(videos);
         setError("");
       })
-      .catch((reason: unknown) => setError(String(reason)));
+      .catch((reason: unknown) => {
+        if (id === request.current) setError(String(reason));
+      });
   }, []);
 
-  useEffect(refresh, [refresh]);
+  useEffect(() => {
+    refresh();
+    return () => {
+      request.current++;
+    };
+  }, [refresh]);
 
   const matches = library.files.filter((path) =>
     titleFromPath(path).toLowerCase().includes(query.trim().toLowerCase())
@@ -40,7 +53,7 @@ export function VideoList({
     <section className="videos" aria-label="Videos">
       <p className="videos__info">
         Videos folders: {library.dirs.join(", ") || "unknown"}{" "}
-        <button type="button" data-nav-id="refresh" onClick={refresh}>
+        <button type="button" data-nav-id="refresh" data-label="Refresh" onClick={refresh}>
           Refresh
         </button>
       </p>
@@ -58,11 +71,17 @@ export function VideoList({
         <p>No matching videos.</p>
       )}
       <ul className="videos__list">
-        {matches.map((path) => {
+        {matches.map((path, index) => {
           const title = titleFromPath(path);
           return (
             <li key={path}>
-              <button type="button" data-nav-id={path} onClick={() => onPlay(path, title)}>
+              <button
+                type="button"
+                data-nav-id={path}
+                data-label={title}
+                data-nav-default={index === 0 ? "" : undefined}
+                onClick={() => onPlay(path, title)}
+              >
                 {title}
               </button>
             </li>

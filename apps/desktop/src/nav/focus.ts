@@ -32,6 +32,19 @@ export function focusables(scope: ParentNode): HTMLElement[] {
   return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isUsable);
 }
 
+/**
+ * Where the focus lands when nothing is remembered: the item tagged
+ * `data-nav-default`, else the first one.
+ */
+export function defaultItem(items: HTMLElement[]): HTMLElement | undefined {
+  return items.find((item) => item.hasAttribute("data-nav-default")) ?? items[0];
+}
+
+/** True for a key pressed while an input method editor is composing text. */
+export function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 /** Focuses an element and keeps it in view. */
 export function focusElement(element: HTMLElement) {
   element.focus();

@@ -78,13 +78,13 @@ export function A11ySpike() {
         <ul className="a11y__menu">
           {["Films", "Series", "Music", "Podcasts"].map((label) => (
             <li key={label}>
-              <button type="button" data-nav-id={label}>
+              <button type="button" data-nav-id={label} data-label={label}>
                 {label}
               </button>
             </li>
           ))}
           <li>
-            <button type="button" data-nav-id="add-source" onClick={open}>
+            <button type="button" data-nav-id="add-source" data-label="Add a network source" onClick={open}>
               Add a network source
             </button>
           </li>

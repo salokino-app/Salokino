@@ -28,7 +28,7 @@ The app is driven with the arrow keys, Enter to activate and Esc (or Backspace) 
 2. **Recognition.** With `TMDB_API_KEY`, titles, years and posters appear as the files are recognized. Two names give no hint of the film: `film_01.mp4` and `video-final-v2.mkv` may stay unidentified.
 3. **Home.** The preview at the top follows the focused tile. Move down through the rows: Continue watching, Recently added, Films, Series.
 4. **Films and Series tabs.** From the tab bar, open Films. Use the filter bar (Genre, Year, Source, Sort, Show) and change the sort. Series groups the Caminandes episodes into one tile.
-5. **Search.** Open the Search tab. The on-screen keyboard is focused: type with the arrows and Enter, for example "bunny". Right Arrow from the keyboard moves to the results.
+5. **Search.** Open the Search tab. The search field is focused: press Enter to open the on-screen keyboard, then type with the arrows and Enter, for example "bunny". Down from the last keyboard row closes it. Right Arrow from the keyboard moves to the results.
 6. **Series detail.** Open Caminandes: pick a season, then an episode in the list. A film's page has Play and, once started, Resume.
 7. **Play.** Play a film. It goes fullscreen with the bar shown for a few seconds. Space or Enter: pause. Left/Right: 10 s. Down/Up: 1 min.
 8. **Tracks.** Play `video-final-v2.mkv` and press **T**. The menu lists audio (English, English audio description) and subtitles (English, Spanish, external Italian, Off). Arrows move in the menu and do not seek; Enter selects; Esc closes. Turn on the audio description and listen to the narration.

@@ -11,6 +11,7 @@ use std::{
     thread,
 };
 
+use crate::library::Library;
 use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -181,12 +182,19 @@ fn with_mpv<T>(
 
 /// Opens a video from the videos folder and plays it from the start.
 ///
-/// Only files listed by [`player_videos`] are accepted, so the interface
+/// Only files listed by [`player_videos`] or stored in the library are accepted, so the interface
 /// cannot make mpv open an arbitrary path or URL.
+// Synchronous on purpose: Tauri runs sync commands one after the other on the
+// main thread, so `player_load` and `player_stop` are never reordered. The
+// library check is a single indexed lookup, cheap enough for that thread.
 #[tauri::command]
-pub fn player_load(player: State<Player>, path: String) -> Result<(), String> {
-    if !is_playable(&path)? {
-        return Err(format!("not in the videos folder: {path}"));
+pub fn player_load(
+    player: State<Player>,
+    library: State<Library>,
+    path: String,
+) -> Result<(), String> {
+    if !may_load(is_playable(&path), || library.contains_file(&path)) {
+        return Err(format!("not in the videos folder or the library: {path}"));
     }
     with_mpv(&player, |mpv| {
         mpv.command("loadfile", &[&path, "replace"])?;
@@ -328,7 +336,7 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 ];
 
 /// Tells whether `path` has one of the [`VIDEO_EXTENSIONS`], in any case.
-fn is_video(path: &Path) -> bool {
+pub(crate) fn is_video(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {
@@ -336,6 +344,12 @@ fn is_video(path: &Path) -> bool {
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(ext))
         })
+}
+
+/// A file listed in a videos folder or stored in the library may be opened. A
+/// videos folder that cannot be resolved must not block library files.
+fn may_load(listed: Result<bool, String>, in_library: impl FnOnce() -> bool) -> bool {
+    listed.unwrap_or(false) || in_library()
 }
 
 /// Tells whether `path` is a file the player may open: one listed in a
@@ -394,6 +408,14 @@ pub async fn player_videos() -> Result<VideoLibrary, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn library_files_load_even_when_the_videos_folders_fail() {
+        assert!(super::may_load(Err("no folder".into()), || true));
+        assert!(!super::may_load(Err("no folder".into()), || false));
+        assert!(super::may_load(Ok(true), || false));
+        assert!(!super::may_load(Ok(false), || false));
+    }
+
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {

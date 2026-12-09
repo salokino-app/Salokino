@@ -1,0 +1,519 @@
+//! The media library: sources (folders chosen by the user) and the media
+//! files found in them, stored in SQLite (ADR-004). Scans run on a background
+//! thread and report through the `library-scan` event.
+
+mod migrations;
+mod scan;
+
+use std::{
+    collections::HashSet,
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
+    time::Duration,
+};
+
+use rusqlite::{Connection, params};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+/// Event emitted while a source is being scanned.
+pub const LIBRARY_SCAN_EVENT: &str = "library-scan";
+
+/// Location of the database and the sources being scanned right now.
+/// Cloning is cheap and shares the state, so blocking work can move a copy to
+/// another thread.
+#[derive(Clone)]
+pub struct Library {
+    db_path: Arc<PathBuf>,
+    scanning: Arc<Mutex<HashSet<i64>>>,
+}
+
+/// Marks a source as being scanned until dropped, even if the scan panics.
+struct ScanGuard {
+    library: Library,
+    source_id: i64,
+}
+
+impl Drop for ScanGuard {
+    fn drop(&mut self) {
+        self.library.scanning().remove(&self.source_id);
+    }
+}
+
+impl Library {
+    pub fn new(db_path: PathBuf) -> Self {
+        Self {
+            db_path: Arc::new(db_path),
+            scanning: Arc::new(Mutex::new(HashSet::new())),
+        }
+    }
+
+    /// The sources being scanned; a poisoned lock is still usable.
+    fn scanning(&self) -> MutexGuard<'_, HashSet<i64>> {
+        self.scanning.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Opens the database, creating it and applying the migrations if needed.
+    /// Each caller gets its own connection; WAL lets readers run during a scan.
+    fn open(&self) -> Result<Connection, String> {
+        let sql = |e: rusqlite::Error| e.to_string();
+        let mut conn = Connection::open(self.db_path.as_path()).map_err(sql)?;
+        conn.busy_timeout(Duration::from_secs(5)).map_err(sql)?;
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .map_err(sql)?;
+        conn.pragma_update(None, "foreign_keys", true)
+            .map_err(sql)?;
+        migrations::migrate(&mut conn).map_err(sql)?;
+        Ok(conn)
+    }
+
+    /// Tells whether `path` is a file stored in the library, so the player
+    /// accepts it.
+    pub fn contains_file(&self, path: &str) -> bool {
+        self.open().is_ok_and(|conn| contains_file_in(&conn, path))
+    }
+}
+
+/// Looks `path` up among the files of the sources that hold it, with one
+/// lookup on the `(source_id, path)` index per candidate source.
+fn contains_file_in(conn: &Connection, path: &str) -> bool {
+    let Ok(mut stmt) = conn.prepare("SELECT id, path FROM source") else {
+        return false;
+    };
+    let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) else {
+        return false;
+    };
+    rows.flatten().any(|(id, root)| {
+        let Some(relative) = Path::new(path)
+            .strip_prefix(&root)
+            .ok()
+            .and_then(Path::to_str)
+        else {
+            return false;
+        };
+        conn.query_row(
+            "SELECT 1 FROM media_file WHERE source_id = ?1 AND path = ?2",
+            params![id, relative],
+            |_| Ok(()),
+        )
+        .is_ok()
+    })
+}
+
+/// Runs blocking work (SQLite, disk) off the main thread.
+async fn blocking<T: Send + 'static>(
+    library: &State<'_, Library>,
+    work: impl FnOnce(Library) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let library = Library::clone(library);
+    tauri::async_runtime::spawn_blocking(move || work(library))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Creates the managed [`Library`] in the app data folder.
+pub fn init(app: &AppHandle) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    // Managed even when the first open fails, so commands report the error
+    // instead of panicking on a missing state.
+    app.manage(Library::new(dir.join("library.db")));
+    app.state::<Library>().open().map(|_| ())
+}
+
+/// A source with the number of media files it holds.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceInfo {
+    pub id: i64,
+    pub name: String,
+    pub path: String,
+    pub media_count: i64,
+    pub last_scanned_at: Option<String>,
+    /// Whether a scan of the source is running right now.
+    pub scanning: bool,
+}
+
+/// A media file of the library, with its absolute path.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaItem {
+    pub id: i64,
+    pub source_id: i64,
+    pub path: String,
+    pub kind: String,
+    pub size_bytes: i64,
+}
+
+/// Payload of [`LIBRARY_SCAN_EVENT`].
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanEvent {
+    source_id: i64,
+    /// `progress`, `done` or `error`.
+    state: &'static str,
+    /// Media files found so far.
+    scanned: usize,
+    report: Option<scan::ScanReport>,
+    message: Option<String>,
+}
+
+fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceInfo, String> {
+    let scanning = library.scanning().contains(&id);
+    conn.query_row(
+        "SELECT s.id, s.name, s.path, s.last_scanned_at,
+                (SELECT count(*) FROM media_file m WHERE m.source_id = s.id)
+         FROM source s WHERE s.id = ?1",
+        [id],
+        |r| {
+            Ok(SourceInfo {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                path: r.get(2)?,
+                last_scanned_at: r.get(3)?,
+                media_count: r.get(4)?,
+                scanning,
+            })
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Starts a scan of `source_id` on a background thread.
+fn start_scan(app: &AppHandle, library: &Library, source_id: i64) -> Result<(), String> {
+    if !library.scanning().insert(source_id) {
+        return Err("this source is already being scanned".into());
+    }
+    let guard = ScanGuard {
+        library: library.clone(),
+        source_id,
+    };
+    let app = app.clone();
+    thread::spawn(move || {
+        let library = guard.library.clone();
+        let emit = |event: ScanEvent| {
+            let _ = app.emit(LIBRARY_SCAN_EVENT, event);
+        };
+        // Shown at once, since a small folder may never reach a progress step.
+        emit(ScanEvent {
+            source_id,
+            state: "progress",
+            scanned: 0,
+            report: None,
+            message: None,
+        });
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            library.open().and_then(|mut conn| {
+                scan::scan_source(&mut conn, source_id, &mut |scanned| {
+                    emit(ScanEvent {
+                        source_id,
+                        state: "progress",
+                        scanned,
+                        report: None,
+                        message: None,
+                    });
+                })
+            })
+        }))
+        .unwrap_or_else(|_| Err("the scan stopped unexpectedly".into()));
+        drop(guard);
+        emit(match result {
+            Ok(report) => ScanEvent {
+                source_id,
+                state: "done",
+                scanned: report.total,
+                report: Some(report),
+                message: None,
+            },
+            Err(message) => ScanEvent {
+                source_id,
+                state: "error",
+                scanned: 0,
+                report: None,
+                message: Some(message),
+            },
+        });
+    });
+    Ok(())
+}
+
+/// Lists the sources.
+#[tauri::command]
+pub async fn library_sources(library: State<'_, Library>) -> Result<Vec<SourceInfo>, String> {
+    blocking(&library, |library| {
+        let conn = library.open()?;
+        let ids: Vec<i64> = conn
+            .prepare("SELECT id FROM source ORDER BY name, id")
+            .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
+            .map_err(|e| e.to_string())?;
+        ids.into_iter()
+            .map(|id| source_info(&library, &conn, id))
+            .collect()
+    })
+    .await
+}
+
+/// Checks and stores a new source; returns its id.
+fn insert_source(conn: &Connection, name: &str, path: &str) -> Result<i64, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("the source needs a name".into());
+    }
+    if !Path::new(path).is_absolute() {
+        return Err(format!("the folder path must be absolute: {path}"));
+    }
+    let folder = Path::new(path)
+        .canonicalize()
+        .ok()
+        .filter(|folder| folder.is_dir())
+        .ok_or_else(|| format!("not a folder: {path}"))?;
+    if folder.parent().is_none() {
+        return Err(format!(
+            "a drive or filesystem root cannot be a source, choose a folder inside it: {path}"
+        ));
+    }
+    let folder = folder
+        .to_str()
+        .ok_or("the folder path is not valid Unicode")?;
+    let mut stmt = conn
+        .prepare("SELECT name, path FROM source")
+        .map_err(|e| e.to_string())?;
+    let sources: Vec<(String, String)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .and_then(|rows| rows.collect())
+        .map_err(|e| e.to_string())?;
+    for (existing, root) in sources {
+        let root = Path::new(&root);
+        if root == Path::new(folder) {
+            return Err(format!("this folder is already the source \"{existing}\""));
+        }
+        // Nested folders would list the same files twice.
+        if Path::new(folder).starts_with(root) {
+            return Err(format!("this folder is inside the source \"{existing}\""));
+        }
+        if root.starts_with(folder) {
+            return Err(format!("this folder contains the source \"{existing}\""));
+        }
+    }
+    conn.execute(
+        "INSERT INTO source (name, path) VALUES (?1, ?2)",
+        [name, folder],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(conn.last_insert_rowid())
+}
+
+/// Adds a local folder as a source and scans it in the background.
+#[tauri::command]
+pub async fn library_add_source(
+    app: AppHandle,
+    library: State<'_, Library>,
+    name: String,
+    path: String,
+) -> Result<SourceInfo, String> {
+    blocking(&library, move |library| {
+        let conn = library.open()?;
+        let id = insert_source(&conn, &name, &path)?;
+        start_scan(&app, &library, id)?;
+        source_info(&library, &conn, id)
+    })
+    .await
+}
+
+/// Scans a source again to pick up added, modified and removed files.
+#[tauri::command]
+pub async fn library_rescan_source(
+    app: AppHandle,
+    library: State<'_, Library>,
+    source_id: i64,
+) -> Result<(), String> {
+    blocking(&library, move |library| {
+        source_info(&library, &library.open()?, source_id)?;
+        start_scan(&app, &library, source_id)
+    })
+    .await
+}
+
+/// Removes a source and its media from the library. Files stay on the disk.
+#[tauri::command]
+pub async fn library_remove_source(
+    library: State<'_, Library>,
+    source_id: i64,
+) -> Result<(), String> {
+    blocking(&library, move |library| {
+        let conn = library.open()?;
+        // Held until the DELETE is done, so a scan cannot start in between.
+        let scanning = library.scanning();
+        if scanning.contains(&source_id) {
+            return Err("wait for the scan to finish before removing this source".into());
+        }
+        conn.execute("DELETE FROM source WHERE id = ?1", [source_id])
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Lists the media files of the library, optionally of one kind
+/// (`video` or `audio`), sorted by path.
+#[tauri::command]
+pub async fn library_media(
+    library: State<'_, Library>,
+    kind: Option<String>,
+) -> Result<Vec<MediaItem>, String> {
+    blocking(&library, move |library| list_media(&library, kind)).await
+}
+
+fn list_media(library: &Library, kind: Option<String>) -> Result<Vec<MediaItem>, String> {
+    let conn = library.open()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT m.id, m.source_id, s.path, m.path, m.kind, m.size_bytes
+             FROM media_file m JOIN source s ON s.id = m.source_id
+             WHERE ?1 IS NULL OR m.kind = ?1
+             ORDER BY m.path, m.id",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([kind], |r| {
+            let root: String = r.get(2)?;
+            let relative: String = r.get(3)?;
+            Ok(MediaItem {
+                id: r.get(0)?,
+                source_id: r.get(1)?,
+                path: Path::new(&root).join(relative).display().to_string(),
+                kind: r.get(4)?,
+                size_bytes: r.get(5)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conn() -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        migrations::migrate(&mut conn).unwrap();
+        conn
+    }
+
+    #[test]
+    fn adds_the_canonical_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = conn();
+        let id = insert_source(&conn, " Films ", dir.path().to_str().unwrap()).unwrap();
+        let (name, path): (String, String) = conn
+            .query_row("SELECT name, path FROM source WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(name, "Films");
+        assert_eq!(Path::new(&path), dir.path().canonicalize().unwrap());
+    }
+
+    #[test]
+    fn refuses_a_missing_folder_a_file_and_an_empty_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, b"x").unwrap();
+        let conn = conn();
+        let missing = dir.path().join("missing");
+        assert!(insert_source(&conn, "A", missing.to_str().unwrap()).is_err());
+        assert!(insert_source(&conn, "A", file.to_str().unwrap()).is_err());
+        assert!(insert_source(&conn, "  ", dir.path().to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn refuses_a_relative_path() {
+        let conn = conn();
+        for path in [".", "..", "some/folder"] {
+            let error = insert_source(&conn, "A", path).unwrap_err();
+            assert!(error.contains("absolute"), "{error}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_filesystem_root() {
+        let root = std::env::current_dir()
+            .unwrap()
+            .ancestors()
+            .last()
+            .unwrap()
+            .to_path_buf();
+        let error = insert_source(&conn(), "Root", root.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("root"), "{error}");
+    }
+
+    #[test]
+    fn refuses_a_folder_already_registered_even_through_a_dot_segment() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = conn();
+        insert_source(&conn, "A", dir.path().to_str().unwrap()).unwrap();
+        let same = dir.path().join(".");
+        let error = insert_source(&conn, "B", same.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("already"), "{error}");
+    }
+
+    #[test]
+    fn refuses_a_folder_inside_or_around_a_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let inner = dir.path().join("Films");
+        let sibling = dir.path().join("Films2");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::create_dir_all(&sibling).unwrap();
+        let conn = conn();
+        insert_source(&conn, "Inner", inner.to_str().unwrap()).unwrap();
+        let error = insert_source(&conn, "Outer", dir.path().to_str().unwrap()).unwrap_err();
+        assert!(error.contains("contains"), "{error}");
+        let deeper = inner.join("Sub");
+        std::fs::create_dir_all(&deeper).unwrap();
+        let error = insert_source(&conn, "Deep", deeper.to_str().unwrap()).unwrap_err();
+        assert!(error.contains("inside"), "{error}");
+        // A name sharing a prefix is not nested.
+        insert_source(&conn, "Sibling", sibling.to_str().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn only_library_files_are_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = conn();
+        let id = insert_source(&conn, "A", dir.path().to_str().unwrap()).unwrap();
+        conn.execute(
+            "INSERT INTO media_file (source_id, path, kind, size_bytes, modified_at)
+             VALUES (?1, 'Films/a.mkv', 'video', 1, '2000-01-01T00:00:00Z')",
+            [id],
+        )
+        .unwrap();
+        let root: String = conn
+            .query_row("SELECT path FROM source", [], |r| r.get(0))
+            .unwrap();
+        let inside = Path::new(&root).join("Films/a.mkv");
+        assert!(contains_file_in(&conn, inside.to_str().unwrap()));
+        let other = Path::new(&root).join("Films/b.mkv");
+        assert!(!contains_file_in(&conn, other.to_str().unwrap()));
+        let escape = Path::new(&root).join("Films/../../etc/passwd");
+        assert!(!contains_file_in(&conn, escape.to_str().unwrap()));
+    }
+
+    #[test]
+    fn a_panicking_scan_still_releases_the_source() {
+        let library = Library::new(PathBuf::from("unused.db"));
+        library.scanning().insert(7);
+        let guard = ScanGuard {
+            library: library.clone(),
+            source_id: 7,
+        };
+        let _ = std::thread::spawn(move || {
+            let _guard = guard;
+            panic!("scan failed");
+        })
+        .join();
+        assert!(!library.scanning().contains(&7));
+    }
+}

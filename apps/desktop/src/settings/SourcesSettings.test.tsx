@@ -1,0 +1,82 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SourcesSettings, describeScan } from "./SourcesSettings";
+import * as library from "../api/library";
+import type { ScanEvent, Source } from "../api/library";
+
+let emitScan: (event: ScanEvent) => void = () => {};
+let sources: Source[] = [];
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(() => Promise.resolve("/media/Films")) }));
+vi.mock("../api/library", () => ({
+  librarySources: vi.fn(() => Promise.resolve(sources)),
+  libraryAddSource: vi.fn(() => Promise.resolve({})),
+  libraryRescanSource: vi.fn(() => Promise.resolve()),
+  libraryRemoveSource: vi.fn(() => Promise.resolve()),
+  onLibraryScan: vi.fn((handler: (event: ScanEvent) => void) => {
+    emitScan = handler;
+    return Promise.resolve(() => {});
+  }),
+}));
+
+describe("SourcesSettings", () => {
+  beforeEach(() => {
+    sources = [{ id: 1, name: "Films", path: "/media/Films", mediaCount: 3, lastScannedAt: null, scanning: false }];
+  });
+
+  it("adds the chosen folder under the given name", async () => {
+    render(<SourcesSettings onBack={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    await screen.findByText("/media/Films", { selector: "span" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Movies" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+    expect(library.libraryAddSource).toHaveBeenCalledWith("Movies", "/media/Films");
+  });
+
+  it("shows the scan progress and its result", async () => {
+    render(<SourcesSettings onBack={() => {}} />);
+    await screen.findByText(/3 files\)/);
+    act(() => emitScan({ sourceId: 1, state: "progress", scanned: 100, report: null, message: null }));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.getByText("Films: scanning, 100 files found")).toBeInTheDocument();
+    act(() =>
+      emitScan({
+        sourceId: 1,
+        state: "done",
+        scanned: 4,
+        report: { added: 1, modified: 0, removed: 0, skipped: 0, total: 4 },
+        message: null,
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Films: 4 files, 1 added, 0 modified, 0 removed");
+  });
+
+  it("shows a scan already running when the screen is opened", async () => {
+    sources = [{ ...sources[0], scanning: true }];
+    render(<SourcesSettings onBack={() => {}} />);
+    await screen.findByLabelText("Scanning Films");
+    expect(screen.getByRole("button", { name: "Rescan Films" })).toBeDisabled();
+  });
+
+  it("reports a partial scan", () => {
+    const event: ScanEvent = {
+      sourceId: 1,
+      state: "done",
+      scanned: 3,
+      report: { added: 0, modified: 0, removed: 0, skipped: 2, total: 3 },
+      message: null,
+    };
+    expect(describeScan(event, "Films")).toContain("Partial scan: 2 folders");
+  });
+
+  it("removes a source from the library", async () => {
+    render(<SourcesSettings onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Films from the library" }));
+    expect(library.libraryRemoveSource).toHaveBeenCalledWith(1);
+  });
+
+  it("describes a failed scan", () => {
+    const event: ScanEvent = { sourceId: 1, state: "error", scanned: 0, report: null, message: "folder not found" };
+    expect(describeScan(event, "Films")).toBe("Films: scan failed, folder not found");
+  });
+});

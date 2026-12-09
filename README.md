@@ -28,7 +28,7 @@ The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr
 
 ### Prerequisites
 
-* [rustup](https://rustup.rs) — `rust-toolchain.toml` selects a recent stable toolchain (Rust 1.92 or later).
+* [rustup](https://rustup.rs) — `rust-toolchain.toml` selects a recent stable toolchain (Rust 1.94 or later).
 * Node.js 24 and pnpm (`corepack enable`).
 * Ubuntu 24.04 LTS or later (Ubuntu 22.04's libmpv is too old: the app starts but cannot play): `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libmpv-dev`.
 * Windows 11: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload. WebView2 is preinstalled. Then, from the repository root, run `powershell -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1` to download libmpv.

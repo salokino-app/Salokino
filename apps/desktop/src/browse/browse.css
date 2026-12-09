@@ -28,6 +28,7 @@
 .poster-grid { grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); margin-top: 1rem; }
 .browse .poster-tile { padding: .4rem; text-align: left; min-width: 0; }
 .poster-tile strong { display: block; padding: .45rem .2rem; overflow-wrap: anywhere; }
+.poster-tile__status { display: block; padding: 0 .2rem .3rem; font-size: .85em; opacity: .85; }
 .artwork {
   display: grid; place-items: center; aspect-ratio: 2/3; overflow: hidden;
   border-radius: .35rem; background: linear-gradient(140deg, #35545a, #252b3b);

@@ -2,7 +2,7 @@ import { useRef } from "react";
 import type { BrowseItem, BrowseQuery } from "../api/browse";
 import { useModalDialog } from "../nav/useModalDialog";
 
-export type Show = "All" | "Unwatched" | "In progress" | "Downloaded";
+export type Show = "All" | "Unwatched" | "Watched" | "In progress" | "Downloaded";
 export interface Filters extends BrowseQuery { show?: Show }
 
 function Chip({ name, value, options, onChange }: {
@@ -35,7 +35,7 @@ export function FilterBar({ value, items, onChange }: {
       onChange={genre => onChange({ ...value, genre: genre || undefined })} />
     <Chip name="Year" value={String(value.year ?? "")} options={[["","All"], ...years.map((y): [string,string] => [String(y),String(y)])]}
       onChange={year => onChange({ ...value, year: year ? Number(year) : undefined })} />
-    <Chip name="Show" value={value.show ?? "All"} options={["All","Unwatched","In progress","Downloaded"].map(v => [v,v])}
+    <Chip name="Show" value={value.show ?? "All"} options={["All","Unwatched","Watched","In progress","Downloaded"].map(v => [v,v])}
       onChange={show => onChange({ ...value, show: show as Show })} />
     <Chip name="Source" value={String(value.sourceId ?? "")} options={[["","All"], ...sources]}
       onChange={id => onChange({ ...value, sourceId: id ? Number(id) : undefined })} />

@@ -1,7 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+export interface UpNext { session: number; path: string; seconds: number }
+
 export type PlayerState =
+  | { name: "playing-item" | "returned"; value: string }
+  | { name: "profile"; value: number }
+  | { name: "up-next"; value: UpNext | null }
   | { name: "pause"; value: boolean }
   | { name: "time-pos"; value: number }
   | { name: "duration"; value: number }
@@ -12,9 +17,11 @@ export type PlayerState =
   | { name: "error"; value: string };
 
 /** Opens a file listed by `playerVideos` and plays it from the start. */
-export function playerLoad(path: string, startAt = 0): Promise<void> {
-  return invoke("player_load", { path, startAt });
+export function playerLoad(path: string, fromStart = false): Promise<void> {
+  return invoke("player_load", { path, fromStart });
 }
+
+export const chooseNext = (session: number, play: boolean) => invoke<void>("player_choose_next", { session, play });
 
 /** Pauses or resumes playback. */
 export function playerTogglePause(): Promise<void> {

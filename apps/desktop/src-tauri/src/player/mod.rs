@@ -4,6 +4,7 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+mod playback;
 
 use std::{
     path::{Path, PathBuf},
@@ -16,19 +17,30 @@ use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 /// Event emitted when an observed playback property changes.
 pub const PLAYER_STATE_EVENT: &str = "player-state";
 
 /// Holds the libmpv instance once it has been attached to the main window.
 #[derive(Default)]
-pub struct Player(Mutex<Option<Arc<Mpv>>>);
+pub struct Player(Mutex<Option<Arc<Mpv>>>, Mutex<playback::Playback>);
+
+#[derive(Clone, Serialize)]
+pub struct UpNext {
+    session: i64,
+    path: String,
+    seconds: u64,
+}
 
 /// A playback property change sent to the frontend.
 #[derive(Clone, Serialize)]
 #[serde(tag = "name", content = "value", rename_all = "kebab-case")]
 pub enum PlayerState {
+    PlayingItem(String),
+    UpNext(Option<UpNext>),
+    Returned(String),
+    Profile(i64),
     Pause(bool),
     TimePos(f64),
     Duration(f64),
@@ -107,7 +119,17 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     let app_handle = app.clone();
     thread::spawn(move || {
         loop {
-            match events.wait_event(-1.0) {
+            let event = events.wait_event(0.25);
+            let player = app_handle.state::<Player>();
+            let lib = app_handle.state::<Library>();
+            let mut playback = player.1.lock().unwrap();
+            let force_save = matches!(
+                event,
+                Some(Ok(
+                    Event::PlaybackRestart | Event::PropertyChange { name: "pause", .. }
+                ))
+            );
+            match event {
                 Some(Ok(Event::PropertyChange { name, change, .. })) => {
                     let state = match (name, change) {
                         ("pause", PropertyData::Flag(v)) => PlayerState::Pause(v),
@@ -117,20 +139,31 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                         ("idle-active", PropertyData::Flag(v)) => PlayerState::Idle(v),
                         _ => continue,
                     };
-                    let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
+                    if playback.current() {
+                        let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
+                    }
                 }
                 // mpv sends start-file before anything else about a file,
                 // including its error, and handles loadfile commands in order.
                 Some(Ok(Event::StartFile)) => {
-                    let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Started);
+                    playback.started();
+                    if playback.current() {
+                        let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Started);
+                    }
                 }
                 // mpv reports a file it cannot play as a failed end-file event.
-                Some(Err(error)) => {
+                Some(Err(error)) if playback.current() => {
+                    if let Err(e) = playback.finish(&app_handle, &lib, &events) {
+                        eprintln!("saving playback: {e}");
+                    }
                     let _ =
                         app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Error(error.to_string()));
                 }
                 Some(Ok(Event::Shutdown)) => break,
                 _ => {}
+            }
+            if let Err(e) = playback.tick(&app_handle, &lib, &events, force_save) {
+                let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Error(e));
             }
         }
     });
@@ -145,8 +178,13 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         // variable cannot make mpv open another path or a URL.
         if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
             if is_playable(&path).unwrap_or(false) {
-                mpv.command("loadfile", &[&path])
-                    .map_err(|e| e.to_string())?;
+                app.state::<Player>().1.lock().unwrap().load(
+                    app,
+                    &app.state::<Library>(),
+                    &mpv,
+                    &path,
+                    false,
+                )?;
             } else {
                 eprintln!("SALOKINO_SPIKE_FILE is not in a videos folder: {path}");
             }
@@ -167,20 +205,20 @@ pub fn detach(app: &AppHandle) {
     #[cfg(target_os = "linux")]
     linux::detach();
     if let Some(mpv) = app.state::<Player>().0.lock().unwrap().take() {
+        if let Err(e) =
+            app.state::<Player>()
+                .1
+                .lock()
+                .unwrap()
+                .finish(app, &app.state::<Library>(), &mpv)
+        {
+            eprintln!("saving playback on close: {e}");
+        }
         let _ = mpv.command("quit", &[]);
     }
 }
 
-fn with_mpv<T>(
-    player: &State<Player>,
-    f: impl FnOnce(&Mpv) -> libmpv2::Result<T>,
-) -> Result<T, String> {
-    let guard = player.0.lock().unwrap();
-    let mpv = guard.as_ref().ok_or("player is not attached")?;
-    f(mpv).map_err(|e| e.to_string())
-}
-
-/// Opens a video from the videos folder and plays it from the start.
+/// Opens an allowed video at its saved position or from the beginning.
 ///
 /// Only files listed by [`player_videos`] or stored in the library are accepted, so the interface
 /// cannot make mpv open an arbitrary path or URL.
@@ -188,58 +226,82 @@ fn with_mpv<T>(
 // main thread, so `player_load` and `player_stop` are never reordered. The
 // library check is a single indexed lookup, cheap enough for that thread.
 #[tauri::command]
-pub fn player_load(
-    player: State<Player>,
-    library: State<Library>,
-    path: String,
-    start_at: Option<f64>,
-) -> Result<(), String> {
-    if !may_load(is_playable(&path), || library.contains_file(&path)) {
-        return Err(format!("not in the videos folder or the library: {path}"));
-    }
-    let start = start_at.unwrap_or(0.0);
-    if !start.is_finite() || start < 0.0 {
-        return Err("invalid playback start position".into());
-    }
-    with_mpv(&player, |mpv| {
-        mpv.set_property("start", start.to_string().as_str())?;
-        mpv.command("loadfile", &[&path, "replace"])?;
-        mpv.set_property("pause", false)
+pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Result<(), String> {
+    with_playback(&app, |p, l, m| {
+        p.load(&app, l, m, &path, from_start.unwrap_or(false))
     })
+}
+
+fn with_playback<T>(
+    app: &AppHandle,
+    f: impl FnOnce(&mut playback::Playback, &Library, &Mpv) -> Result<T, String>,
+) -> Result<T, String> {
+    let player = app.state::<Player>();
+    let mpv = player.0.lock().unwrap();
+    let mpv = mpv.as_ref().ok_or("player is not attached")?;
+    f(&mut player.1.lock().unwrap(), &app.state::<Library>(), mpv)
+}
+
+#[tauri::command]
+pub fn player_choose_next(app: AppHandle, session: i64, play: bool) -> Result<(), String> {
+    with_playback(&app, |p, l, m| p.choose(&app, l, m, session, play))
+}
+
+/// Called by the trusted profile picker (#61) after it authorizes the switch.
+#[allow(dead_code)]
+pub(crate) fn switch_active_profile(app: &AppHandle, id: i64) -> Result<(), String> {
+    with_playback(app, |p, l, m| p.switch_profile(app, l, m, id))
 }
 
 /// Pauses or resumes playback.
 #[tauri::command]
-pub fn player_toggle_pause(player: State<Player>) -> Result<(), String> {
-    with_mpv(&player, |mpv| mpv.command("cycle", &["pause"]))
+pub fn player_toggle_pause(app: AppHandle) -> Result<(), String> {
+    with_playback(&app, |_, _, mpv| {
+        mpv.command("cycle", &["pause"]).map_err(|e| e.to_string())
+    })
 }
 
 /// Moves the position by `seconds`, backwards when negative.
 #[tauri::command]
-pub fn player_seek(player: State<Player>, seconds: f64) -> Result<(), String> {
+pub fn player_seek(app: AppHandle, seconds: f64) -> Result<(), String> {
     if !seconds.is_finite() {
         return Err("the seek offset must be a number of seconds".into());
     }
-    with_mpv(&player, |mpv| {
+    with_playback(&app, |_, _, mpv| {
         mpv.command("seek", &[&seconds.to_string(), "relative+exact"])
+            .map_err(|e| e.to_string())
     })
 }
 
 /// Stops playback and unloads the file.
 #[tauri::command]
-pub fn player_stop(player: State<Player>) -> Result<(), String> {
-    with_mpv(&player, |mpv| mpv.command("stop", &[]))
+pub fn player_stop(app: AppHandle) -> Result<(), String> {
+    with_playback(&app, |p, l, m| {
+        p.finish(&app, l, m)?;
+        m.command("stop", &[]).map_err(|e| e.to_string())?;
+        app.emit(
+            PLAYER_STATE_EVENT,
+            PlayerState::Returned("Playback stopped.".into()),
+        )
+        .map_err(|e| e.to_string())?;
+        app.emit(PLAYER_STATE_EVENT, PlayerState::Idle(true))
+            .map_err(|e| e.to_string())
+    })
 }
 
 /// Returns the current playback state, for an interface that starts listening
 /// after playback has begun.
 #[tauri::command]
-pub fn player_snapshot(player: State<Player>) -> Result<Vec<PlayerState>, String> {
-    with_mpv(&player, |mpv| {
-        let mut states = vec![
-            PlayerState::Pause(mpv.get_property("pause")?),
-            PlayerState::Idle(mpv.get_property("idle-active")?),
-        ];
+pub fn player_snapshot(app: AppHandle) -> Result<Vec<PlayerState>, String> {
+    with_playback(&app, |p, l, mpv| {
+        let mut states = vec![PlayerState::Profile(l.active_profile())];
+        states.extend(p.snapshot());
+        states.push(PlayerState::Pause(
+            mpv.get_property("pause").map_err(|e| e.to_string())?,
+        ));
+        states.push(PlayerState::Idle(
+            mpv.get_property("idle-active").map_err(|e| e.to_string())?,
+        ));
         if let Ok(v) = mpv.get_property("filename") {
             states.push(PlayerState::Filename(v));
         }
@@ -325,7 +387,7 @@ fn combine_video_dirs(
 
 /// Folders whose files can be played: [`user_video_dirs`], plus the fixtures
 /// produced by `scripts/make-video-fixtures.sh` in debug builds.
-fn video_dirs() -> Result<Vec<PathBuf>, String> {
+pub(crate) fn video_dirs() -> Result<Vec<PathBuf>, String> {
     #[allow(unused_mut)]
     let mut dirs = user_video_dirs()?;
     #[cfg(debug_assertions)]
@@ -374,7 +436,7 @@ fn is_listed_in(dir: &Path, path: &Path) -> bool {
 }
 
 /// Lists the regular, non-hidden video files of a folder, sorted by path.
-fn list_files(dir: &Path) -> Vec<String> {
+pub(crate) fn list_files(dir: &Path) -> Vec<String> {
     let mut files: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

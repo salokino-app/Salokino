@@ -33,7 +33,9 @@ export function seriesTiles(items: BrowseItem[]) {
   });
 }
 
-export function Tiles({ label, items, grid, series, onOpen, onFocus, onHeading, empty }: {
+export interface TileStatus { label: string; disabled?: boolean }
+
+export function Tiles({ label, items, grid, series, onOpen, onFocus, onHeading, empty, status }: {
   label: string;
   items: BrowseItem[];
   grid?: boolean;
@@ -42,17 +44,22 @@ export function Tiles({ label, items, grid, series, onOpen, onFocus, onHeading, 
   onFocus?: (item: BrowseItem) => void;
   onHeading?: () => void;
   empty?: string;
+  status?: (item: BrowseItem) => TileStatus | undefined;
 }) {
   return <section aria-label={label} className="shelf">
     {!grid && <h2>{onHeading ? <button data-nav-id={label + "-heading"} onClick={onHeading}>{label} ›</button> : label}</h2>}
     {items.length === 0 && <p>{empty ?? "No matches."}</p>}
     <div className={grid ? "poster-grid" : "poster-row"}>
-      {items.map(item => <button className="poster-tile" key={series ? item.seriesId : item.id}
-        data-nav-id={label + "-" + (series ? item.seriesId : item.id)}
-        onFocus={() => onFocus?.(item)} onClick={() => onOpen(item)}>
-        <Artwork item={item} />
-        <strong>{series ? item.series : item.title}</strong>
-      </button>)}
+      {items.map(item => {
+        const state = status?.(item);
+        return <button className="poster-tile" key={series ? item.seriesId : item.id}
+          data-nav-id={label + "-" + (series ? item.seriesId : item.id)} disabled={state?.disabled}
+          onFocus={() => onFocus?.(item)} onClick={() => onOpen(item)}>
+          <Artwork item={item} />
+          <strong>{series ? item.series : item.title}</strong>
+          {state && <span className="poster-tile__status">{state.label}</span>}
+        </button>;
+      })}
     </div>
   </section>;
 }

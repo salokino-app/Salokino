@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Announcer } from "./Announcer";
 import { getAppInfo } from "./api/app";
+import { onPlayerState, playerSnapshot } from "./api/player";
 import { onRecognition, type BrowseItem, type BrowseQuery } from "./api/browse";
 import { onLibraryScan } from "./api/library";
 import { Detail } from "./browse/Detail";
 import { FilterBar, type Filters } from "./browse/Filters";
-import { Artwork, seriesTiles, Tiles } from "./browse/Tiles";
-import { readHistory, recordProgress } from "./browse/history";
+import { Artwork, seriesTiles, Tiles, type TileStatus } from "./browse/Tiles";
 import { useBrowse } from "./browse/useBrowse";
+import { useWatch } from "./browse/useWatch";
 import { TextField } from "./input/TextField";
 import { NavScreen } from "./nav/NavScreen";
 import { focusElement } from "./nav/focus";
+import { titleFromPath } from "./player/format";
 import { PlayerScreen } from "./player/PlayerScreen";
 import { SourcesSettings } from "./settings/SourcesSettings";
 import "./browse/browse.css";
@@ -30,13 +32,18 @@ function App() {
   const [settings, setSettings] = useState(false);
   const [detail, setDetail] = useState<BrowseItem | null>(null);
   const [season, setSeason] = useState<number | null>(null);
-  const [playing, setPlaying] = useState<{ item: BrowseItem; start: number } | null>(null);
-  const [history, setHistory] = useState(readHistory);
+  const [playing, setPlaying] = useState<{ path: string; title: string; fromStart?: boolean; attached?: boolean } | null>(null);
+  const [notice, setNotice] = useState("");
+  const watch = useWatch();
   const [previewId, setPreviewId] = useState<number>();
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision(n => n + 1);
+  const closePlayer = useCallback((message = "") => {
+    setNotice(message);
+    setPlaying(null);
+  }, []);
   useEffect(() => {
     getAppInfo().then(info => { document.title = info.name; }).catch(console.error);
     const subscriptions = [
@@ -44,6 +51,35 @@ function App() {
       onRecognition(refresh),
     ];
     return () => { subscriptions.forEach(sub => { void sub.then(stop => stop()).catch(console.error); }); };
+  }, []);
+
+  // A load from another controller (or the launch fixture) already owns a Rust session.
+  useEffect(() => {
+    let mounted = true;
+    let changes = 0;
+    const attach = (path: string) => {
+      if (mounted) setPlaying(current => current ?? { path, title: titleFromPath(path), attached: true });
+    };
+    const listener = onPlayerState(state => {
+      if (state.name === "playing-item") {
+        changes++;
+        attach(state.value);
+      } else if (state.name === "returned" || (state.name === "idle" && state.value)) {
+        changes++;
+      }
+    });
+    void listener.then(async () => {
+      const request = changes;
+      const snapshot = await playerSnapshot();
+      if (request === changes) {
+        const item = snapshot.find(state => state.name === "playing-item");
+        if (item?.name === "playing-item") attach(item.value);
+      }
+    }).catch(() => {});
+    return () => {
+      mounted = false;
+      void listener.then(stop => stop()).catch(() => {});
+    };
   }, []);
 
   const library = page === "Films" || page === "Series";
@@ -57,11 +93,20 @@ function App() {
   const matches = useBrowse(query, revision);
   const items = catalog?.items ?? [];
   const paths = new Map(items.map(item => [item.path, item]));
-  const progress = new Map(history.map(entry => [entry.path, entry]));
-  const continuing = history.flatMap(entry => {
+  const progress = new Map((watch.state?.progress ?? []).map(entry => [entry.path, entry]));
+  const recentPaths = (watch.state?.continueWatching ?? []).map(entry => entry.path);
+  const continuing = (watch.state?.continueWatching ?? []).flatMap(entry => {
     const item = paths.get(entry.path);
-    return item && !entry.finished ? [item] : [];
+    return item ? [item] : [];
   });
+  /** Resume or Watched label of a film, an episode, or a whole series. */
+  const status = (item: BrowseItem, series = false): TileStatus | undefined => {
+    const related = series ? items.filter(e => e.seriesId === item.seriesId) : [item];
+    const saved = related.flatMap(e => progress.get(e.path) ?? []);
+    if (!series && saved[0]?.available === false) return { label: "Source unavailable", disabled: true };
+    if (saved.some(e => !e.finished)) return { label: "Resume" };
+    if (saved.length > 0 && saved.length === related.length && saved.every(e => e.finished)) return { label: "Watched" };
+  };
   const result = query ? matches : catalog;
   const results = (result?.items ?? []).filter(item => {
     if (!library) return true;
@@ -70,6 +115,7 @@ function App() {
       case "Downloaded": return false; // Downloads are not a local-folder source.
       case "In progress": return !!entry && !entry.finished;
       case "Unwatched": return !entry?.finished;
+      case "Watched": return !!entry?.finished;
       default: return true;
     }
   });
@@ -77,10 +123,7 @@ function App() {
   const series = seriesTiles(results);
   const preview = items.find(item => item.id === previewId) ?? continuing[0] ?? items[0];
   const open = (item: BrowseItem) => { setSeason(item.season); setDetail(item); };
-  const play = (item: BrowseItem) => {
-    const entry = progress.get(item.path);
-    setPlaying({ item, start: entry && !entry.finished ? entry.position : 0 });
-  };
+  const play = (item: BrowseItem, fromStart = false) => setPlaying({ path: item.path, title: item.title, fromStart });
   const closeSettings = () => { setSettings(false); refresh(); };
   const screenName = detail ? "detail-" + (detail.seriesId ?? detail.id) : page;
   function back() {
@@ -99,11 +142,8 @@ function App() {
   }
 
   if (playing) return <main className="app app--player" role="application" aria-label="Media centre">
-    <PlayerScreen path={playing.item.path} title={playing.item.title} startAt={playing.start}
-      onBack={(position, duration) => {
-        setHistory(recordProgress(history, playing.item.path, position, duration));
-        setPlaying(null);
-      }} />
+    <PlayerScreen path={playing.path} title={playing.title} fromStart={playing.fromStart}
+      attached={playing.attached} onBack={closePlayer} />
   </main>;
 
   const nav = <nav aria-label="Library">
@@ -121,7 +161,7 @@ function App() {
       <SourcesSettings onBack={closeSettings} />
     </NavScreen> : <NavScreen key={screenName} name={screenName} onBack={back} className="browse">
       {detail ? <Detail item={detail} catalog={items} season={season} onSeason={setSeason}
-        onPlay={play} onBack={() => setDetail(null)} /> : <>
+        progress={progress} recent={recentPaths} onPlay={play} onBack={() => setDetail(null)} /> : <>
         {nav}
         {result?.error && <p role="alert">Library error: {result.error} <button onClick={refresh}>Retry</button></p>}
         {page === "Home" && <>
@@ -134,11 +174,11 @@ function App() {
             </div>
           </header>
           {items.length > 0 && <>
-            <Tiles label="Continue watching" items={continuing} empty="No videos in progress." onOpen={play}
+            <Tiles status={status} label="Continue watching" items={continuing} empty="No videos in progress." onOpen={play}
               onFocus={item => setPreviewId(item.id)} />
-            <Tiles label="Recently added" items={items.slice(0, 20)} onOpen={open} onFocus={item => setPreviewId(item.id)} />
-            <Tiles label="Films" items={films.slice(0, 20)} onOpen={open} onHeading={() => setPage("Films")} onFocus={item => setPreviewId(item.id)} />
-            <Tiles label="Series" series items={series.slice(0, 20)} onOpen={open} onHeading={() => setPage("Series")} onFocus={item => setPreviewId(item.id)} />
+            <Tiles status={status} label="Recently added" items={items.slice(0, 20)} onOpen={open} onFocus={item => setPreviewId(item.id)} />
+            <Tiles status={status} label="Films" items={films.slice(0, 20)} onOpen={open} onHeading={() => setPage("Films")} onFocus={item => setPreviewId(item.id)} />
+            <Tiles status={item => status(item, true)} label="Series" series items={series.slice(0, 20)} onOpen={open} onHeading={() => setPage("Series")} onFocus={item => setPreviewId(item.id)} />
             {(["Music", "Podcasts", "Extensions"] as const).map(name => <h2 key={name}>
               <button data-nav-id={name + "-heading"} onClick={() => setPage(name)}>{name} ›</button></h2>)}
           </>}
@@ -147,7 +187,7 @@ function App() {
           <h1>{page}</h1>
           <FilterBar value={filter} items={items.filter(item => page === "Series" ? !!item.seriesId : !item.seriesId)}
             onChange={value => setFilters({ ...filters, [page]: value })} />
-          {result && !result.error && <Tiles grid label={page} series={page === "Series"} items={page === "Films" ? films : series} onOpen={open} />}
+          {result && !result.error && <Tiles status={item => status(item, page === "Series")} grid label={page} series={page === "Series"} items={page === "Films" ? films : series} onOpen={open} />}
         </>}
         {page === "Search" && <>
           <h1>Search</h1>
@@ -160,8 +200,8 @@ function App() {
           }}>
             <TextField id="library-search" label="Search films and series" kind="search" defaultFocus value={text} onChange={setText} />
             <div className="search-results">{text.trim() && result && !result.error && <>
-              {films.length > 0 && <Tiles label="Films" items={films} onOpen={open} />}
-              {series.length > 0 && <Tiles label="Series" series items={series} onOpen={open} />}
+              {films.length > 0 && <Tiles status={status} label="Films" items={films} onOpen={open} />}
+              {series.length > 0 && <Tiles status={item => status(item, true)} label="Series" series items={series} onOpen={open} />}
               {count === 0 && <p>No matches.</p>}
             </>}</div>
           </div>
@@ -169,6 +209,7 @@ function App() {
         {!library && page !== "Home" && page !== "Search" && <><h1>{page}</h1><p>Coming soon.</p></>}
       </>}
       <Announcer id={revision} message={announcement} />
+      <Announcer id={0} message={notice} />
     </NavScreen>}
   </main>;
 }

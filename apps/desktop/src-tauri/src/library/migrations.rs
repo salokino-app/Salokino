@@ -54,6 +54,43 @@ const MIGRATIONS: &[&str] = &[
     ",
     // Version 3: browse index and search. Existing IDs preserve scan insertion order for Recently added.
     BROWSE_INDEX,
+    // Version 4: playback profile, progress and history. Idempotent: a database
+    // created by the playback branch before the merge already holds them at version 3.
+    "
+    CREATE TABLE IF NOT EXISTS playback_profile (
+        id INTEGER PRIMARY KEY,
+        autoplay_next_episode INTEGER NOT NULL DEFAULT 1 CHECK (autoplay_next_episode IN (0,1))
+    );
+    CREATE TABLE IF NOT EXISTS playback_item (
+        id INTEGER PRIMARY KEY,
+        path TEXT NOT NULL UNIQUE,
+        file_id INTEGER REFERENCES media_file(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS watch_progress (
+        profile_id INTEGER NOT NULL REFERENCES playback_profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind='video'),
+        media_id INTEGER NOT NULL REFERENCES playback_item(id) ON DELETE CASCADE,
+        position_ms INTEGER NOT NULL,
+        duration_ms INTEGER,
+        status TEXT NOT NULL CHECK (status IN ('in_progress','finished')),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(profile_id,media_kind,media_id)
+    );
+    CREATE INDEX IF NOT EXISTS watch_progress_recent ON watch_progress(profile_id,updated_at DESC);
+    CREATE TABLE IF NOT EXISTS watch_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id INTEGER NOT NULL REFERENCES playback_profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind='video'),
+        media_id INTEGER NOT NULL REFERENCES playback_item(id) ON DELETE CASCADE,
+        device_id INTEGER,
+        started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        ended_at TEXT,
+        start_position_ms INTEGER NOT NULL,
+        end_position_ms INTEGER,
+        completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0,1))
+    );
+    CREATE INDEX IF NOT EXISTS watch_history_recent ON watch_history(profile_id,started_at DESC);
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -70,6 +107,13 @@ pub fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
             )),
         ));
     }
+    // A database created by the playback branch before the merge is at version 3
+    // with the playback tables but without the browse index: add it first.
+    if current == 3 && !has_table(conn, "browse_title")? {
+        let tx = conn.transaction()?;
+        tx.execute_batch(BROWSE_INDEX)?;
+        tx.commit()?;
+    }
     for (index, script) in MIGRATIONS.iter().enumerate().skip(current) {
         let tx = conn.transaction()?;
         tx.execute_batch(script)?;
@@ -77,6 +121,15 @@ pub fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.commit()?;
     }
     Ok(())
+}
+
+fn has_table(conn: &Connection, name: &str) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE name = ?1",
+        [name],
+        |row| row.get::<_, i64>(0),
+    )
+    .map(|n| n > 0)
 }
 
 #[cfg(test)]
@@ -124,10 +177,12 @@ mod tests {
         assert_eq!(remaining, 0);
     }
 
-    #[test]
-    fn upgrading_the_recognition_schema_indexes_existing_titles() {
-        let mut conn = Connection::open_in_memory().unwrap();
-        create_v2_for_test(&conn);
+    fn version(conn: &Connection) -> i64 {
+        conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    fn seed_recognised_file(conn: &Connection) {
         conn.execute_batch(
             "INSERT INTO source (name,path) VALUES ('Films','/films');
             INSERT INTO media_file (source_id,path,kind,size_bytes,modified_at)
@@ -136,11 +191,11 @@ mod tests {
             VALUES (1,329865,'movie','Arrival');",
         )
         .unwrap();
-        migrate(&mut conn).unwrap();
-        let version: i64 = conn
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(version, 3);
+    }
+
+    fn assert_final_schema(conn: &Connection) {
+        assert_eq!(version(conn), MIGRATIONS.len() as i64);
+        assert_eq!(version(conn), 4);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -160,6 +215,71 @@ mod tests {
             )
             .unwrap();
         assert_eq!(found, 1);
+        for table in [
+            "playback_profile",
+            "playback_item",
+            "watch_progress",
+            "watch_history",
+        ] {
+            conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn upgrading_v1_reaches_the_final_schema() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        migrate(&mut conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO source (name,path) VALUES ('Films','/films');
+            INSERT INTO media_file (source_id,path,kind,size_bytes,modified_at)
+            VALUES (1,'a.mkv','video',1,'2026-01-01T00:00:00Z');
+            INSERT INTO media_metadata(file_id,tmdb_id,media_type,title)
+            VALUES (1,329865,'movie','Arrival');",
+        )
+        .unwrap();
+        assert_final_schema(&conn);
+    }
+
+    #[test]
+    fn upgrading_v2_indexes_existing_titles_and_adds_playback() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        create_v2_for_test(&conn);
+        seed_recognised_file(&conn);
+        migrate(&mut conn).unwrap();
+        assert_final_schema(&conn);
+    }
+
+    #[test]
+    fn upgrading_a_browse_branch_v3_database_adds_playback() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        create_v2_for_test(&conn);
+        seed_recognised_file(&conn);
+        conn.execute_batch(BROWSE_INDEX).unwrap();
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        migrate(&mut conn).unwrap();
+        assert_final_schema(&conn);
+    }
+
+    #[test]
+    fn upgrading_a_playback_branch_v3_database_adds_the_browse_index() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        create_v2_for_test(&conn);
+        seed_recognised_file(&conn);
+        conn.execute_batch(MIGRATIONS[3]).unwrap();
+        conn.execute("INSERT INTO playback_profile(id) VALUES (1)", [])
+            .unwrap();
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        migrate(&mut conn).unwrap();
+        assert_final_schema(&conn);
+        let profiles: i64 = conn
+            .query_row("SELECT count(*) FROM playback_profile", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(profiles, 1);
     }
 
     #[test]

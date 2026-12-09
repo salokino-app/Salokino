@@ -7,6 +7,7 @@ mod filename;
 mod migrations;
 mod scan;
 mod tmdb;
+pub mod watch;
 
 use std::{
     collections::HashSet,
@@ -31,6 +32,7 @@ pub const LIBRARY_SCAN_EVENT: &str = "library-scan";
 pub struct Library {
     db_path: Arc<PathBuf>,
     scanning: Arc<Mutex<HashSet<i64>>>,
+    pub(crate) profile: Arc<std::sync::atomic::AtomicI64>,
     recognition: Option<Arc<Mutex<tmdb::Client>>>,
 }
 
@@ -50,6 +52,7 @@ impl Library {
     pub fn new(db_path: PathBuf) -> Self {
         Self {
             db_path: Arc::new(db_path),
+            profile: Arc::new(std::sync::atomic::AtomicI64::new(watch::default_profile())),
             recognition: tmdb::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             scanning: Arc::new(Mutex::new(HashSet::new())),
         }

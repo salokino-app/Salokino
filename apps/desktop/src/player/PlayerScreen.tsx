@@ -3,13 +3,16 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Announcer } from "../Announcer";
 import {
   onPlayerState,
+  chooseNext,
+  type UpNext,
   playerLoad,
   playerSeek,
+  playerSnapshot,
   playerStop,
   playerTogglePause,
   type PlayerState,
 } from "../api/player";
-import { formatTime } from "./format";
+import { formatTime, titleFromPath } from "./format";
 import { LONG_SEEK, SHORT_SEEK, playerAction } from "./keys";
 
 /** How long the bar stays on screen after the last key or mouse move. */
@@ -22,14 +25,20 @@ export const BAR_HIDE_MS = 3000;
 export function PlayerScreen({
   path,
   title,
+  fromStart = false,
+  attached = false,
   onBack,
-  startAt = 0,
 }: {
   path: string;
   title: string;
-  onBack: (position: number, duration: number) => void;
-  startAt?: number;
+  fromStart?: boolean;
+  attached?: boolean;
+  onBack: (message?: string) => void;
 }) {
+  const [currentTitle, setCurrentTitle] = useState(title);
+  const [next, setNext] = useState<UpNext | null>(null);
+  const playNow = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const [paused, setPaused] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -58,9 +67,28 @@ export function PlayerScreen({
   useEffect(() => {
     // mpv reports an error after starting its file. An error received before
     // this screen's file started comes from the previous video.
-    let started = false;
+    let started = attached;
+    let stopped = false;
     const apply = (state: PlayerState) => {
       switch (state.name) {
+        case "playing-item":
+          started = false;
+          setError("");
+          setCurrentTitle(titleFromPath(state.value));
+          setNext(null);
+          setPosition(0);
+          setDuration(0);
+          position$.current = duration$.current = 0;
+          announce(`Playing ${titleFromPath(state.value)}`);
+          section.current?.focus();
+          break;
+        case "up-next":
+          setNext(state.value);
+          break;
+        case "returned":
+          stopped = true;
+          onBack(state.value);
+          break;
         case "pause":
           setPaused(state.value);
           // Also pauses on its own at the end of the file (keep-open).
@@ -91,7 +119,20 @@ export function PlayerScreen({
     unlisten
       .then(async () => {
         if (cancelled) return;
-        await playerLoad(path, startAt);
+        if (attached) {
+          const snapshot = await playerSnapshot();
+          if (cancelled) return;
+          if (!snapshot.some((state) => state.name === "playing-item")) {
+            stopped = true;
+            onBack();
+            return;
+          }
+          snapshot.forEach(apply);
+          started = true;
+          return;
+        }
+        if (fromStart) await playerLoad(path, true);
+        else await playerLoad(path);
         if (!cancelled) announce(`Playing ${title}`);
       })
       .catch((reason: unknown) => {
@@ -100,9 +141,9 @@ export function PlayerScreen({
     return () => {
       cancelled = true;
       unlisten.then((stop) => stop());
-      void playerStop().catch(() => {});
+      if (!stopped && !attached) void playerStop().catch(() => {});
     };
-  }, [path, title, startAt, announce]);
+  }, [path, title, announce, fromStart, attached, onBack]);
 
   // The list button that opened the player is gone: without this, focus falls
   // back to the page and screen readers lose their place.
@@ -163,7 +204,27 @@ export function PlayerScreen({
     [announce],
   );
 
-  const leave = useCallback(() => onBack(position$.current, duration$.current), [onBack]);
+  const candidate = next?.path;
+  useEffect(() => {
+    if (candidate) {
+      playNow.current?.focus();
+      announce(`Next episode in 10 seconds. ${titleFromPath(candidate)}. Play now or cancel.`);
+    }
+  }, [candidate, announce]);
+
+  const decide = useCallback((play: boolean) => {
+    if (!next) return;
+    void chooseNext(next.session, play).catch((reason: unknown) => setError(String(reason)));
+    if (!play) {
+      announce("Autoplay cancelled.");
+      section.current?.focus();
+    }
+  }, [next, announce]);
+
+  const leave = useCallback(() => {
+    if (attached) void playerStop().catch((reason: unknown) => setError(String(reason)));
+    else onBack();
+  }, [attached, onBack]);
 
   const togglePause = useCallback(() => void playerTogglePause().catch(console.error), []);
 
@@ -174,6 +235,16 @@ export function PlayerScreen({
       const target = event.target;
       // Keys typed in a form or a dialog belong to it, not to the player.
       if (target instanceof HTMLElement && target.closest("input, dialog")) return;
+      if (next) {
+        const action = playerAction(event.key);
+        if (!action) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        if (action.type === "back") decide(false);
+        else if (action.type === "toggle-pause") decide(document.activeElement !== cancel.current);
+        else (document.activeElement === cancel.current ? playNow : cancel).current?.focus();
+        return;
+      }
       const action = playerAction(event.key);
       if (!action) return;
       event.preventDefault();
@@ -187,7 +258,7 @@ export function PlayerScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [error, leave, seek, togglePause, wake]);
+  }, [error, leave, seek, togglePause, wake, next, decide]);
 
   const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
 
@@ -196,7 +267,15 @@ export function PlayerScreen({
       ref={section}
       tabIndex={-1}
       className="player"
-      aria-label={`Player: ${title}`} onMouseMove={wake}>
+      aria-label={`Player: ${currentTitle}`} onMouseMove={wake}>
+      {next && (
+        <aside className="player__next" aria-label="Up next">
+          <h2>{titleFromPath(next.path)}</h2>
+          <p>Next episode in {next.seconds} s</p>
+          <button ref={playNow} onClick={() => decide(true)}>Play now</button>
+          <button ref={cancel} onClick={() => decide(false)}>Cancel</button>
+        </aside>
+      )}
       {error ? (
         <div className="player__error" role="alert">
           <p className="player__error-title">This video cannot be played.</p>
@@ -209,7 +288,7 @@ export function PlayerScreen({
         data-testid="player-bar"
         aria-hidden={!barVisible}
       >
-        <p className="player__title">{title}</p>
+        <p className="player__title">{currentTitle}</p>
         <div className="player__progress" aria-hidden="true">
           <div className="player__progress-fill" style={{ width: `${progress}%` }} />
         </div>

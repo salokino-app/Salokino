@@ -1,0 +1,261 @@
+//! Serializes mpv commands, session writes and the up-next decision.
+use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load};
+use crate::library::{
+    Library,
+    watch::{self, Session},
+};
+use libmpv2::Mpv;
+use std::{
+    collections::VecDeque,
+    path::Path,
+    sync::atomic::Ordering,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Emitter};
+
+#[derive(Default)]
+pub(super) struct Playback {
+    session: Option<Session>,
+    // StartFile / EndFile can already be queued when a command replaces the file.
+    starts: VecDeque<i64>,
+    observing: Option<i64>,
+    last_save: Option<Instant>,
+    offered: bool,
+    next: Option<Countdown>,
+    end_message: Option<String>,
+}
+struct Countdown {
+    path: String,
+    deadline: Instant,
+    shown: u64,
+}
+
+impl Playback {
+    pub fn load(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        path: &str,
+        from_start: bool,
+    ) -> Result<(), String> {
+        if !may_load(is_playable(path), || lib.contains_file(path)) {
+            return Err(format!("Not in the videos folder or the library: {path}"));
+        }
+        if !Path::new(path).is_file() {
+            return Err("This file or its source is unavailable.".into());
+        }
+        self.finish(app, lib, mpv)?;
+        let mut session = Session::begin(lib, path, from_start)?;
+        // start is a time in seconds, applied on opening the file, before decoding.
+        let start = format!("{:.3}", session.position as f64 / 1000.);
+        if let Err(e) = mpv
+            .set_property("start", start.as_str())
+            .and_then(|_| mpv.command("loadfile", &[path, "replace"]))
+        {
+            session.save(lib, true)?;
+            return Err(e.to_string());
+        }
+        self.starts.push_back(session.id);
+        self.session = Some(session);
+        self.last_save = Some(Instant::now());
+        self.offered = false;
+        self.end_message = None;
+        self.publish(app, PlayerState::PlayingItem(path.into()));
+        mpv.set_property("pause", false).map_err(|e| e.to_string())
+    }
+
+    fn publish(&self, app: &AppHandle, state: PlayerState) {
+        let _ = app.emit(PLAYER_STATE_EVENT, state);
+    }
+
+    pub fn started(&mut self) {
+        self.observing = self.starts.pop_front();
+    }
+    pub fn current(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|s| Some(s.id) == self.observing)
+    }
+
+    fn sample(&mut self, mpv: &Mpv) {
+        if !self.current() {
+            return;
+        }
+        let s = self.session.as_mut().unwrap();
+        if let Ok(p) = mpv.get_property::<f64>("time-pos") {
+            s.position = (p * 1000.).round() as i64;
+            s.sampled = true;
+        }
+        if let Ok(d) = mpv.get_property::<f64>("duration")
+            && d > 0.
+        {
+            s.duration = Some((d * 1000.).round() as i64);
+        }
+    }
+
+    fn save(&mut self, app: &AppHandle, lib: &Library, end: bool) -> Result<(), String> {
+        if let Some(s) = self.session.as_mut() {
+            s.save(lib, end)?;
+            self.last_save = Some(Instant::now());
+            let _ = app.emit("watch-changed", s.profile);
+        }
+        Ok(())
+    }
+    pub fn finish(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<(), String> {
+        self.sample(mpv);
+        self.save(app, lib, true)?;
+        self.session = None;
+        self.next = None;
+        Ok(())
+    }
+
+    pub fn tick(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        force_save: bool,
+    ) -> Result<(), String> {
+        if !self.current() {
+            return Ok(());
+        }
+        self.sample(mpv);
+        let eof = mpv.get_property::<bool>("eof-reached").unwrap_or(false);
+        let paused = mpv.get_property::<bool>("pause").unwrap_or(false);
+        if force_save
+            || (!paused
+                && self
+                    .last_save
+                    .is_some_and(|t| t.elapsed() >= Duration::from_secs(10)))
+        {
+            self.save(app, lib, false)?;
+        }
+        let s = self.session.as_ref().unwrap();
+        let near_end = s
+            .duration
+            .is_some_and(|d| s.position > 0 && d - s.position <= 10_000);
+        if !near_end && !eof && self.offered {
+            self.offered = false;
+            self.end_message = None;
+            self.next = None;
+            self.publish(app, PlayerState::UpNext(None));
+        }
+        if !self.offered && (eof || (near_end && !paused)) {
+            self.offered = true;
+            match watch::autoplay_candidate(lib, s.profile, &s.path) {
+                Ok(Some(path)) => {
+                    self.next = Some(Countdown {
+                        path,
+                        deadline: Instant::now() + Duration::from_secs(10),
+                        shown: 0,
+                    })
+                }
+                Ok(None) => {}
+                Err(reason) => self.end_message = Some(reason),
+            }
+        }
+        if let Some(next) = self.next.as_mut() {
+            let seconds = next
+                .deadline
+                .saturating_duration_since(Instant::now())
+                .as_secs_f64()
+                .ceil() as u64;
+            if seconds == 0 {
+                return self.advance(app, lib, mpv);
+            }
+            if next.shown != seconds {
+                next.shown = seconds;
+                self.publish(app, self.up_next());
+            }
+        } else if eof {
+            let reason = self
+                .end_message
+                .take()
+                .unwrap_or_else(|| "Playback finished.".into());
+            self.return_to_library(app, lib, mpv, reason)?;
+        }
+        Ok(())
+    }
+    fn return_to_library(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        message: String,
+    ) -> Result<(), String> {
+        self.finish(app, lib, mpv)?;
+        mpv.command("stop", &[]).map_err(|e| e.to_string())?;
+        self.publish(app, PlayerState::Returned(message));
+        Ok(())
+    }
+    fn up_next(&self) -> PlayerState {
+        PlayerState::UpNext(self.next.as_ref().zip(self.session.as_ref()).map(|(n, s)| {
+            super::UpNext {
+                session: s.id,
+                path: n.path.clone(),
+                seconds: n.shown,
+            }
+        }))
+    }
+    pub fn snapshot(&self) -> Vec<PlayerState> {
+        let mut states = Vec::new();
+        if let Some(s) = &self.session {
+            states.push(PlayerState::PlayingItem(s.path.clone()));
+        }
+        states.push(self.up_next());
+        states
+    }
+    pub fn choose(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        id: i64,
+        play: bool,
+    ) -> Result<(), String> {
+        if self.session.as_ref().map(|s| s.id) != Some(id) || self.next.is_none() {
+            return Ok(());
+        }
+        if play {
+            return self.advance(app, lib, mpv);
+        }
+        self.next = None;
+        self.publish(app, PlayerState::UpNext(None));
+        Ok(())
+    }
+    fn advance(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<(), String> {
+        let Some(expected) = self.next.take() else {
+            return Ok(());
+        };
+        let s = self.session.as_ref().unwrap();
+        // Recheck identity, availability, autoplay and parental control at dispatch.
+        let result = match watch::autoplay_candidate(lib, s.profile, &s.path) {
+            Ok(Some(path)) if path == expected.path => self.load(app, lib, mpv, &path, false),
+            Ok(_) => Err("The next episode is no longer available for autoplay.".into()),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = result {
+            self.return_to_library(app, lib, mpv, e)?;
+        }
+        Ok(())
+    }
+    pub fn switch_profile(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        id: i64,
+    ) -> Result<(), String> {
+        if lib.active_profile() == id {
+            return Ok(());
+        }
+        self.finish(app, lib, mpv)?;
+        mpv.command("stop", &[]).map_err(|e| e.to_string())?;
+        lib.profile.store(id, Ordering::SeqCst);
+        self.publish(app, PlayerState::Profile(id));
+        self.publish(app, PlayerState::Returned("Profile changed.".into()));
+        let _ = app.emit("watch-changed", id);
+        Ok(())
+    }
+}

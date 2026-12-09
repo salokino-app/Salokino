@@ -29,7 +29,7 @@ body {
 .videos__list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 16px;
   list-style: none;
   padding: 0;
 }
@@ -56,6 +56,17 @@ body {
 
 [data-nav-id]:focus-visible {
   transform: scale(1.08);
+  font-weight: 700;
+}
+
+/* The bold name would be wider: an invisible bold copy keeps the tile width
+   the same, so the neighbours do not move. */
+[data-nav-id][data-label]::after {
+  content: attr(data-label);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
   font-weight: 700;
 }
 
@@ -177,7 +188,7 @@ body {
 
 .a11y__menu {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   list-style: none;
   padding: 0;
 }

@@ -23,3 +23,15 @@ END;
 CREATE TRIGGER browse_file_delete AFTER DELETE ON media_file BEGIN
     DELETE FROM browse_title WHERE rowid = old.id;
 END;
+
+-- Recognised titles (#28, version 2) are searchable next to the file name.
+CREATE TRIGGER browse_match_insert AFTER INSERT ON media_metadata BEGIN
+    UPDATE browse_title SET title = new.title WHERE rowid = new.file_id;
+END;
+CREATE TRIGGER browse_match_update AFTER UPDATE OF title ON media_metadata BEGIN
+    UPDATE browse_title SET title = new.title WHERE rowid = new.file_id;
+END;
+CREATE TRIGGER browse_match_delete AFTER DELETE ON media_metadata BEGIN
+    UPDATE browse_title SET title = NULL WHERE rowid = old.file_id;
+END;
+UPDATE browse_title SET title = d.title FROM media_metadata d WHERE browse_title.rowid = d.file_id;

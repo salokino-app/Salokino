@@ -1,5 +1,5 @@
 //! Offline browse/search projection over scanned files and optional #28 metadata.
-use super::{Library, blocking};
+use super::{Library, blocking, filename};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -42,49 +42,33 @@ pub struct BrowseItem {
     episode: Option<i32>,
 }
 
-/// Runs inside the browse migration. After the #28 rebase these statements
-/// can move into browse.sql because media_metadata will always exist.
-pub(super) fn index_recognised_titles(conn: &Connection) -> rusqlite::Result<()> {
-    if conn.table_exists(None, "media_metadata")? {
-        conn.execute_batch(
-            "CREATE TRIGGER browse_match_insert AFTER INSERT ON media_metadata BEGIN
-                    UPDATE browse_title SET title=new.title WHERE rowid=new.file_id;
-                END;
-                CREATE TRIGGER browse_match_update AFTER UPDATE OF title ON media_metadata BEGIN
-                    UPDATE browse_title SET title=new.title WHERE rowid=new.file_id;
-                END;
-                CREATE TRIGGER browse_match_delete AFTER DELETE ON media_metadata BEGIN
-                    UPDATE browse_title SET title=NULL WHERE rowid=old.file_id;
-                END;
-                UPDATE browse_title SET title=d.title FROM media_metadata d WHERE browse_title.rowid=d.file_id;",
-        )?;
-    }
-    Ok(())
-}
-
-/// #28 caches the parent series URL in the episode detail request. Joining the
-/// two cached responses also gives genres without a second metadata store.
-fn metadata_projection(recognised: bool) -> &'static str {
-    if !recognised {
-        return "SELECT NULL AS file_id, NULL AS year, NULL AS summary, NULL AS poster_name,
-                NULL AS genres, NULL AS series, NULL AS series_id, NULL AS series_summary,
-                NULL AS season, NULL AS episode WHERE 0";
-    }
-    "WITH episodes AS (
+/// Series name, series id and genres come from the TMDB responses #28 caches:
+/// it stores them nowhere else. An episode points at its series through the
+/// request URL of its own detail response, the only link between the two.
+/// Season and episode numbers are not read from here, see [`episode_numbers`].
+const METADATA: &str = "WITH episodes AS (
         SELECT json_extract(body,'$.id') AS id,
-               substr(request,1,instr(request,'/season/')-1) AS series_url,
-               CAST(substr(request,instr(request,'/season/')+8) AS INTEGER) AS season,
-               CAST(substr(request,instr(request,'/episode/')+9) AS INTEGER) AS episode
+               substr(request,1,instr(request,'/season/')-1) AS series_url
         FROM tmdb_response WHERE request LIKE '%/tv/%/season/%/episode/%'
     )
     SELECT d.file_id, d.year, d.summary, d.poster_name, json_extract(c.body,'$.genres') AS genres,
            json_extract(c.body,'$.name') AS series, e.series_url AS series_id,
-           json_extract(c.body,'$.overview') AS series_summary, e.season, e.episode
+           json_extract(c.body,'$.overview') AS series_summary
     FROM media_metadata d
     LEFT JOIN episodes e ON d.media_type='episode' AND e.id=d.tmdb_id
     LEFT JOIN tmdb_response c ON c.request=CASE WHEN d.media_type='episode'
         THEN e.series_url || '?append_to_response=content_ratings'
-        ELSE 'https://api.themoviedb.org/3/movie/' || d.tmdb_id || '?append_to_response=release_dates' END"
+        ELSE 'https://api.themoviedb.org/3/movie/' || d.tmdb_id || '?append_to_response=release_dates' END";
+
+/// Season and episode of a recognised episode, from the same filename parser
+/// #28 used to ask TMDB for it.
+fn episode_numbers(relative_path: &str) -> (Option<i32>, Option<i32>) {
+    match filename::parse(Path::new(&relative_path.replace('\\', "/"))) {
+        Some(filename::Name::Episode {
+            season, episode, ..
+        }) => (Some(season.into()), Some(episode.into())),
+        _ => (None, None),
+    }
 }
 
 fn match_expression(text: &str) -> String {
@@ -100,7 +84,6 @@ fn browse(
     posters: &Path,
     q: BrowseQuery,
 ) -> rusqlite::Result<Vec<BrowseItem>> {
-    let recognised = conn.table_exists(None, "media_metadata")?;
     let text = q.text.as_deref().unwrap_or("").trim();
     let expression = match_expression(text);
     if !text.is_empty() && expression.is_empty() {
@@ -116,15 +99,15 @@ fn browse(
         Sort::Year => "d.year DESC NULLS LAST, title COLLATE NOCASE, f.id",
         Sort::Recent => "f.id DESC",
     };
-    let sql = format!("WITH metadata AS ({}) SELECT f.id,s.path,f.path,s.id,s.name,
+    let sql = format!("WITH metadata AS ({METADATA}) SELECT f.id,s.path,f.path,s.id,s.name,
         coalesce(t.title,t.filename) AS title,d.year,d.summary,d.poster_name,
-        d.series,d.series_id,d.series_summary,d.season,d.episode,
+        d.series,d.series_id,d.series_summary,
         (SELECT json_group_array(value->>'name') FROM json_each(d.genres)) AS genres
         FROM media_file f JOIN source s ON s.id=f.source_id JOIN browse_title t ON t.rowid=f.id
         LEFT JOIN metadata d ON d.file_id=f.id WHERE f.kind='video'
         AND (?1 IS NULL OR s.id=?1) AND (?2 IS NULL OR d.year=?2)
         AND (?3 IS NULL OR EXISTS (SELECT 1 FROM json_each(d.genres) WHERE value->>'name'=?3 COLLATE NOCASE))
-        {search} ORDER BY {order}", metadata_projection(recognised));
+        {search} ORDER BY {order}");
     let mut stmt = conn.prepare(&sql)?;
     stmt.raw_bind_parameter(1, q.source_id)?;
     stmt.raw_bind_parameter(2, q.year)?;
@@ -135,7 +118,12 @@ fn browse(
     stmt.raw_query()
         .mapped(|r| {
             let poster: Option<String> = r.get(8)?;
-            let genres: String = r.get(14)?;
+            let genres: String = r.get(12)?;
+            let series_id: Option<String> = r.get(10)?;
+            let (season, episode) = match series_id {
+                Some(_) => episode_numbers(&r.get::<_, String>(2)?),
+                None => (None, None),
+            };
             Ok(BrowseItem {
                 id: r.get(0)?,
                 path: Path::new(&r.get::<_, String>(1)?).join(r.get::<_, String>(2)?),
@@ -150,13 +138,13 @@ fn browse(
                     })
                     .map(|name| posters.join(name)),
                 series: r.get(9)?,
-                series_id: r.get(10)?,
+                series_id,
                 series_summary: r.get(11)?,
-                season: r.get(12)?,
-                episode: r.get(13)?,
+                season,
+                episode,
                 genres: serde_json::from_str(&genres).map_err(|e| {
                     rusqlite::Error::FromSqlConversionFailure(
-                        14,
+                        12,
                         rusqlite::types::Type::Text,
                         Box::new(e),
                     )
@@ -182,28 +170,6 @@ pub async fn library_browse(
     .await
 }
 
-/// Serves a cached poster without giving the webview general filesystem access.
-/// Duplicate of the command in #28: drop this one when rebasing on it.
-#[tauri::command]
-pub async fn library_poster(
-    library: State<'_, Library>,
-    path: PathBuf,
-) -> Result<tauri::ipc::Response, String> {
-    blocking(&library, move |library| {
-        let valid_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| !n.starts_with('.'));
-        if path.parent() != Some(&library.db_path.with_file_name("posters")) || !valid_name {
-            return Err("invalid poster path".into());
-        }
-        std::fs::read(path)
-            .map(tauri::ipc::Response::new)
-            .map_err(|e| e.to_string())
-    })
-    .await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,7 +178,7 @@ mod tests {
     fn old_library() -> Connection {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("PRAGMA foreign_keys=ON").unwrap();
-        super::super::migrations::create_v1_for_test(&db);
+        super::super::migrations::create_v2_for_test(&db);
         db.execute_batch(
             "INSERT INTO source(name,path) VALUES ('Disk','/disk'),('Share','/share');
             INSERT INTO media_file(source_id,path,kind,size_bytes,modified_at) VALUES
@@ -250,14 +216,16 @@ mod tests {
     #[test]
     fn cached_metadata_indexes_replacements_and_combines_filters() {
         let mut db = old_library();
-        db.execute_batch(r#"CREATE TABLE media_metadata(file_id INTEGER PRIMARY KEY, tmdb_id INTEGER, media_type TEXT,title TEXT,year INTEGER,summary TEXT,poster_name TEXT);
-            CREATE TABLE tmdb_response(request TEXT PRIMARY KEY,body TEXT);
-            INSERT INTO media_metadata VALUES (1,9,'movie','Zodiac',2007,'A case','z.jpg'),(2,7,'episode','Atlas S02E03 · North',2020,'Ice',NULL);
+        migrate(&mut db).unwrap();
+        db.execute_batch(
+            "UPDATE media_file SET path='Atlas/Season 2/Episode 3 - North.mkv' WHERE id=2",
+        )
+        .unwrap();
+        db.execute_batch(r#"INSERT INTO media_metadata(file_id,tmdb_id,media_type,title,year,summary,poster_name) VALUES (1,9,'movie','Zodiac',2007,'A case','z.jpg'),(2,7,'episode','Atlas S02E03 · North',2020,'Ice',NULL);
             INSERT INTO tmdb_response VALUES
             ('https://api.themoviedb.org/3/movie/9?append_to_response=release_dates','{"genres":[{"name":"Drama"}]}'),
             ('https://api.themoviedb.org/3/tv/5/season/2/episode/3','{"id":7}'),
             ('https://api.themoviedb.org/3/tv/5?append_to_response=content_ratings','{"name":"Atlas","overview":"Travel","genres":[{"name":"Science"},{"name":"Drama"}]}');"#).unwrap();
-        migrate(&mut db).unwrap();
         let rows = items(
             &mut db,
             BrowseQuery {
@@ -310,7 +278,7 @@ mod tests {
             .is_empty()
         );
         db.execute_batch(
-            "INSERT OR REPLACE INTO media_metadata(file_id,title) VALUES(2,'Changed');
+            "INSERT OR REPLACE INTO media_metadata(file_id,tmdb_id,media_type,title) VALUES(2,7,'movie','Changed');
             DELETE FROM media_metadata WHERE file_id=1;",
         )
         .unwrap();

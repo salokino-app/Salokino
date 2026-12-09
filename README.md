@@ -18,7 +18,7 @@ Run `pnpm test` to execute all three suites in order. The command stops at the f
 
 | Suite | Run individually | Example tests |
 | --- | --- | --- |
-| Rust | `cargo test --workspace` | [AppInfo serialization](apps/desktop/src-tauri/src/commands.rs), [mock metadata request](apps/desktop/src-tauri/tests/metadata.rs) |
+| Rust | `cargo test --workspace` | [AppInfo serialization](apps/desktop/src-tauri/src/commands.rs), [offline TMDB recognition](apps/desktop/src-tauri/src/library/tmdb/tests.rs) |
 | Desktop (Vitest) | `pnpm desktop:test` | [React component](apps/desktop/src/App.test.tsx) |
 | Mobile (Jest) | `pnpm --filter mobile-app test --runInBand` | [React Native component](apps/mobile/__tests__/App.test.tsx) |
 
@@ -54,7 +54,7 @@ Installers are written to `target/release/bundle/`: an AppImage on Linux and an 
 
 ### Optional configuration
 
-You can run, test, and package the desktop app without a `.env` file. The root [`.env.example`](.env.example) lists `TMDB_API_KEY` for optional movie and TV metadata enrichment. The current app does not read this key. If you need a real key while developing the integration, keep it in a local `.env` file, which Git ignores.
+Export `TMDB_API_KEY` in the environment that launches the desktop app to enable recognition after a library scan. The optional key is listed in [`.env.example`](.env.example). Without it, scans still index files and the app can browse previously cached metadata and posters.
 
 ### Product name
 

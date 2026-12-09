@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Announcer } from "../Announcer";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   libraryAddSource,
@@ -23,10 +24,6 @@ export function describeScan(event: ScanEvent, name: string): string {
   return `${name}: scanning, ${event.scanned} files found`;
 }
 
-/**
- * Settings screen to manage the library sources. Everything is a native
- * control, so Tab, Enter and Space are enough to add, rescan and remove one.
- */
 export function SourcesSettings({ onBack }: { onBack: () => void }) {
   const [sources, setSources] = useState<Source[]>([]);
   const [name, setName] = useState("");
@@ -45,12 +42,14 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
   }, []);
 
   useEffect(() => {
-    refresh();
+    let active = true;
     const unlisten = onLibraryScan((event) => {
       setScans((previous) => ({ ...previous, [event.sourceId]: event }));
       if (event.state !== "progress") refresh();
     });
+    unlisten.then(() => { if (active) refresh(); });
     return () => {
+      active = false;
       unlisten.then((stop) => stop());
     };
   }, [refresh]);
@@ -104,9 +103,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
         </button>
       </form>
       {error && (
-        <p role="alert" className="settings__error">
-          {error}
-        </p>
+        <Announcer id={0} role="alert" className="settings__error" message={error} />
       )}
       <ul className="settings__sources">
         {sources.map((source) => {
@@ -138,7 +135,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
                 </p>
               )}
               {/* Always mounted and only filled at the end: progress is not announced. */}
-              <p role="status">{scan && !scanning ? describeScan(scan, source.name) : ""}</p>
+              <Announcer id={source.id} className="settings__status" message={scan && !scanning ? describeScan(scan, source.name) : ""} />
             </li>
           );
         })}

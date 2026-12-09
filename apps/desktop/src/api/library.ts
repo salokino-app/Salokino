@@ -18,6 +18,13 @@ export interface MediaItem {
   path: string;
   kind: "video" | "audio";
   sizeBytes: number;
+  title: string;
+  year: number | null;
+  summary: string | null;
+  ageRating: number | null;
+  certification: string | null;
+  certificationRegion: string | null;
+  posterPath: string | null;
 }
 
 export interface ScanReport {
@@ -45,11 +52,11 @@ export function librarySources(): Promise<Source[]> {
 
 /** Adds a local folder as a source; the scan starts in the background. */
 export function libraryAddSource(name: string, path: string): Promise<Source> {
-  return invoke<Source>("library_add_source", { name, path });
+  return invoke<Source>("library_add_source", { name, path, region: region() });
 }
 
 export function libraryRescanSource(sourceId: number): Promise<void> {
-  return invoke("library_rescan_source", { sourceId });
+  return invoke("library_rescan_source", { sourceId, region: region() });
 }
 
 /** Removes the source and its media from the library, never from the disk. */
@@ -63,4 +70,16 @@ export function libraryMedia(kind?: "video" | "audio"): Promise<MediaItem[]> {
 
 export function onLibraryScan(handler: (event: ScanEvent) => void): Promise<UnlistenFn> {
   return listen<ScanEvent>("library-scan", (event) => handler(event.payload));
+}
+
+function region(): string {
+  return new Intl.Locale(navigator.language).region ?? "US";
+}
+
+export function onLibraryMetadata(handler: () => void): Promise<UnlistenFn> {
+  return listen("library-metadata", handler);
+}
+
+export function libraryPoster(path: string): Promise<ArrayBuffer> {
+  return invoke("library_poster", { path });
 }

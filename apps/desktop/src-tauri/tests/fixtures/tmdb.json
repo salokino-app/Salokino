@@ -1,0 +1,79 @@
+{
+  "_source": "Selected TMDB v3 OpenAPI example fields (https://developer.themoviedb.org/openapi/tmdb-api.json), grouped by request. Overview excerpts are shortened and country lists trimmed for the fallback cases.",
+  "movie_search": {
+    "page": 1,
+    "results": [
+      {
+        "id": 679,
+        "title": "Aliens",
+        "original_title": "Aliens",
+        "release_date": "1986-07-18",
+        "poster_path": "/r1x5JGpyqZU8PYhbs4UcrO1Xb6x.jpg"
+      }
+    ]
+  },
+  "movie": {
+    "id": 679,
+    "title": "Aliens",
+    "release_date": "1986-07-18",
+    "overview": "Ripley returns with a team of colonial marines.",
+    "poster_path": "/r1x5JGpyqZU8PYhbs4UcrO1Xb6x.jpg",
+    "release_dates": {
+      "results": [
+        {
+          "iso_3166_1": "US",
+          "release_dates": [
+            {
+              "certification": "R"
+            }
+          ]
+        },
+        {
+          "iso_3166_1": "FR",
+          "release_dates": [
+            {
+              "certification": ""
+            },
+            {
+              "certification": "12"
+            }
+          ]
+        }
+      ]
+    },
+    "original_title": "Aliens"
+  },
+  "series_search": {
+    "page": 1,
+    "results": [
+      {
+        "id": 1399,
+        "name": "Game of Thrones",
+        "original_name": "Game of Thrones",
+        "poster_path": "/7WUHnWGx5OO145IRxPDUkQSh4C7.jpg",
+        "first_air_date": "2011-04-17"
+      }
+    ]
+  },
+  "series": {
+    "id": 1399,
+    "name": "Game of Thrones",
+    "first_air_date": "2011-04-17",
+    "poster_path": "/7WUHnWGx5OO145IRxPDUkQSh4C7.jpg",
+    "content_ratings": {
+      "results": [
+        {
+          "iso_3166_1": "US",
+          "rating": "TV-MA"
+        }
+      ]
+    },
+    "original_name": "Game of Thrones"
+  },
+  "episode": {
+    "id": 63056,
+    "name": "Winter Is Coming",
+    "air_date": "2011-04-17",
+    "overview": "Jon Arryn, the Hand of the King, is dead."
+  }
+}

@@ -37,3 +37,17 @@ A rescan compares the folder with the `media_file` rows of the source: a new pat
 - Scan state: files that disappear are deleted here; #12 may want a `missing` state and a source-offline state instead ([ADR-020](../adr/020-network-share-discovery-and-failures.md)).
 - `media_file` is not yet linked to film, episode or track rows, and has no metadata, FTS5 or cache tables.
 - Media references from [Data model: users](data-model-users.md) (`media_kind` + `media_id`) cannot point to `media_file` until the playable entities exist.
+
+## Profile playback (#74)
+
+One migration adds `watch_history` (one row per session) and `watch_progress` (latest position and status per profile and video). Times are UTC and positions are milliseconds. `playback_profile` holds the autoplay preference until #61 supplies the profile table. `playback_item` maps both indexed paths and loose videos to a stable integer. Its optional `file_id` references the scanner's row with cascading deletes. The temporary media kind is `video`.
+
+The player pins the active profile at session start. It checkpoints every ten seconds and on pause, completed seek, failure, replacement, stop and shutdown. A crash can leave an open history row. Positions under 30 seconds leave no resume point. A replay keeps its finished badge through 30 seconds. History records threshold completion independently of retaining a resume point.
+
+Until recognition is merged, a folder containing several videos stands in for one series. The same natural filename ordering drives Continue watching and autoplay. A catalogued offline file keeps its place. An unindexed gap in episode numbers cannot be detected. The final ten seconds stand in for credit markers. The fallback destination is the video list until series detail is available.
+
+Integration points:
+
+- After rebasing on #28, append the playback migration after its recognition migration. In `library/watch.rs`, `playback_item` is the identity adapter. `video_folders`, `siblings` and `next_episode` provide grouping and ordering. Use #28's `filename::parse` and `media_metadata.file_id` / `media_type` there to distinguish films, skip season zero and order episodes across seasons. Existing file-backed progress must keep its identity.
+- #61 replaces `default_profile` and calls `switch_active_profile` after authorizing a switch. Parental policy belongs in `parental_control_allows_playback`. Automatic candidates pass this check before the countdown and again before loading.
+- #52 can use the same Rust player operations, `player_snapshot`, `player-state`, `library_watch_state` and `watch-changed` as the desktop. Read a snapshot after subscribing. Up-next decisions carry a session ID so a delayed action cannot select another session's episode. Rust owns the countdown and reloads the active profile's autoplay preference at dispatch.

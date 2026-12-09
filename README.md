@@ -56,6 +56,8 @@ Installers are written to `target/release/bundle/`: an AppImage on Linux and an 
 
 Export `TMDB_API_KEY` in the environment that launches the desktop app to enable recognition after a library scan. The optional key is listed in [`.env.example`](.env.example). Without it, scans still index files and the app can browse previously cached metadata and posters.
 
+For a guided tour of the app with sample videos, see the [demo walkthrough](docs/demo.md).
+
 ### Product name
 
 The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.

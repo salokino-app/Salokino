@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { playerVideos, type VideoLibrary } from "../api/player";
 import { VideoList } from "./VideoList";
 import * as library from "../api/library";
 import type { ScanEvent } from "../api/library";
@@ -87,5 +88,19 @@ describe("VideoList", () => {
     render(<VideoList onPlay={() => {}} />);
     expect(await screen.findByText("Library error: database locked")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sintel" })).toBeInTheDocument();
+  });
+
+  it("keeps the result of the latest refresh when an older one finishes last", async () => {
+    const pending: ((videos: VideoLibrary) => void)[] = [];
+    vi.mocked(playerVideos).mockImplementation(
+      () => new Promise<VideoLibrary>((resolve) => pending.push(resolve)),
+    );
+    render(<VideoList onPlay={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const [first, second] = pending;
+    await act(async () => second({ dirs: ["/v"], files: ["/v/New.mkv"] }));
+    await act(async () => first({ dirs: ["/v"], files: ["/v/Old.mkv"] }));
+    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Old" })).toBeNull();
   });
 });

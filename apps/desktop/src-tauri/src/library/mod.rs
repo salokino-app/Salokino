@@ -298,6 +298,9 @@ fn insert_source(conn: &Connection, name: &str, path: &str) -> Result<i64, Strin
     if name.is_empty() {
         return Err("the source needs a name".into());
     }
+    if !Path::new(path).is_absolute() {
+        return Err(format!("the folder path must be absolute: {path}"));
+    }
     let folder = Path::new(path)
         .canonicalize()
         .ok()
@@ -550,6 +553,15 @@ mod tests {
         assert!(insert_source(&conn, "A", missing.to_str().unwrap()).is_err());
         assert!(insert_source(&conn, "A", file.to_str().unwrap()).is_err());
         assert!(insert_source(&conn, "  ", dir.path().to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn refuses_a_relative_path() {
+        let conn = conn();
+        for path in [".", "..", "some/folder"] {
+            let error = insert_source(&conn, "A", path).unwrap_err();
+            assert!(error.contains("absolute"), "{error}");
+        }
     }
 
     #[test]

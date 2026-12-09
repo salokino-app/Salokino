@@ -49,16 +49,29 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
       .catch((reason: unknown) => { if (request === generation.current) setLibraryError(String(reason)); });
   }, []);
 
+  // Only the latest request may update the list: an older Refresh that
+  // finishes last, or one that finishes after unmount, is ignored.
+  const request = useRef(0);
+
   const refreshFolders = useCallback(() => {
+    const id = ++request.current;
     playerVideos()
       .then((videos) => {
+        if (id !== request.current) return;
         setLibrary(videos);
         setError("");
       })
-      .catch((reason: unknown) => setError(String(reason)));
+      .catch((reason: unknown) => {
+        if (id === request.current) setError(String(reason));
+      });
   }, []);
 
-  useEffect(refreshFolders, [refreshFolders]);
+  useEffect(() => {
+    refreshFolders();
+    return () => {
+      request.current++;
+    };
+  }, [refreshFolders]);
 
   // A finished scan changes what the library holds.
   useEffect(() => {

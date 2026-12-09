@@ -174,10 +174,19 @@ pub fn scan_source(
     // A folder that looks empty while the library has files for it is most
     // likely an unmounted disk: keep the library and report it.
     if found.is_empty() && !known.is_empty() {
-        return Err(format!(
-            "the folder is empty or offline, the {} files of the library were kept",
-            known.len()
-        ));
+        let kept = known.len();
+        let mut message = format!(
+            "the folder is empty or offline, the {kept} file{} of the library {} kept",
+            if kept == 1 { "" } else { "s" },
+            if kept == 1 { "was" } else { "were" },
+        );
+        if skipped > 0 {
+            message.push_str(&format!(
+                " ({skipped} unreadable folder{} skipped)",
+                if skipped == 1 { "" } else { "s" }
+            ));
+        }
+        return Err(message);
     }
 
     let mut report = ScanReport {
@@ -367,6 +376,44 @@ mod tests {
         let error = scan_source(&mut conn, id, &mut |_| {}).unwrap_err();
         assert!(error.contains("offline"), "{error}");
         assert_eq!(paths(&conn).len(), 3);
+    }
+
+    #[test]
+    fn the_empty_folder_message_uses_the_singular() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.mp4"), b"video").unwrap();
+        let (mut conn, id) = setup(dir.path());
+        scan_source(&mut conn, id, &mut |_| {}).unwrap();
+        fs::remove_file(dir.path().join("a.mp4")).unwrap();
+        let error = scan_source(&mut conn, id, &mut |_| {}).unwrap_err();
+        assert!(
+            error.contains("the 1 file of the library was kept"),
+            "{error}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_empty_scan_with_unreadable_folders_reports_them() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("locked")).unwrap();
+        fs::write(dir.path().join("a.mp4"), b"video").unwrap();
+        let (mut conn, id) = setup(dir.path());
+        scan_source(&mut conn, id, &mut |_| {}).unwrap();
+        fs::remove_file(dir.path().join("a.mp4")).unwrap();
+        let locked = dir.path().join("locked");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(&locked).is_ok() {
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+            return;
+        }
+        let result = scan_source(&mut conn, id, &mut |_| {});
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = result.unwrap_err();
+        assert!(error.contains("offline"), "{error}");
+        assert!(error.contains("1 unreadable folder skipped"), "{error}");
+        assert_eq!(paths(&conn).len(), 1);
     }
 
     #[cfg(unix)]

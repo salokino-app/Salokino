@@ -44,7 +44,7 @@ A rescan compares the folder with the `media_file` rows of the source: a new pat
 
 ## To align with #12
 
-- Folders: a source path is canonicalized, unique, never a filesystem root, and never nested in (or around) another source. A folder that cannot be read during a scan keeps its rows (partial scan). A folder that is missing or looks empty while the library holds files is reported as offline and the rows are kept.
+- Folders: a source path is canonicalized, unique, never a filesystem root, and never nested in (or around) another source. A folder that cannot be read during a scan keeps its rows (partial scan). A folder that is missing or looks empty while the library holds files is reported as offline and the rows are kept; the user removes the source to clear them. A source path must be absolute.
 - Scan state: files that disappear are deleted here; #12 may want a `missing` state and a source-offline state instead ([ADR-020](../adr/020-network-share-discovery-and-failures.md)).
 - Issue #12 will define shared film, series, season, episode and track identities, cache retention and search indexing.
 - Media references from [Data model: users](data-model-users.md) (`media_kind` + `media_id`) cannot point to `media_file` until the playable entities exist.

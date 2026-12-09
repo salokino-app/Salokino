@@ -4,6 +4,7 @@
 
 mod migrations;
 mod scan;
+pub mod watch;
 
 use std::{
     collections::HashSet,
@@ -28,6 +29,7 @@ pub const LIBRARY_SCAN_EVENT: &str = "library-scan";
 pub struct Library {
     db_path: Arc<PathBuf>,
     scanning: Arc<Mutex<HashSet<i64>>>,
+    pub(crate) profile: Arc<std::sync::atomic::AtomicI64>,
 }
 
 /// Marks a source as being scanned until dropped, even if the scan panics.
@@ -46,6 +48,7 @@ impl Library {
     pub fn new(db_path: PathBuf) -> Self {
         Self {
             db_path: Arc::new(db_path),
+            profile: Arc::new(std::sync::atomic::AtomicI64::new(watch::default_profile())),
             scanning: Arc::new(Mutex::new(HashSet::new())),
         }
     }

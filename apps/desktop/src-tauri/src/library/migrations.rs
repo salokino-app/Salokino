@@ -31,6 +31,42 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX media_file_kind ON media_file (kind, path);
     ",
+    // Playback migration. Append after recognition when rebasing on #28.
+    "
+    CREATE TABLE playback_profile (
+        id INTEGER PRIMARY KEY,
+        autoplay_next_episode INTEGER NOT NULL DEFAULT 1 CHECK (autoplay_next_episode IN (0,1))
+    );
+    CREATE TABLE playback_item (
+        id INTEGER PRIMARY KEY,
+        path TEXT NOT NULL UNIQUE,
+        file_id INTEGER REFERENCES media_file(id) ON DELETE CASCADE
+    );
+    CREATE TABLE watch_progress (
+        profile_id INTEGER NOT NULL REFERENCES playback_profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind='video'),
+        media_id INTEGER NOT NULL REFERENCES playback_item(id) ON DELETE CASCADE,
+        position_ms INTEGER NOT NULL,
+        duration_ms INTEGER,
+        status TEXT NOT NULL CHECK (status IN ('in_progress','finished')),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(profile_id,media_kind,media_id)
+    );
+    CREATE INDEX watch_progress_recent ON watch_progress(profile_id,updated_at DESC);
+    CREATE TABLE watch_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id INTEGER NOT NULL REFERENCES playback_profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind='video'),
+        media_id INTEGER NOT NULL REFERENCES playback_item(id) ON DELETE CASCADE,
+        device_id INTEGER,
+        started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        ended_at TEXT,
+        start_position_ms INTEGER NOT NULL,
+        end_position_ms INTEGER,
+        completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0,1))
+    );
+    CREATE INDEX watch_history_recent ON watch_history(profile_id,started_at DESC);
+    ",
 ];
 
 /// Brings the database up to the latest schema version.

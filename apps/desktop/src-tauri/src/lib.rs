@@ -17,6 +17,9 @@ pub fn run() {
             player::player_toggle_pause,
             player::player_seek,
             player::player_stop,
+            player::player_choose_next,
+            library::watch::library_watch_state,
+            library::watch::library_set_autoplay,
             player::player_videos,
             player::player_snapshot,
             library::library_sources,
@@ -40,11 +43,9 @@ pub fn run() {
             if let Err(error) = player::ensure_videos_dir() {
                 eprintln!("the videos folder could not be created: {error}");
             }
+            library::init(app.handle()).map_err(std::io::Error::other)?;
             if let Err(error) = player::attach(app.handle(), &window) {
                 eprintln!("libmpv could not be attached: {error}");
-            }
-            if let Err(error) = library::init(app.handle()) {
-                eprintln!("the library could not be opened: {error}");
             }
             events::start_uptime_ticker(app.handle().clone());
             Ok(())

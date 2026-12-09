@@ -10,6 +10,8 @@ function App() {
   const [uptime, setUptime] = useState(0);
   const [playing, setPlaying] = useState<{ path: string; title: string } | null>(null);
 
+  const [query, setQuery] = useState("");
+
   useEffect(() => {
     getAppInfo()
       .then((appInfo) => {
@@ -47,7 +49,11 @@ function App() {
         )}
         <p>Running for {uptime} s</p>
         <A11ySpike />
-        <VideoList onPlay={(path, title) => setPlaying({ path, title })} />
+        <VideoList
+          query={query}
+          onQueryChange={setQuery}
+          onPlay={(path, title) => setPlaying({ path, title })}
+        />
       </NavScreen>
     </main>
   );

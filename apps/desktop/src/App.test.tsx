@@ -1,10 +1,30 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
 let emitUptime: (seconds: number) => void = () => {};
 
-vi.mock("./player/VideoList", () => ({ VideoList: () => null }));
+vi.mock("./player/VideoList", () => ({
+  VideoList: (props: {
+    query: string;
+    onQueryChange: (query: string) => void;
+    onPlay: (path: string, title: string) => void;
+  }) => (
+    <>
+      <input
+        aria-label="Search"
+        value={props.query}
+        onChange={(event) => props.onQueryChange(event.target.value)}
+      />
+      <button onClick={() => props.onPlay("/v.mkv", "V")}>Play</button>
+    </>
+  ),
+}));
+vi.mock("./player/PlayerScreen", () => ({
+  PlayerScreen: ({ onBack }: { onBack: () => void }) => (
+    <button onClick={onBack}>Close player</button>
+  ),
+}));
 vi.mock("./A11ySpike", () => ({ A11ySpike: () => null }));
 
 vi.mock("./api/app", () => ({
@@ -37,5 +57,14 @@ describe("App", () => {
     await screen.findByText("Placeholder 0.1.0");
     act(() => emitUptime(42));
     expect(screen.getByText("Running for 42 s")).toBeInTheDocument();
+  });
+
+  it("keeps the video search after watching a video", async () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "sin" } });
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close player" }));
+    expect(screen.getByLabelText("Search")).toHaveValue("sin");
+    await screen.findByText("Placeholder 0.1.0");
   });
 });

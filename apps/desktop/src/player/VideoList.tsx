@@ -8,8 +8,16 @@ import { titleFromPath } from "./format";
  * folder (`Vidéos` on a French Windows). Stands in for
  * the library (#27, #56) until it exists: choosing a video starts playback.
  */
-export function VideoList({ onPlay }: { onPlay: (path: string, title: string) => void }) {
-  const [query, setQuery] = useState("");
+export function VideoList({
+  onPlay,
+  query,
+  onQueryChange,
+}: {
+  onPlay: (path: string, title: string) => void;
+  /** Kept by the parent so the search survives watching a video. */
+  query: string;
+  onQueryChange: (query: string) => void;
+}) {
   const [library, setLibrary] = useState<VideoLibrary>({ dirs: [], files: [] });
   const [error, setError] = useState("");
 
@@ -44,7 +52,7 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
         label="Search videos"
         kind="search"
         value={query}
-        onChange={setQuery}
+        onChange={onQueryChange}
       />
       {!error && library.files.length > 0 && !matches.length && (
         <p>No matching videos.</p>

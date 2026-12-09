@@ -14,8 +14,13 @@ use url::Url;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+const API_BASE: &str = "https://api.themoviedb.org/3";
+const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w342";
+
 pub(super) struct Client {
     agent: ureq::Agent,
+    api_base: String,
+    image_base: String,
     key: String,
     next_request: Instant,
 }
@@ -122,6 +127,11 @@ impl Client {
     }
 
     fn with_key(key: Option<&str>) -> Option<Self> {
+        Self::with_base_urls(key, API_BASE, IMAGE_BASE)
+    }
+
+    /// Bases have no trailing slash. Tests point them at a local mock server.
+    fn with_base_urls(key: Option<&str>, api_base: &str, image_base: &str) -> Option<Self> {
         let key = key?.trim();
         if key.is_empty() {
             return None;
@@ -131,6 +141,8 @@ impl Client {
                 .timeout_global(Some(Duration::from_secs(8)))
                 .build()
                 .into(),
+            api_base: api_base.to_owned(),
+            image_base: image_base.to_owned(),
             key: key.to_owned(),
             next_request: Instant::now(),
         })
@@ -147,7 +159,7 @@ impl Client {
         path: &str,
         query: &[(&str, &str)],
     ) -> Result<T> {
-        let mut url = Url::parse(&format!("https://api.themoviedb.org/3{path}"))?;
+        let mut url = Url::parse(&format!("{}{path}", self.api_base))?;
         if !query.is_empty() {
             url.query_pairs_mut().extend_pairs(query.iter().copied());
         }
@@ -188,7 +200,7 @@ impl Client {
             self.pace();
             let bytes = self
                 .agent
-                .get(format!("https://image.tmdb.org/t/p/w342/{name}"))
+                .get(format!("{}/{name}", self.image_base))
                 .call()?
                 .body_mut()
                 .read_to_vec()?;

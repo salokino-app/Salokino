@@ -1,46 +1,96 @@
 use super::*;
 use crate::library::{Library, insert_source, list_media, recognise_source, scan};
-use std::collections::HashSet;
-use std::sync::Mutex;
-use ureq::{
-    Body, SendBody,
-    http::{Request, Response},
-    middleware::MiddlewareNext,
-};
 use wiremock::{
-    Match,
-    matchers::{method, path, query_param},
+    Mock, MockServer, ResponseTemplate,
+    matchers::{method, path, query_param, query_param_is_missing},
 };
 
-// Match the actual outgoing requests in the HTTP middleware, before opening a socket.
-fn fixture_client(
-    reply: impl Fn(&wiremock::Request) -> std::result::Result<Vec<u8>, ureq::Error>
-    + Send
-    + Sync
-    + 'static,
-) -> Client {
-    let mut client = Client::with_key(Some("fixture-key")).unwrap();
-    client.agent = ureq::Agent::config_builder()
-        .middleware(move |request: Request<SendBody>, _: MiddlewareNext| {
-            let (parts, _) = request.into_parts();
-            let request = wiremock::Request {
-                url: Url::parse(&parts.uri.to_string()).unwrap(),
-                method: parts.method,
-                headers: parts.headers,
-                body: vec![],
-            };
-            assert!(method("GET").matches(&request));
-            if request.url.host_str() == Some("api.themoviedb.org") {
-                assert!(query_param("api_key", "fixture-key").matches(&request));
-            } else {
-                assert_eq!(request.url.host_str(), Some("image.tmdb.org"));
-                assert!(request.url.query().is_none());
-            }
-            Ok(Response::new(Body::builder().data(reply(&request)?)))
-        })
-        .build()
-        .into();
-    client
+const POSTER: &str = "/t/p/w342/r1x5JGpyqZU8PYhbs4UcrO1Xb6x.jpg";
+const SERIES_POSTER: &str = "/t/p/w342/7WUHnWGx5OO145IRxPDUkQSh4C7.jpg";
+
+/// A real wiremock server. The blocking ureq calls run on the test thread
+/// while the server answers from its own thread.
+struct Api {
+    rt: tokio::runtime::Runtime,
+    server: MockServer,
+    fixture: serde_json::Value,
+}
+
+impl Api {
+    fn start() -> Self {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let server = rt.block_on(MockServer::start());
+        let fixture =
+            serde_json::from_str(include_str!("../../../tests/fixtures/tmdb.json")).unwrap();
+        Self {
+            rt,
+            server,
+            fixture,
+        }
+    }
+
+    fn client(&self) -> Client {
+        let uri = self.server.uri();
+        Client::with_base_urls(
+            Some("fixture-key"),
+            &format!("{uri}/3"),
+            &format!("{uri}/t/p/w342"),
+        )
+        .unwrap()
+    }
+
+    fn mount(&self, mock: Mock) {
+        self.rt.block_on(mock.mount(&self.server));
+    }
+
+    /// Serves a recorded fixture for one GET, checking the API key and the call count.
+    fn json(&self, route: &str, query: &[(&str, &str)], body: &str, calls: u64) {
+        let mut mock = Mock::given(method("GET"))
+            .and(path(format!("/3{route}")))
+            .and(query_param("api_key", "fixture-key"));
+        for (k, v) in query {
+            mock = mock.and(query_param(*k, *v));
+        }
+        let body = self.fixture[body].clone();
+        self.mount(
+            mock.respond_with(ResponseTemplate::new(200).set_body_json(body))
+                .expect(calls),
+        );
+    }
+
+    fn empty_search(&self, route: &str, query: &[(&str, &str)], calls: u64) {
+        let mut mock = Mock::given(method("GET")).and(path(format!("/3{route}")));
+        for (k, v) in query {
+            mock = mock.and(query_param(*k, *v));
+        }
+        self.mount(
+            mock.respond_with(
+                ResponseTemplate::new(200).set_body_raw(r#"{"results":[]}"#, "application/json"),
+            )
+            .expect(calls),
+        );
+    }
+
+    fn image(&self, route: &str, response: ResponseTemplate, calls: u64) {
+        self.mount(
+            Mock::given(method("GET"))
+                .and(path(route))
+                .and(query_param_is_missing("api_key"))
+                .respond_with(response)
+                .expect(calls),
+        );
+    }
+
+    /// Checks the expectations so far, then forgets the mocks.
+    fn verify_and_reset(&self) {
+        self.rt.block_on(async {
+            self.server.verify().await;
+            self.server.reset().await;
+        });
+    }
 }
 
 #[test]
@@ -81,44 +131,49 @@ fn scanned(names: &[&str]) -> (tempfile::TempDir, Library, i64) {
 
 #[test]
 fn recognises_movies_and_episodes_and_reuses_the_cache_on_rescan() {
-    let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../../../tests/fixtures/tmdb.json")).unwrap();
-    let seen = Mutex::new(HashSet::new());
-    let mut client = fixture_client(move |req| {
-        assert!(
-            seen.lock().unwrap().insert(req.url.clone()),
-            "duplicate download"
-        );
-        let body = if path("/3/search/movie").matches(req) {
-            if query_param("query", "Unlisted").matches(req) {
-                return Ok(br#"{"results":[]}"#.to_vec());
-            }
-            assert!(
-                query_param("year", "1986").matches(req)
-                    && query_param("query", "Aliens").matches(req)
-            );
-            "movie_search"
-        } else if path("/3/movie/679").matches(req) {
-            assert!(query_param("append_to_response", "release_dates").matches(req));
-            "movie"
-        } else if path("/3/search/tv").matches(req) {
-            assert!(query_param("query", "Game of Thrones").matches(req));
-            "series_search"
-        } else if path("/3/tv/1399").matches(req) {
-            assert!(query_param("append_to_response", "content_ratings").matches(req));
-            "series"
-        } else if path("/3/tv/1399/season/1/episode/1").matches(req) {
-            "episode"
-        } else {
-            assert!(matches!(
-                req.url.path(),
-                "/t/p/w342/r1x5JGpyqZU8PYhbs4UcrO1Xb6x.jpg"
-                    | "/t/p/w342/7WUHnWGx5OO145IRxPDUkQSh4C7.jpg"
-            ));
-            return Ok(b"poster".to_vec());
-        };
-        Ok(serde_json::to_vec(&fixture[body]).unwrap())
-    });
+    let api = Api::start();
+    // expect(1): the rescan after a restart must be served from the cache.
+    api.json(
+        "/search/movie",
+        &[("query", "Aliens"), ("year", "1986")],
+        "movie_search",
+        1,
+    );
+    api.json(
+        "/movie/679",
+        &[("append_to_response", "release_dates")],
+        "movie",
+        1,
+    );
+    api.empty_search(
+        "/search/movie",
+        &[("query", "Unlisted"), ("year", "2003")],
+        1,
+    );
+    api.json(
+        "/search/tv",
+        &[("query", "Game of Thrones")],
+        "series_search",
+        1,
+    );
+    api.json(
+        "/tv/1399",
+        &[("append_to_response", "content_ratings")],
+        "series",
+        1,
+    );
+    api.json("/tv/1399/season/1/episode/1", &[], "episode", 1);
+    api.image(
+        POSTER,
+        ResponseTemplate::new(200).set_body_bytes("poster"),
+        1,
+    );
+    api.image(
+        SERIES_POSTER,
+        ResponseTemplate::new(200).set_body_bytes("poster"),
+        1,
+    );
+    let mut client = api.client();
     let (_dir, library, id) = scanned(&[
         "Aliens (1986).mkv",
         "Game.of.Thrones.S01E01.mkv",
@@ -128,8 +183,8 @@ fn recognises_movies_and_episodes_and_reuses_the_cache_on_rescan() {
     recognise_source(&library, id, "FR", &mut client).unwrap();
     let library = Library::new(library.db_path.as_ref().clone());
     scan::scan_source(&mut library.open().unwrap(), id, &mut |_| {}).unwrap();
-    let mut offline = fixture_client(|_| panic!("unexpected download after restart"));
-    recognise_source(&library, id, "FR", &mut offline).unwrap();
+    let mut restarted = api.client();
+    recognise_source(&library, id, "FR", &mut restarted).unwrap();
     let items = list_media(&library, Some("video".into())).unwrap();
     assert_eq!(items.len(), 4);
     assert_eq!(items[3].title, "Unlisted (2003).mp4");
@@ -166,7 +221,17 @@ fn recognises_movies_and_episodes_and_reuses_the_cache_on_rescan() {
 
 #[test]
 fn service_failure_keeps_the_scanned_file_and_can_be_retried() {
-    let mut client = fixture_client(|_| Err(ureq::Error::StatusCode(429)));
+    let api = Api::start();
+    api.mount(
+        Mock::given(method("GET"))
+            .and(path("/3/search/movie"))
+            .and(query_param("api_key", "fixture-key"))
+            .and(query_param("query", "Arrival"))
+            .and(query_param("year", "2016"))
+            .respond_with(ResponseTemplate::new(429))
+            .expect(1),
+    );
+    let mut client = api.client();
     let (_dir, library, id) = scanned(&["Arrival (2016).mkv"]);
     assert!(recognise_source(&library, id, "US", &mut client).is_err());
     assert_eq!(
@@ -180,34 +245,57 @@ fn service_failure_keeps_the_scanned_file_and_can_be_retried() {
         .unwrap();
     assert_eq!(cached, 0);
 
-    let mut retry = fixture_client(|_| Ok(br#"{"results":[]}"#.to_vec()));
+    api.verify_and_reset();
+    api.empty_search(
+        "/search/movie",
+        &[("query", "Arrival"), ("year", "2016")],
+        1,
+    );
+    let mut retry = api.client();
     recognise_source(&library, id, "US", &mut retry).unwrap();
 }
 
 #[test]
 fn poster_timeout_preserves_text_and_retries_only_the_image() {
-    let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../../../tests/fixtures/tmdb.json")).unwrap();
-    let mut client = fixture_client(move |req| {
-        let body = match req.url.path() {
-            "/3/search/movie" => &fixture["movie_search"],
-            "/3/movie/679" => &fixture["movie"],
-            "/t/p/w342/r1x5JGpyqZU8PYhbs4UcrO1Xb6x.jpg" => {
-                return Err(ureq::Error::Timeout(ureq::Timeout::Global));
-            }
-            path => panic!("unexpected request: {path}"),
-        };
-        Ok(serde_json::to_vec(body).unwrap())
-    });
+    let api = Api::start();
+    api.json(
+        "/search/movie",
+        &[("query", "Aliens"), ("year", "1986")],
+        "movie_search",
+        1,
+    );
+    api.json(
+        "/movie/679",
+        &[("append_to_response", "release_dates")],
+        "movie",
+        1,
+    );
+    api.image(
+        POSTER,
+        ResponseTemplate::new(200)
+            .set_body_bytes("late")
+            .set_delay(Duration::from_secs(2)),
+        1,
+    );
+    let mut client = api.client();
+    client.agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_millis(300)))
+        .build()
+        .into();
     let (_dir, library, id) = scanned(&["Aliens (1986).mkv"]);
     assert!(recognise_source(&library, id, "US", &mut client).is_err());
     let movie = list_media(&library, None).unwrap().pop().unwrap();
     assert_eq!(movie.title, "Aliens");
     assert!(movie.poster_path.is_none());
-    let mut retry = fixture_client(|req| {
-        assert!(path("/t/p/w342/r1x5JGpyqZU8PYhbs4UcrO1Xb6x.jpg").matches(req));
-        Ok(b"poster".to_vec())
-    });
+
+    // The retry only asks for the image: the text responses are cached.
+    api.verify_and_reset();
+    api.image(
+        POSTER,
+        ResponseTemplate::new(200).set_body_bytes("poster"),
+        1,
+    );
+    let mut retry = api.client();
     recognise_source(&library, id, "US", &mut retry).unwrap();
     let movie = list_media(&library, None).unwrap().pop().unwrap();
     assert_eq!(fs::read(movie.poster_path.unwrap()).unwrap(), b"poster");

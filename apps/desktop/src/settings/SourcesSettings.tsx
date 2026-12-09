@@ -25,7 +25,17 @@ export function describeScan(event: ScanEvent, name: string): string {
   return `${name}: scanning, ${event.scanned} files found`;
 }
 
-export function SourcesSettings({ onBack }: { onBack: () => void }) {
+export function SourcesSettings({
+  onBack,
+  onAccessibilityTest,
+  focusTitle = true,
+}: {
+  onBack: () => void;
+  /** Opens the accessibility test screen; the button is hidden without it. */
+  onAccessibilityTest?: () => void;
+  /** False when coming back from another screen: the focus is restored instead. */
+  focusTitle?: boolean;
+}) {
   const [sources, setSources] = useState<Source[]>([]);
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
@@ -34,7 +44,9 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   // The screen replaced the one holding the focus: announce it by focusing its title.
-  useEffect(() => heading.current?.focus(), []);
+  useEffect(() => {
+    if (focusTitle) heading.current?.focus();
+  }, [focusTitle]);
 
   const refresh = useCallback(() => {
     librarySources()
@@ -91,6 +103,11 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
         Back
       </button>
       <AutoplaySetting />
+      {onAccessibilityTest && (
+        <button type="button" data-nav-id="a11y-test" onClick={onAccessibilityTest}>
+          Accessibility test screen
+        </button>
+      )}
       <form className="settings__form" onSubmit={add}>
         <label>
           Name

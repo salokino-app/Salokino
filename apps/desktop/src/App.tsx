@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Announcer } from "./Announcer";
 import { getAppInfo } from "./api/app";
 import { onPlayerState, playerSnapshot } from "./api/player";
@@ -14,6 +14,7 @@ import { NavScreen } from "./nav/NavScreen";
 import { focusElement } from "./nav/focus";
 import { titleFromPath } from "./player/format";
 import { PlayerScreen } from "./player/PlayerScreen";
+import { A11ySpike } from "./A11ySpike";
 import { SourcesSettings } from "./settings/SourcesSettings";
 import "./browse/browse.css";
 
@@ -30,6 +31,8 @@ function focus(selector: string) {
 function App() {
   const [page, setPage] = useState<Page>("Home");
   const [settings, setSettings] = useState(false);
+  const [a11y, setA11y] = useState(false);
+  const fromA11y = useRef(false);
   const [detail, setDetail] = useState<BrowseItem | null>(null);
   const [season, setSeason] = useState<number | null>(null);
   const [playing, setPlaying] = useState<{ path: string; title: string; fromStart?: boolean; attached?: boolean } | null>(null);
@@ -124,7 +127,8 @@ function App() {
   const preview = items.find(item => item.id === previewId) ?? continuing[0] ?? items[0];
   const open = (item: BrowseItem) => { setSeason(item.season); setDetail(item); };
   const play = (item: BrowseItem, fromStart = false) => setPlaying({ path: item.path, title: item.title, fromStart });
-  const closeSettings = () => { setSettings(false); refresh(); };
+  const closeSettings = () => { fromA11y.current = false; setSettings(false); setA11y(false); refresh(); };
+  const leaveA11y = () => setA11y(false);
   const screenName = detail ? "detail-" + (detail.seriesId ?? detail.id) : page;
   function back() {
     const target = document.activeElement as HTMLElement | null;
@@ -157,8 +161,12 @@ function App() {
     `${page}, ${library ? (page === "Films" ? films.length : series.length) : count} results` : page;
 
   return <main className="browse-app" role="application" aria-label="Media centre">
-    {settings ? <NavScreen key="settings" name="settings" onBack={closeSettings} className="browse">
-      <SourcesSettings onBack={closeSettings} />
+    {settings && a11y ? <NavScreen key="a11y" name="a11y" onBack={leaveA11y} className="browse">
+      <button type="button" data-nav-id="a11y-back" onClick={leaveA11y}>Back</button>
+      <A11ySpike />
+    </NavScreen> : settings ? <NavScreen key="settings" name="settings" onBack={closeSettings} className="browse">
+      <SourcesSettings onBack={closeSettings} focusTitle={!fromA11y.current}
+        onAccessibilityTest={() => { fromA11y.current = true; setA11y(true); }} />
     </NavScreen> : <NavScreen key={screenName} name={screenName} onBack={back} className="browse">
       {detail ? <Detail item={detail} catalog={items} season={season} onSeason={setSeason}
         progress={progress} recent={recentPaths} onPlay={play} onBack={() => setDetail(null)} /> : <>

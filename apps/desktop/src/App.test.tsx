@@ -76,6 +76,19 @@ it("opens Sources from an empty Home and restores the opener on Back", async () 
   expect(button("Settings")).toHaveFocus();
 });
 
+it("opens the accessibility test screen from Settings and restores its button on Back", async () => {
+  render(<App />);
+  activate(button("Settings"));
+  activate(button("Accessibility test screen"));
+  expect(screen.getByRole("heading", { name: "Library" })).toBeVisible();
+  back();
+  expect(screen.getByRole("heading", { name: "Sources" })).toBeVisible();
+  expect(button("Accessibility test screen")).toHaveFocus();
+  activate(button("Accessibility test screen"));
+  activate(button("Back"));
+  expect(button("Accessibility test screen")).toHaveFocus();
+});
+
 it("keeps the filtered grid, play button and library selection on return", async () => {
   render(<App />);
   activate(button("Films"));

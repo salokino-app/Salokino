@@ -12,7 +12,7 @@ A 5 to 10 minute tour of what Salokino does today, on Linux with a keyboard only
 ## Get the demo videos
 
 ```sh
-scripts/demo-setup.sh              # films and Caminandes episodes into ~/Videos/salokino-demo (about 1.7 GB)
+scripts/demo-setup.sh              # films and Caminandes episodes into salokino-demo in your videos folder (about 1.7 GB)
 scripts/demo-setup.sh --offline    # no download: small synthetic videos with the same names (needs ffmpeg)
 ```
 
@@ -30,7 +30,7 @@ Then start the app: `pnpm desktop:dev` (the first build takes a few minutes).
 
 The app is driven with the arrow keys, Enter to activate and Esc (or Backspace) to go back.
 
-1. **Add the library.** Home is empty. Choose "Add a source" (or Settings, then Choose folder), pick `~/Videos/salokino-demo`, then Add. The scan starts and reports its progress.
+1. **Add the library.** Home is empty. Choose "Add a source" (or Settings, then Choose folder), pick the `salokino-demo` folder in your videos folder (the script prints it), then Add. The scan starts and reports its progress.
 2. **Recognition.** With `TMDB_API_KEY`, titles, years and posters appear as the files are recognized. Two names give no hint of the film: `film_01.mp4` and `video-final-v2.mkv` may stay unidentified.
 3. **Home.** The preview at the top follows the focused tile. Move down through the rows: Continue watching, Recently added, Films, Series.
 4. **Films and Series tabs.** From the tab bar, open Films. Use the filter bar (Genre, Year, Source, Sort, Show) and change the sort. Series groups the Caminandes episodes into one tile.

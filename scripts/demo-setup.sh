@@ -3,7 +3,8 @@
 #
 # Usage: scripts/demo-setup.sh [--offline] [--manifest FILE] [target-dir]
 #
-#   target-dir   where the videos go (default: ~/Videos/salokino-demo)
+#   target-dir   where the videos go (default: salokino-demo in the user's
+#                videos folder, e.g. ~/Videos or ~/Vidéos)
 #   --offline    no download: generate small synthetic videos with ffmpeg under
 #                the same names (films/..., series/Caminandes/...), so the demo
 #                works without the 2 GB download
@@ -33,7 +34,9 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 manifest="$here/demo-library/manifest.json"
-target="$HOME/Videos/salokino-demo"
+videos="$(xdg-user-dir VIDEOS 2>/dev/null || true)"
+[ -n "$videos" ] && [ "$videos" != "$HOME" ] || videos="$HOME/Videos"
+target="$videos/salokino-demo"
 offline=0
 tests=1
 

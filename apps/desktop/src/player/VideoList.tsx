@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { libraryMedia, onLibraryScan, type MediaItem } from "../api/library";
 import { playerVideos, type VideoLibrary } from "../api/player";
 import { titleFromPath } from "./format";
@@ -24,17 +24,30 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
       .catch((reason: unknown) => setLibraryError(String(reason)));
   }, []);
 
+  // Only the latest request may update the list: an older Refresh that
+  // finishes last, or one that finishes after unmount, is ignored.
+  const request = useRef(0);
+
   const refresh = useCallback(() => {
+    const id = ++request.current;
     playerVideos()
       .then((videos) => {
+        if (id !== request.current) return;
         setLibrary(videos);
         setError("");
       })
-      .catch((reason: unknown) => setError(String(reason)));
+      .catch((reason: unknown) => {
+        if (id === request.current) setError(String(reason));
+      });
     refreshLibrary();
   }, [refreshLibrary]);
 
-  useEffect(refresh, [refresh]);
+  useEffect(() => {
+    refresh();
+    return () => {
+      request.current++;
+    };
+  }, [refresh]);
 
   // A finished scan changes what the library holds.
   useEffect(() => {

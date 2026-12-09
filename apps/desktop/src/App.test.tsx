@@ -51,9 +51,13 @@ describe("App", () => {
   it("moves the focus to the Sources heading, then back to Settings", async () => {
     render(<App />);
     await screen.findByText("Placeholder 0.1.0");
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
+    fireEvent.click(document.activeElement!);
     expect(screen.getByRole("heading", { name: "Sources" })).toHaveFocus();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(screen.getByRole("button", { name: "Back" })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.getByRole("button", { name: "Settings" })).toHaveFocus();
   });
 });

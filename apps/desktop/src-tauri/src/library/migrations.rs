@@ -31,7 +31,26 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX media_file_kind ON media_file (kind, path);
     ",
-    // Playback migration. Append after recognition when rebasing on #28.
+    // Version 2: provisional recognition and offline metadata.
+    "
+    CREATE TABLE media_metadata (
+        file_id INTEGER PRIMARY KEY REFERENCES media_file (id) ON DELETE CASCADE,
+        tmdb_id INTEGER NOT NULL,
+        media_type TEXT NOT NULL CHECK (media_type IN ('movie', 'episode')),
+        title TEXT NOT NULL,
+        year INTEGER,
+        summary TEXT,
+        age_rating INTEGER CHECK (age_rating IN (0, 7, 12, 16, 18)),
+        certification TEXT,
+        certification_region TEXT,
+        poster_name TEXT
+    );
+    CREATE TABLE tmdb_response (
+        request TEXT PRIMARY KEY,
+        body TEXT NOT NULL
+    );
+    ",
+    // Version 3: playback profile, progress and history.
     "
     CREATE TABLE playback_profile (
         id INTEGER PRIMARY KEY,
@@ -107,6 +126,44 @@ mod tests {
         assert_eq!(version, MIGRATIONS.len() as i64);
         conn.execute("INSERT INTO source (name, path) VALUES ('a', '/a')", [])
             .unwrap();
+    }
+
+    #[test]
+    fn upgrading_v1_keeps_scanned_files_and_cascades_metadata_deletions() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute_batch(
+            "INSERT INTO source (name,path) VALUES ('Films','/films');
+            INSERT INTO media_file (source_id,path,kind,size_bytes,modified_at)
+            VALUES (1,'Arrival (2016).mkv','video',42,'2026-01-01T00:00:00Z');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        conn.execute("INSERT INTO media_metadata(file_id,tmdb_id,media_type,title) VALUES (1,329865,'movie','Arrival')", []).unwrap();
+        conn.execute("DELETE FROM source WHERE id=1", []).unwrap();
+        let remaining: i64 = conn
+            .query_row("SELECT count(*) FROM media_metadata", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(remaining, 0);
+    }
+
+    #[test]
+    fn upgrading_a_recognition_database_adds_playback_tables() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.execute_batch(MIGRATIONS[1]).unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 3);
+        conn.query_row("SELECT count(*) FROM watch_progress", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap();
     }
 
     #[test]

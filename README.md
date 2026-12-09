@@ -37,6 +37,10 @@ pnpm format         # rewrite files with Oxfmt + rustfmt
 
 `pnpm lint` needs the Rust toolchain, Node.js with pnpm, JDK 25, and the Android SDK packages listed in [Set up the Android tools](#set-up-the-android-tools). The JavaScript and Rust checks run without the Android SDK. See [ADR-024](docs/adr/024-javascript-linting-and-formatting-with-oxc.md) for the tool choice.
 
+## Continuous integration
+
+Every pull request to `main` and every push to `main` runs `pnpm lint` and `pnpm test` on Linux and Windows, and uploads the Android debug APK as the `android-debug-apk` artifact. See [ADR-014](docs/adr/014-ci-and-package-delivery.md).
+
 ## Desktop app
 
 The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr/001-desktop-framework.md)).

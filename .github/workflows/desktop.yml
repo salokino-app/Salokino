@@ -24,26 +24,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  frontend:
-    name: Frontend checks
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint:format
-      - run: pnpm --filter desktop-app lint
-      - run: pnpm --filter desktop-app typecheck
-      - run: pnpm --filter desktop-app test
-      - run: pnpm --filter desktop-app build
-
   package:
     name: Package (${{ matrix.name }})
-    needs: frontend
     strategy:
       fail-fast: false
       matrix:

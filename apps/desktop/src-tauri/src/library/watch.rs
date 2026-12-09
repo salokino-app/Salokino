@@ -224,44 +224,153 @@ fn natural(a: &str, b: &str) -> Ordering {
     x.len().cmp(&y.len()).then(a.cmp(b))
 }
 
-type Folders = HashMap<std::path::PathBuf, Vec<String>>;
+/// What a video is, from #28: a film, an episode of a series, or unknown.
+enum Kind {
+    Film,
+    Episode {
+        series: String,
+        season: u16,
+        number: u16,
+    },
+    Other,
+}
 
-fn video_folders(lib: &Library) -> Result<Folders, String> {
-    let mut files: Vec<String> = super::list_media(lib, Some("video".into()))?
-        .into_iter()
-        .map(|m| m.path)
-        .collect();
-    for dir in crate::player::video_dirs().unwrap_or_default() {
-        files.extend(crate::player::list_files(&dir));
-    }
-    let mut folders = Folders::new();
-    for path in files {
-        if let Some(folder) = Path::new(&path).parent() {
-            folders.entry(folder.into()).or_default().push(path);
+struct Catalog {
+    kinds: HashMap<String, Kind>,
+    /// Episodes of each series, by season then episode number.
+    series: HashMap<String, Vec<(u16, u16, String)>>,
+    /// Files #28 cannot parse, by folder in natural order.
+    folders: HashMap<std::path::PathBuf, Vec<String>>,
+}
+
+fn video_folders(lib: &Library) -> Result<Catalog, String> {
+    let mut found: HashMap<String, Option<String>> = HashMap::new();
+    {
+        let conn = lib.open()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT s.path,m.path,d.media_type FROM media_file m
+                JOIN source s ON s.id=m.source_id
+                LEFT JOIN media_metadata d ON d.file_id=m.id WHERE m.kind='video'",
+            )
+            .map_err(sql)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .map_err(sql)?;
+        for row in rows {
+            let (root, relative, media_type) = row.map_err(sql)?;
+            found.insert(
+                Path::new(&root).join(relative).display().to_string(),
+                media_type,
+            );
         }
     }
-    for paths in folders.values_mut() {
-        paths.sort_by(|a, b| natural(a, b));
-        paths.dedup();
+    for dir in crate::player::video_dirs().unwrap_or_default() {
+        for path in crate::player::list_files(&dir) {
+            found.entry(path).or_default();
+        }
     }
-    Ok(folders)
+    let mut catalog = Catalog {
+        kinds: HashMap::new(),
+        series: HashMap::new(),
+        folders: HashMap::new(),
+    };
+    for (path, media_type) in found {
+        let kind = match (
+            super::filename::parse(Path::new(&path)),
+            media_type.as_deref(),
+        ) {
+            (_, Some("movie")) | (Some(super::filename::Name::Film { .. }), _) => Kind::Film,
+            (
+                Some(super::filename::Name::Episode {
+                    title,
+                    season,
+                    episode,
+                }),
+                _,
+            ) => Kind::Episode {
+                series: title.to_lowercase(),
+                season,
+                number: episode,
+            },
+            (None, _) => Kind::Other,
+        };
+        match &kind {
+            Kind::Episode {
+                series,
+                season,
+                number,
+            } => catalog.series.entry(series.clone()).or_default().push((
+                *season,
+                *number,
+                path.clone(),
+            )),
+            Kind::Other => {
+                if let Some(folder) = Path::new(&path).parent() {
+                    catalog
+                        .folders
+                        .entry(folder.into())
+                        .or_default()
+                        .push(path.clone());
+                }
+            }
+            Kind::Film => {}
+        }
+        catalog.kinds.insert(path, kind);
+    }
+    for episodes in catalog.series.values_mut() {
+        episodes.sort_by(|a, b| {
+            (a.0, a.1)
+                .cmp(&(b.0, b.1))
+                .then_with(|| natural(&a.2, &b.2))
+        });
+    }
+    for paths in catalog.folders.values_mut() {
+        paths.sort_by(|a, b| natural(a, b));
+    }
+    Ok(catalog)
 }
 
-/// Replace this folder grouping and order with #28 series/season/episode identity.
-fn siblings<'a>(folders: &'a Folders, path: &str) -> &'a [String] {
-    Path::new(path)
-        .parent()
-        .and_then(|p| folders.get(p))
-        .map(Vec::as_slice)
-        .unwrap_or_default()
+/// Identity shared by the files that follow each other: a series, or a folder
+/// of files #28 cannot parse. Films and lone files have none.
+fn series_of(catalog: &Catalog, path: &str) -> Option<String> {
+    match catalog.kinds.get(path)? {
+        Kind::Film => None,
+        Kind::Episode { series, .. } => Some(format!("series:{series}")),
+        Kind::Other => {
+            let folder = Path::new(path).parent()?;
+            (catalog.folders.get(folder)?.len() > 1).then(|| format!("folder:{}", folder.display()))
+        }
+    }
 }
-fn next_episode<'a>(folders: &'a Folders, path: &str) -> Option<&'a str> {
-    let items = siblings(folders, path);
-    items
-        .iter()
-        .position(|p| p == path)
-        .and_then(|i| items.get(i + 1))
-        .map(String::as_str)
+
+/// The episode after this one: next number, then the next season; specials
+/// (season 0) are never picked, and a film has none.
+fn next_episode<'a>(catalog: &'a Catalog, path: &str) -> Option<&'a str> {
+    match catalog.kinds.get(path)? {
+        Kind::Film => None,
+        Kind::Episode {
+            series,
+            season,
+            number,
+        } => catalog
+            .series
+            .get(series)?
+            .iter()
+            .find(|(s, n, p)| *s > 0 && (*s, *n) > (*season, *number) && p != path)
+            .map(|(_, _, p)| p.as_str()),
+        Kind::Other => {
+            let items = catalog.folders.get(Path::new(path).parent()?)?;
+            let index = items.iter().position(|p| p == path)?;
+            items.get(index + 1).map(String::as_str)
+        }
+    }
 }
 
 pub fn autoplay_candidate(
@@ -323,10 +432,12 @@ fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(sql)?;
     let folders = video_folders(lib)?;
-    let mut series = HashSet::new();
+    let mut series: HashSet<String> = HashSet::new();
     let mut continue_watching = Vec::new();
     for p in &progress {
-        if siblings(&folders, &p.path).len() > 1 && !series.insert(Path::new(&p.path).parent()) {
+        if let Some(group) = series_of(&folders, &p.path)
+            && !series.insert(group)
+        {
             continue;
         }
         let candidate = if p.finished {
@@ -474,5 +585,56 @@ mod tests {
         conn.execute("DELETE FROM source", []).unwrap();
         s.save(&lib, true).unwrap();
         assert!(watch_view(&lib, 1).unwrap().progress.is_empty());
+    }
+
+    #[test]
+    fn next_episode_follows_seasons_skips_specials_and_ignores_films() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::new(dir.path().join("library.db"));
+        let conn = lib.open().unwrap();
+        let root = dir.path().to_str().unwrap();
+        conn.execute("INSERT INTO source(name,path) VALUES ('TV',?)", [root])
+            .unwrap();
+        let names = [
+            "Show/Season 1/Show.S01E09.mkv",
+            "Show/Season 1/Show.S01E10.mkv",
+            "Show/Season 2/Show.S02E01.mkv",
+            "Show/Season 0/Show.S00E01.mkv",
+            "Arrival (2016).mkv",
+            "Arrival (2016) Extended.mkv",
+        ];
+        for name in names {
+            let file = dir.path().join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, []).unwrap();
+            conn.execute("INSERT INTO media_file(source_id,path,kind,size_bytes,modified_at) VALUES (1,?,'video',0,'')",[name]).unwrap();
+        }
+        conn.execute("INSERT INTO media_metadata(file_id,tmdb_id,media_type,title) VALUES (5,1,'movie','Arrival')", []).unwrap();
+        let path = |n: &str| dir.path().join(n).display().to_string();
+        let catalog = video_folders(&lib).unwrap();
+        let next = |n: &str| next_episode(&catalog, &path(n)).map(str::to_owned);
+        assert_eq!(
+            next("Show/Season 1/Show.S01E09.mkv"),
+            Some(path("Show/Season 1/Show.S01E10.mkv"))
+        );
+        assert_eq!(
+            next("Show/Season 1/Show.S01E10.mkv"),
+            Some(path("Show/Season 2/Show.S02E01.mkv"))
+        );
+        assert_eq!(next("Show/Season 2/Show.S02E01.mkv"), None);
+        assert_eq!(
+            next("Show/Season 0/Show.S00E01.mkv"),
+            Some(path("Show/Season 1/Show.S01E09.mkv"))
+        );
+        assert_eq!(next("Arrival (2016).mkv"), None);
+        assert_eq!(next("Arrival (2016) Extended.mkv"), None);
+        let id: Option<i64> = conn
+            .query_row(
+                "SELECT file_id FROM playback_item WHERE id=?",
+                [playback_item(&conn, &path("Arrival (2016).mkv")).unwrap()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(id, Some(5));
     }
 }

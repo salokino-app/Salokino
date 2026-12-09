@@ -29,6 +29,9 @@ pub fn run() {
             library::library_media,
             library::browse::library_browse,
             library::library_poster,
+            player::player_tracks,
+            player::player_set_audio_track,
+            player::player_set_subtitle_track,
             speech::announce,
         ])
         .setup(|app| {

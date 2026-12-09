@@ -5,6 +5,7 @@
 #[cfg(target_os = "linux")]
 mod linux;
 mod playback;
+mod tracks;
 
 use std::{
     path::{Path, PathBuf},
@@ -17,14 +18,19 @@ use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tracks::{LoadState, RawTrack, TrackKind, TrackStatus, Tracks};
 
 /// Event emitted when an observed playback property changes.
 pub const PLAYER_STATE_EVENT: &str = "player-state";
 
 /// Holds the libmpv instance once it has been attached to the main window.
 #[derive(Default)]
-pub struct Player(Mutex<Option<Arc<Mpv>>>, Mutex<playback::Playback>);
+pub struct Player(
+    Mutex<Option<Arc<Mpv>>>,
+    Mutex<playback::Playback>,
+    Arc<Mutex<LoadState>>,
+);
 
 #[derive(Clone, Serialize)]
 pub struct UpNext {
@@ -46,6 +52,9 @@ pub enum PlayerState {
     Duration(f64),
     Filename(String),
     Idle(bool),
+    /// The audio and subtitle tracks changed (the object of the remote API's
+    /// `GET /playback/tracks`).
+    Tracks(Tracks),
     /// mpv started a new file. Errors received before it belong to the
     /// previous file, so the interface ignores them until it sees this.
     Started,
@@ -92,6 +101,9 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         // to yt-dlp when it is installed.
         init.set_option("ytdl", "no")?;
         init.set_option("idle", "yes")?;
+        // subtitle files next to the video are added by `add_subtitle_files`,
+        // so they are listed once and named by their language.
+        init.set_option("sub-auto", "no")?;
         // The React interface handles all input and on-screen controls.
         init.set_option("input-default-bindings", "no")?;
         init.set_option("input-vo-keyboard", "no")?;
@@ -107,6 +119,10 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         ("duration", Format::Double),
         ("filename", Format::String),
         ("idle-active", Format::Flag),
+        // Any change to the tracks or to the selection refreshes the menu.
+        ("track-list", Format::String),
+        ("aid", Format::String),
+        ("sid", Format::String),
     ]
     .into_iter()
     .enumerate()
@@ -117,7 +133,11 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
 
     let events = Arc::clone(&mpv);
     let app_handle = app.clone();
+    let shared = Arc::clone(&app.state::<Player>().2);
     thread::spawn(move || {
+        // Tracks are only read once the file is loaded: before that mpv
+        // reports the previous file's list or an empty one.
+        let load = shared;
         loop {
             let event = events.wait_event(0.25);
             let player = app_handle.state::<Player>();
@@ -136,18 +156,57 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                         ("time-pos", PropertyData::Double(v)) => PlayerState::TimePos(v),
                         ("duration", PropertyData::Double(v)) => PlayerState::Duration(v),
                         ("filename", PropertyData::Str(v)) => PlayerState::Filename(v.to_owned()),
-                        ("idle-active", PropertyData::Flag(v)) => PlayerState::Idle(v),
+                        ("idle-active", PropertyData::Flag(v)) => {
+                            if v {
+                                load.lock().unwrap().status = TrackStatus::Idle;
+                                let _ = app_handle.emit(
+                                    PLAYER_STATE_EVENT,
+                                    PlayerState::Tracks(Tracks::empty(TrackStatus::Idle)),
+                                );
+                            }
+                            PlayerState::Idle(v)
+                        }
+                        ("track-list" | "aid" | "sid", _) => {
+                            if load.lock().unwrap().status == TrackStatus::Ready {
+                                let _ = app_handle.emit(
+                                    PLAYER_STATE_EVENT,
+                                    PlayerState::Tracks(read_tracks(&events)),
+                                );
+                            }
+                            continue;
+                        }
                         _ => continue,
                     };
                     if playback.current() {
                         let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
                     }
                 }
+                Some(Ok(Event::FileLoaded)) => {
+                    // A late event of the previous file must not add its
+                    // subtitles to the one being opened.
+                    let loaded = events.get_property::<String>("path").unwrap_or_default();
+                    let add = load.lock().unwrap().file_loaded(&loaded);
+                    if let Some(add) = add {
+                        if add {
+                            add_subtitle_files(&events, &loaded);
+                            load.lock().unwrap().subtitles_added(&loaded);
+                        }
+                        let _ = app_handle.emit(
+                            PLAYER_STATE_EVENT,
+                            PlayerState::Tracks(read_tracks(&events)),
+                        );
+                    }
+                }
                 // mpv sends start-file before anything else about a file,
                 // including its error, and handles loadfile commands in order.
                 Some(Ok(Event::StartFile)) => {
                     playback.started();
+                    load.lock().unwrap().status = TrackStatus::Loading;
                     if playback.current() {
+                        let _ = app_handle.emit(
+                            PLAYER_STATE_EVENT,
+                            PlayerState::Tracks(Tracks::empty(TrackStatus::Loading)),
+                        );
                         let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Started);
                     }
                 }
@@ -227,8 +286,17 @@ pub fn detach(app: &AppHandle) {
 // library check is a single indexed lookup, cheap enough for that thread.
 #[tauri::command]
 pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Result<(), String> {
+    let shared = Arc::clone(&app.state::<Player>().2);
     with_playback(&app, |p, l, m| {
-        p.load(&app, l, m, &path, from_start.unwrap_or(false))
+        // A choice made in the previous video must not carry over.
+        let _ = m.set_property("aid", "auto");
+        let _ = m.set_property("sid", "auto");
+        let previous = shared.lock().unwrap().replace_with(&path);
+        let loaded = p.load(&app, l, m, &path, from_start.unwrap_or(false));
+        if loaded.is_err() {
+            *shared.lock().unwrap() = previous;
+        }
+        loaded
     })
 }
 
@@ -253,6 +321,44 @@ pub(crate) fn switch_active_profile(app: &AppHandle, id: i64) -> Result<(), Stri
     with_playback(app, |p, l, m| p.switch_profile(app, l, m, id))
 }
 
+/// Reads mpv's `track-list` into the state sent to the interface.
+fn read_tracks(mpv: &Mpv) -> Tracks {
+    let count: i64 = mpv.get_property("track-list/count").unwrap_or(0);
+    let raw: Vec<RawTrack> = (0..count)
+        .filter_map(|i| {
+            let field = |name: &str| mpv.get_property::<String>(&format!("track-list/{i}/{name}"));
+            Some(RawTrack {
+                kind: field("type").ok()?,
+                id: field("id").ok()?.parse().ok()?,
+                lang: field("lang").ok(),
+                title: field("title").ok(),
+                selected: mpv
+                    .get_property::<bool>(&format!("track-list/{i}/selected"))
+                    .unwrap_or(false),
+            })
+        })
+        .collect();
+    tracks::parse_track_list(&raw)
+}
+
+/// Adds the subtitle files named like the playing video as subtitle tracks.
+fn add_subtitle_files(mpv: &Mpv, video: &str) {
+    for file in tracks::find_subtitle_files(Path::new(video)) {
+        let path = file.path.display().to_string();
+        // Named by its language and kind when the file name gives them, else
+        // by the file name. mpv would otherwise title it with part of the name.
+        let lang = file.lang.unwrap_or_default();
+        let title = match file.marker {
+            Some(marker) => marker,
+            None if lang.is_empty() => &file.title,
+            None => &lang,
+        };
+        if let Err(error) = mpv.command("sub-add", &[&path, "auto", title, &lang]) {
+            eprintln!("subtitles {path} could not be added: {error}");
+        }
+    }
+}
+
 /// Pauses or resumes playback.
 #[tauri::command]
 pub fn player_toggle_pause(app: AppHandle) -> Result<(), String> {
@@ -271,6 +377,58 @@ pub fn player_seek(app: AppHandle, seconds: f64) -> Result<(), String> {
         mpv.command("seek", &[&seconds.to_string(), "relative+exact"])
             .map_err(|e| e.to_string())
     })
+}
+
+fn with_mpv<T>(
+    player: &State<Player>,
+    f: impl FnOnce(&Mpv) -> libmpv2::Result<T>,
+) -> Result<T, String> {
+    let guard = player.0.lock().unwrap();
+    let mpv = guard.as_ref().ok_or("player is not attached")?;
+    f(mpv).map_err(|e| e.to_string())
+}
+
+/// Returns the audio and subtitle tracks of the current file.
+#[tauri::command]
+pub fn player_tracks(player: State<Player>) -> Result<Tracks, String> {
+    with_mpv(&player, |mpv| Ok(current_tracks(&player, mpv)))
+}
+
+fn current_tracks(player: &Player, mpv: &Mpv) -> Tracks {
+    let status = player.2.lock().unwrap().status;
+    tracks::tracks_for(status, || read_tracks(mpv))
+}
+
+/// Switches the audio track without restarting playback.
+#[tauri::command]
+pub fn player_set_audio_track(player: State<Player>, track_id: String) -> Result<(), String> {
+    let list = current_tracks_checked(&player)?.audio_tracks;
+    let id = tracks::resolve(&list, TrackKind::Audio, &track_id)?;
+    with_mpv(&player, |mpv| mpv.set_property("aid", id))
+}
+
+/// Switches the subtitles without restarting playback; `None` turns them off.
+#[tauri::command]
+pub fn player_set_subtitle_track(
+    player: State<Player>,
+    track_id: Option<String>,
+) -> Result<(), String> {
+    let list = current_tracks_checked(&player)?.subtitle_tracks;
+    let Some(track_id) = track_id else {
+        return with_mpv(&player, |mpv| mpv.set_property("sid", "no"));
+    };
+    let id = tracks::resolve(&list, TrackKind::Subtitle, &track_id)?;
+    with_mpv(&player, |mpv| mpv.set_property("sid", id))
+}
+
+/// The tracks, refused while no file is loaded (`invalid_state` in the API).
+fn current_tracks_checked(player: &State<Player>) -> Result<Tracks, String> {
+    let tracks = with_mpv(player, |mpv| Ok(current_tracks(player, mpv)))?;
+    if tracks.status == TrackStatus::Ready {
+        Ok(tracks)
+    } else {
+        Err("no file is loaded".into())
+    }
 }
 
 /// Stops playback and unloads the file.
@@ -311,6 +469,10 @@ pub fn player_snapshot(app: AppHandle) -> Result<Vec<PlayerState>, String> {
         if let Ok(v) = mpv.get_property("time-pos") {
             states.push(PlayerState::TimePos(v));
         }
+        states.push(PlayerState::Tracks(current_tracks(
+            &app.state::<Player>(),
+            mpv,
+        )));
         Ok(states)
     })
 }

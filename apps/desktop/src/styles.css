@@ -322,3 +322,44 @@ body {
 .player__next button:focus-visible {
   outline: 3px solid #ffd54a;
 }
+
+.track-menu {
+  position: absolute;
+  right: 32px;
+  bottom: 160px;
+  min-width: 280px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 85%);
+  color: #fff;
+}
+
+.track-menu__title {
+  margin: 8px 0 4px;
+  font-weight: 700;
+}
+
+.track-menu__item {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.track-menu__item:focus-visible {
+  border-color: #fff;
+  background: rgb(255 255 255 / 20%);
+  outline: none;
+}
+
+.track-menu__hint {
+  margin: 12px 0 0;
+  opacity: 0.8;
+}

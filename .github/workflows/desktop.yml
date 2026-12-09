@@ -11,6 +11,7 @@ on:
       - "pnpm-workspace.yaml"
       - ".npmrc"
       - "rust-toolchain.toml"
+      - "scripts/setup-libmpv.ps1"
       - ".github/workflows/desktop.yml"
   push:
     branches: [main]
@@ -25,9 +26,9 @@ jobs:
     name: Frontend checks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -43,7 +44,9 @@ jobs:
       matrix:
         include:
           - name: Linux AppImage
-            os: ubuntu-22.04
+            # libmpv2 needs the client API 2 (mpv 0.35+); Ubuntu 22.04 only
+            # has mpv 0.34 (libmpv.so.1), which fails with VersionMismatch.
+            os: ubuntu-24.04
             bundle: appimage
             artifact: target/release/bundle/appimage/*.AppImage
           - name: Windows NSIS
@@ -52,14 +55,14 @@ jobs:
             artifact: target/release/bundle/nsis/*-setup.exe
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libmpv-dev
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -67,6 +70,11 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Set up libmpv (Windows)
+        if: runner.os == 'Windows'
+        run: powershell -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: pnpm install --frozen-lockfile
       # tauri::generate_context! needs the built frontend before Clippy runs.
       - run: pnpm --filter desktop-app build
@@ -78,8 +86,17 @@ jobs:
           cargo clippy --workspace --locked -- -D warnings
       - name: Build installer
         run: pnpm --filter desktop-app tauri build --bundles ${{ matrix.bundle }}
-      - uses: actions/upload-artifact@v4
+      - name: Check the AppImage ships libmpv.so.2
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$GITHUB_WORKSPACE"/target/release/bundle/appimage/*.AppImage --appimage-extract > /dev/null
+          test -e squashfs-root/usr/lib/libmpv.so.2
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.bundle }}
           path: ${{ matrix.artifact }}
           if-no-files-found: error
+          # Installers weigh up to 130 MB; keeping them 90 days fills the
+          # repository's artifact quota and later uploads fail.
+          retention-days: 7

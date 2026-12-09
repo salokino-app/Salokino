@@ -4,6 +4,7 @@ import { VideoList } from "./VideoList";
 import * as library from "../api/library";
 import type { ScanEvent } from "../api/library";
 
+let emitMetadata = () => {};
 let emitScan: (event: ScanEvent) => void = () => {};
 
 vi.mock("../api/player", () => ({
@@ -13,13 +14,18 @@ vi.mock("../api/player", () => ({
 }));
 
 vi.mock("../api/library", () => ({
+  onLibraryMetadata: vi.fn((handler: () => void) => {
+    emitMetadata = handler;
+    return Promise.resolve(() => {});
+  }),
+  libraryPoster: vi.fn(() => Promise.resolve(new ArrayBuffer(4))),
   onLibraryScan: vi.fn((handler: (event: ScanEvent) => void) => {
     emitScan = handler;
     return Promise.resolve(() => {});
   }),
   libraryMedia: vi.fn(() =>
     Promise.resolve([
-      { id: 1, sourceId: 1, path: "/media/Films/Big Buck Bunny.mp4", kind: "video", sizeBytes: 1 },
+      { id: 1, sourceId: 1, path: "/media/Films/Big Buck Bunny.mp4", kind: "video", title: "Big Buck Bunny", sizeBytes: 1 },
     ]),
   ),
 }));
@@ -47,6 +53,33 @@ describe("VideoList", () => {
     expect(library.libraryMedia).toHaveBeenCalledTimes(calls);
     act(() => emitScan({ sourceId: 1, state: "done", scanned: 1, report: null, message: null }));
     expect(library.libraryMedia).toHaveBeenCalledTimes(calls + 1);
+  });
+
+  it("replaces a filename with cached metadata after recognition", async () => {
+    const file = {
+      id: 8, sourceId: 1, path: "/media/Films/Arrival (2016).mkv", kind: "video" as const,
+      sizeBytes: 123, title: "Arrival (2016).mkv", year: null, summary: null,
+      ageRating: null, certification: null, certificationRegion: null, posterPath: null,
+    };
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:local-poster") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    vi.mocked(library.libraryMedia).mockResolvedValueOnce([file]);
+    const { unmount } = render(<VideoList onPlay={() => {}} />);
+    await screen.findByText(file.title);
+    vi.mocked(library.libraryMedia).mockResolvedValueOnce([{
+      ...file, title: "Arrival", year: 2016, summary: "A linguist makes first contact.",
+      ageRating: 12, certification: "PG-13", certificationRegion: "US", posterPath: "/app/posters/arrival.jpg",
+    }]);
+    await act(async () => { await emitMetadata(); });
+    expect(await screen.findByRole("button", { name: "Arrival (2016)" })).toBeInTheDocument();
+    expect(screen.getByText("A linguist makes first contact.")).toBeInTheDocument();
+    expect(screen.getByText(/12\+.*US PG-13/)).toBeInTheDocument();
+    expect(screen.getByText("This product uses the TMDB API but is not endorsed or certified by TMDB.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Library metadata refreshed.");
+    expect(library.libraryPoster).toHaveBeenCalledWith("/app/posters/arrival.jpg");
+    expect(await screen.findByAltText("")).toHaveAttribute("src", "blob:local-poster");
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:local-poster");
   });
 
   it("keeps the videos folder list when only the library fails", async () => {

@@ -35,6 +35,34 @@ function App() {
     }
   }, [settings]);
 
+  // This branch has no NavScreen yet. Native buttons handle Enter.
+  useEffect(() => {
+    if (playing) return;
+    const onKey = (event: KeyboardEvent) => {
+      const current = document.activeElement;
+      const editing = current instanceof HTMLInputElement;
+      if (settings && (["Escape", "BrowserBack", "GoBack"].includes(event.key) || (event.key === "Backspace" && !editing))) {
+        event.preventDefault();
+        leftSettings.current = true;
+        setSettings(false);
+        return;
+      }
+      if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      if (editing && ["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      const scope = document.querySelector("dialog[open]") ?? document.querySelector("main");
+      const controls = Array.from(scope?.querySelectorAll<HTMLElement>("button:enabled, input:enabled") ?? [])
+        .filter((element) => !element.closest("dialog:not([open])"));
+      if (!controls.length) return;
+      event.preventDefault();
+      const index = controls.findIndex((element) => element === current);
+      const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+      const next = index < 0 ? (forward ? 0 : controls.length - 1) : index + (forward ? 1 : -1);
+      controls[(next + controls.length) % controls.length].focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playing, settings]);
+
   const closePlayer = useCallback(() => setPlaying(null), []);
 
   if (playing) {

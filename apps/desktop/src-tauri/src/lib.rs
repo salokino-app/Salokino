@@ -24,6 +24,8 @@ pub fn run() {
             library::library_rescan_source,
             library::library_remove_source,
             library::library_media,
+            library::browse::library_browse,
+            library::browse::library_poster,
             speech::announce,
         ])
         .setup(|app| {

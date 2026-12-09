@@ -6,6 +6,8 @@
 
 use rusqlite::Connection;
 
+const BROWSE_INDEX: &str = include_str!("browse.sql");
+
 /// Migration scripts; the version of the schema is the number applied.
 const MIGRATIONS: &[&str] = &[
     // Version 1: provisional minimal schema, to be aligned with the library
@@ -31,6 +33,8 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX media_file_kind ON media_file (kind, path);
     ",
+    // Browse index. Existing IDs preserve scan insertion order for Recently added.
+    BROWSE_INDEX,
 ];
 
 /// Brings the database up to the latest schema version.
@@ -50,10 +54,19 @@ pub fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     for (index, script) in MIGRATIONS.iter().enumerate().skip(current) {
         let tx = conn.transaction()?;
         tx.execute_batch(script)?;
+        if *script == BROWSE_INDEX {
+            super::browse::index_recognised_titles(&tx)?;
+        }
         tx.pragma_update(None, "user_version", (index + 1) as i64)?;
         tx.commit()?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+pub(super) fn create_v1_for_test(conn: &Connection) {
+    conn.execute_batch(MIGRATIONS[0]).unwrap();
+    conn.pragma_update(None, "user_version", 1).unwrap();
 }
 
 #[cfg(test)]

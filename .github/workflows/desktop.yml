@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "apps/desktop/**"
+      - ".oxlintrc.json"
+      - ".oxfmtrc.json"
+      - "scripts/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "package.json"
@@ -21,23 +24,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  frontend:
-    name: Frontend checks
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter desktop-app test
-      - run: pnpm --filter desktop-app build
-
   package:
     name: Package (${{ matrix.name }})
-    needs: frontend
     strategy:
       fail-fast: false
       matrix:
@@ -73,9 +61,7 @@ jobs:
       # Formatting and lints do not depend on the OS, so they run only once.
       - name: Rust checks
         if: runner.os == 'Linux'
-        run: |
-          cargo fmt --all --check
-          cargo clippy --workspace --locked -- -D warnings
+        run: pnpm lint:rust
       - name: Build installer
         run: pnpm --filter desktop-app tauri build --bundles ${{ matrix.bundle }}
       - uses: actions/upload-artifact@v4

@@ -1,12 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+/** One audio or subtitle track; ids are strings (`aud_1`, `sub_2`). */
+export type Track = { id: string; label: string };
+
+/** Same shape as the remote API's `GET /playback/tracks`. */
+export type Tracks = {
+  status: "idle" | "loading" | "ready";
+  audio_tracks: Track[];
+  subtitle_tracks: Track[];
+  audio_track_id: string | null;
+  subtitle_track_id: string | null;
+};
+
 export type PlayerState =
   | { name: "pause"; value: boolean }
   | { name: "time-pos"; value: number }
   | { name: "duration"; value: number }
   | { name: "filename"; value: string }
   | { name: "idle"; value: boolean }
+  | { name: "tracks"; value: Tracks }
   /** mpv started a new file; earlier errors belong to the previous one. */
   | { name: "started" }
   | { name: "error"; value: string };
@@ -24,6 +37,16 @@ export function playerTogglePause(): Promise<void> {
 /** Moves the position by `seconds`, backwards when negative. */
 export function playerSeek(seconds: number): Promise<void> {
   return invoke("player_seek", { seconds });
+}
+
+/** Switches the audio track without restarting playback. */
+export function playerSetAudioTrack(trackId: string): Promise<void> {
+  return invoke("player_set_audio_track", { trackId });
+}
+
+/** Switches the subtitles without restarting playback; `null` turns them off. */
+export function playerSetSubtitleTrack(trackId: string | null): Promise<void> {
+  return invoke("player_set_subtitle_track", { trackId });
 }
 
 /** Stops playback and unloads the file. */

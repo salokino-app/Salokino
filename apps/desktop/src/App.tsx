@@ -147,9 +147,9 @@ function App() {
   </main>;
 
   const nav = <nav aria-label="Library">
-    {tabs.map(tab => <button key={tab} data-nav-id={"tab-" + tab}
+    {tabs.map(tab => <button key={tab} data-nav-id={"tab-" + tab} data-label={tab}
       aria-current={page === tab ? "page" : undefined} onClick={() => setPage(tab)}>{tab}</button>)}
-    <button data-nav-id="settings" onClick={() => setSettings(true)}>Settings</button>
+    <button data-nav-id="settings" data-label="Settings" onClick={() => setSettings(true)}>Settings</button>
   </nav>;
   const count = films.length + series.length;
   const announcement = detail ? detail.series || detail.title : result?.error ? "Library error: " + result.error :
@@ -180,7 +180,7 @@ function App() {
             <Tiles status={status} label="Films" items={films.slice(0, 20)} onOpen={open} onHeading={() => setPage("Films")} onFocus={item => setPreviewId(item.id)} />
             <Tiles status={item => status(item, true)} label="Series" series items={series.slice(0, 20)} onOpen={open} onHeading={() => setPage("Series")} onFocus={item => setPreviewId(item.id)} />
             {(["Music", "Podcasts", "Extensions"] as const).map(name => <h2 key={name}>
-              <button data-nav-id={name + "-heading"} onClick={() => setPage(name)}>{name} ›</button></h2>)}
+              <button data-nav-id={name + "-heading"} data-label={name + " ›"} onClick={() => setPage(name)}>{name} ›</button></h2>)}
           </>}
         </>}
         {library && <>

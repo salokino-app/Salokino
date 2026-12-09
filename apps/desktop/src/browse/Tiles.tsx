@@ -47,7 +47,7 @@ export function Tiles({ label, items, grid, series, onOpen, onFocus, onHeading, 
   status?: (item: BrowseItem) => TileStatus | undefined;
 }) {
   return <section aria-label={label} className="shelf">
-    {!grid && <h2>{onHeading ? <button data-nav-id={label + "-heading"} onClick={onHeading}>{label} ›</button> : label}</h2>}
+    {!grid && <h2>{onHeading ? <button data-nav-id={label + "-heading"} data-label={label + " ›"} onClick={onHeading}>{label} ›</button> : label}</h2>}
     {items.length === 0 && <p>{empty ?? "No matches."}</p>}
     <div className={grid ? "poster-grid" : "poster-row"}>
       {items.map(item => {

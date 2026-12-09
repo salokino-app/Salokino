@@ -7,7 +7,7 @@
 .browse { max-width: 105rem; margin: auto; padding: 2rem 5vw 4rem; }
 .browse h1 { font-size: clamp(2rem, 3.4vw, 4rem); line-height: 1.12; margin: .4em 0; }
 .browse h2 { font-size: 1.45em; margin: 1em 0 .4em; }
-.browse nav, .filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.browse nav, .filters { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
 .browse nav { padding-bottom: 1rem; border-bottom: 1px solid #474f5b; }
 .browse nav button:nth-last-child(2) { margin-left: auto; }
 .browse button {

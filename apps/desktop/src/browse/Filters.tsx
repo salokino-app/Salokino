@@ -11,7 +11,7 @@ function Chip({ name, value, options, onChange }: {
   const ref = useRef<HTMLDialogElement>(null);
   const dialog = useModalDialog(ref);
   return <>
-    <button data-nav-id={"filter-" + name} aria-haspopup="dialog" onClick={dialog.show}>
+    <button data-nav-id={"filter-" + name} data-label={`${name}: ${options.find(([key]) => key === value)?.[1] ?? value}`} aria-haspopup="dialog" onClick={dialog.show}>
       {name}: {options.find(([key]) => key === value)?.[1] ?? value}
     </button>
     <dialog ref={ref} aria-label={name}>

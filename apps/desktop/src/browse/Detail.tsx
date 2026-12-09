@@ -46,7 +46,7 @@ export function Detail({ item, catalog, season, progress, recent, onSeason, onPl
     </div>
     {item.seriesId && <>
       <h2>Seasons</h2>
-      <div className="filters">{seasons.map(n => <button key={n} data-nav-id={"season-" + n}
+      <div className="filters">{seasons.map(n => <button key={n} data-nav-id={"season-" + n} data-label={`Season ${n}`}
         aria-pressed={n === selected} onFocus={() => onSeason(n)}
         onClick={() => { onSeason(n); document.querySelector<HTMLElement>(".episodes button")?.focus(); }}>
         Season {n}

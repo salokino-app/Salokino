@@ -26,23 +26,6 @@ body {
   text-shadow: 0 1px 3px #000;
 }
 
-.videos__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  list-style: none;
-  padding: 0;
-}
-
-.videos button {
-  padding: 8px 14px;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  background: #2a2a2a;
-  color: inherit;
-  font: inherit;
-}
-
 /* Focus ring readable from the sofa: 6 px white ring and an 8 px gap (#9, #31). */
 :focus-visible {
   outline: 6px solid #fff;

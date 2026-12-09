@@ -24,6 +24,13 @@ describe("SourcesSettings", () => {
     sources = [{ id: 1, name: "Films", path: "/media/Films", mediaCount: 3, lastScannedAt: null, scanning: false }];
   });
 
+  it("credits TMDB", () => {
+    render(<SourcesSettings onBack={() => {}} />);
+    expect(
+      screen.getByText("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+    ).toBeInTheDocument();
+  });
+
   it("adds the chosen folder under the given name", async () => {
     render(<SourcesSettings onBack={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));

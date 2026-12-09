@@ -142,6 +142,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
       </ul>
       {sources.length === 0 && <p>No source yet. Choose a folder to start your library.</p>}
       <p>Removing a source only removes it from the library; the files stay on the disk.</p>
+      <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </section>
   );
 }

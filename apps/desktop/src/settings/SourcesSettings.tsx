@@ -10,6 +10,7 @@ import {
   type ScanEvent,
   type Source,
 } from "../api/library";
+import { AutoplaySetting } from "./AutoplaySetting";
 
 /** One line summarising a scan event, shown and announced to screen readers. */
 export function describeScan(event: ScanEvent, name: string): string {
@@ -89,6 +90,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
       <button type="button" onClick={onBack}>
         Back
       </button>
+      <AutoplaySetting />
       <form className="settings__form" onSubmit={add}>
         <label>
           Name

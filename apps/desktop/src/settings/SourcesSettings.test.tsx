@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SourcesSettings, describeScan } from "./SourcesSettings";
 import * as library from "../api/library";
+import * as watch from "../api/watch";
 import type { ScanEvent, Source } from "../api/library";
 
 let emitScan: (event: ScanEvent) => void = () => {};
@@ -19,9 +20,21 @@ vi.mock("../api/library", () => ({
   }),
 }));
 
+vi.mock("../api/watch", () => ({
+  watchState: vi.fn(() => Promise.resolve({ profileId: 1, autoplay: true, progress: [], continueWatching: [] })),
+  setAutoplay: vi.fn(() => Promise.resolve()),
+  onWatchChanged: vi.fn(() => Promise.resolve(() => {})),
+}));
+
 describe("SourcesSettings", () => {
   beforeEach(() => {
     sources = [{ id: 1, name: "Films", path: "/media/Films", mediaCount: 3, lastScannedAt: null, scanning: false }];
+  });
+
+  it("toggles the automatic next episode", async () => {
+    render(<SourcesSettings onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Play the next episode automatically · On" }));
+    expect(watch.setAutoplay).toHaveBeenCalledWith(false);
   });
 
   it("credits TMDB", () => {

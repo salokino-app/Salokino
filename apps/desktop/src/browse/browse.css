@@ -1,0 +1,44 @@
+.browse-app {
+  min-height: 100%;
+  background: #101318;
+  color: #f2f2f2;
+  font: 1.15rem/1.45 system-ui, sans-serif;
+}
+.browse { max-width: 105rem; margin: auto; padding: 2rem 5vw 4rem; }
+.browse h1 { font-size: clamp(2rem, 3.4vw, 4rem); line-height: 1.12; margin: .4em 0; }
+.browse h2 { font-size: 1.45em; margin: 1em 0 .4em; }
+.browse nav, .filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.browse nav { padding-bottom: 1rem; border-bottom: 1px solid #474f5b; }
+.browse nav button:nth-last-child(2) { margin-left: auto; }
+.browse button {
+  border: 1px solid #53606d; border-radius: .55rem;
+  padding: .5em .85em; font: inherit; color: inherit; background: #222931;
+}
+.browse button[aria-current], .browse button[aria-pressed=true] { background: #f7ce73; color: #17191c; }
+.browse button:focus-visible { outline: 4px solid white; outline-offset: 3px; transform: none; }
+.preview, .detail-intro {
+  display: flex; align-items: center; gap: 2rem; margin-block: 1.5rem;
+  padding: clamp(1.2rem, 2.5vw, 3rem); background: #1b222a; border-radius: 1rem;
+}
+.preview p, .detail-intro p { max-width: 70ch; }
+.preview > .artwork, .detail-intro > .artwork { width: clamp(7rem, 12vw, 14rem); flex: none; }
+.detail-intro button { margin-right: .8rem; }
+.poster-row, .poster-grid { display: grid; gap: 1rem; padding: .65rem; }
+.poster-row { grid-auto-flow: column; grid-auto-columns: clamp(8rem, 13vw, 14rem); overflow-x: auto; }
+.poster-grid { grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); margin-top: 1rem; }
+.browse .poster-tile { padding: .4rem; text-align: left; min-width: 0; }
+.poster-tile strong { display: block; padding: .45rem .2rem; overflow-wrap: anywhere; }
+.artwork {
+  display: grid; place-items: center; aspect-ratio: 2/3; overflow: hidden;
+  border-radius: .35rem; background: linear-gradient(140deg, #35545a, #252b3b);
+  color: #c1d9d5; font: 600 3rem/1 system-ui;
+}
+.artwork img { width: 100%; height: 100%; object-fit: cover; }
+.episodes { grid-auto-columns: minmax(16rem, 25%); }
+.episodes button { display: grid; text-align: left; align-content: start; gap: .5rem; }
+.search-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2rem; align-items: start; }
+.search-results { min-width: 0; }
+.browse .entry-keys button { padding: .4em .1em; }
+.browse dialog { max-height: 70vh; border: 1px solid #677381; border-radius: 1rem; background: #222931; color: white; }
+.browse dialog button { display: block; margin: .8rem; }
+.browse dialog::backdrop { background: rgb(0 0 0 / 65%); }

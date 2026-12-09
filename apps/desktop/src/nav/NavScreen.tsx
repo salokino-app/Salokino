@@ -26,11 +26,13 @@ export function NavScreen({
   name,
   onBack,
   className,
+  initialFocus,
   children,
 }: {
   name: string;
   onBack?: () => void;
   className?: string;
+  initialFocus?: string;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -70,7 +72,7 @@ export function NavScreen({
         fallback = null;
         focus(remembered);
       } else if (!inside && items.length > 0) {
-        fallback = items[0];
+        fallback = (initialFocus && items.find(item => item.matches(initialFocus))) || items[0];
         focus(fallback);
       }
     };
@@ -91,7 +93,7 @@ export function NavScreen({
       element.removeEventListener("focusin", onFocusIn);
       observer.disconnect();
     };
-  }, [name]);
+  }, [name, initialFocus]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

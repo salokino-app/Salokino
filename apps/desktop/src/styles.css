@@ -234,6 +234,16 @@ body {
   font: inherit;
 }
 
+.text-entry__hint {
+  margin: 0;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.text-entry:not(:focus-within) .text-entry__hint {
+  visibility: hidden;
+}
+
 .text-entry input[aria-invalid="true"] {
   border-color: #ff8a80;
 }

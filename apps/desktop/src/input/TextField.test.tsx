@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { NavScreen } from "../nav/NavScreen";
 import { TextField } from "./TextField";
@@ -88,6 +88,7 @@ it("preserves physical input and replaces a selection without exposing a passwor
 
 it("offers twelve numeric pad keys and submits the fourth digit once", () => {
   const { field, confirm } = setup("pin");
+  press("Enter");
   const pad = screen.getByRole("group", { name: "Number pad" });
   expect(within(pad).getAllByRole("button")).toHaveLength(12);
   for (const digit of ["1", "Erase", "0", "2", "3"])
@@ -109,4 +110,56 @@ it("accepts physical PIN digits, rejects letters and cancels with the pad", () =
   act(() => field.select());
   fireEvent.change(field, { target: { value: "0123" } });
   expect(confirm).toHaveBeenCalledExactlyOnceWith("0123");
+});
+
+// jsdom has no layout: boxes are stacked in document order.
+beforeAll(() => {
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    const index = Array.from(document.querySelectorAll("*")).indexOf(this);
+    return new DOMRect(0, index * 100, 80, 80);
+  };
+});
+
+it("only focuses the field with the arrows and starts editing on Enter", () => {
+  const { field } = setup();
+  expect(field).toHaveFocus();
+  expect(screen.queryByRole("group")).toBeNull();
+  expect(screen.getByText("Press Enter to type")).toBeInTheDocument();
+  press("ArrowDown");
+  expect(button("Next")).toHaveFocus();
+  press("ArrowUp");
+  expect(field).toHaveFocus();
+  press("Enter");
+  expect(screen.getByRole("group")).toBeInTheDocument();
+  expect(screen.queryByText("Press Enter to type")).toBeNull();
+});
+
+it("starts editing on a click", () => {
+  const { field } = setup();
+  fireEvent.click(field);
+  expect(screen.getByRole("group")).toBeInTheDocument();
+});
+
+it("leaves the keyboard downward from the bottom row, keeping the value", () => {
+  const { field, confirm } = setup();
+  press("Enter");
+  fireEvent.click(button("x"));
+  press("ArrowUp");
+  expect(field).toHaveFocus();
+  act(() => button("Shift").focus());
+  press("ArrowDown");
+  expect(screen.queryByRole("group")).toBeNull();
+  expect(field).toHaveValue("x");
+  expect(confirm).toHaveBeenCalledWith("x");
+  expect(button("Next")).toHaveFocus();
+});
+
+it("announces that a full PIN cannot take more digits", () => {
+  const { field } = setup("pin", "0123");
+  fireEvent.click(field);
+  fireEvent.click(button("5"));
+  expect(field).toHaveValue("0123");
+  expect(invoke).toHaveBeenCalledWith("announce", {
+    text: "PIN is full, erase a digit first.",
+  });
 });

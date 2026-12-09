@@ -2,8 +2,10 @@
 //! files found in them, stored in SQLite (ADR-004). Scans run on a background
 //! thread and report through the `library-scan` event.
 
+mod filename;
 mod migrations;
 mod scan;
+mod tmdb;
 
 use std::{
     collections::HashSet,
@@ -28,6 +30,7 @@ pub const LIBRARY_SCAN_EVENT: &str = "library-scan";
 pub struct Library {
     db_path: Arc<PathBuf>,
     scanning: Arc<Mutex<HashSet<i64>>>,
+    recognition: Option<Arc<Mutex<tmdb::Client>>>,
 }
 
 /// Marks a source as being scanned until dropped, even if the scan panics.
@@ -46,6 +49,7 @@ impl Library {
     pub fn new(db_path: PathBuf) -> Self {
         Self {
             db_path: Arc::new(db_path),
+            recognition: tmdb::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             scanning: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -145,6 +149,13 @@ pub struct MediaItem {
     pub path: String,
     pub kind: String,
     pub size_bytes: i64,
+    pub title: String,
+    pub year: Option<i32>,
+    pub summary: Option<String>,
+    pub age_rating: Option<u8>,
+    pub certification: Option<String>,
+    pub certification_region: Option<String>,
+    pub poster_path: Option<PathBuf>,
 }
 
 /// Payload of [`LIBRARY_SCAN_EVENT`].
@@ -182,7 +193,12 @@ fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceIn
 }
 
 /// Starts a scan of `source_id` on a background thread.
-fn start_scan(app: &AppHandle, library: &Library, source_id: i64) -> Result<(), String> {
+fn start_scan(
+    app: &AppHandle,
+    library: &Library,
+    source_id: i64,
+    region: Option<String>,
+) -> Result<(), String> {
     if !library.scanning().insert(source_id) {
         return Err("this source is already being scanned".into());
     }
@@ -218,6 +234,7 @@ fn start_scan(app: &AppHandle, library: &Library, source_id: i64) -> Result<(), 
             })
         }))
         .unwrap_or_else(|_| Err("the scan stopped unexpectedly".into()));
+        let succeeded = result.is_ok();
         drop(guard);
         emit(match result {
             Ok(report) => ScanEvent {
@@ -235,6 +252,26 @@ fn start_scan(app: &AppHandle, library: &Library, source_id: i64) -> Result<(), 
                 message: Some(message),
             },
         });
+        if succeeded && let Some(worker) = &library.recognition {
+            let mut client = worker.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Err(e) = recognise_source(
+                &library,
+                source_id,
+                region.as_deref().unwrap_or("US"),
+                &mut client,
+            ) {
+                // Transport errors can contain the API key in the URL.
+                eprintln!(
+                    "library recognition interrupted for source {source_id} ({})",
+                    if e.is::<ureq::Error>() {
+                        "HTTP error"
+                    } else {
+                        "metadata error"
+                    }
+                );
+            }
+            let _ = app.emit("library-metadata", source_id);
+        }
     });
     Ok(())
 }
@@ -309,11 +346,12 @@ pub async fn library_add_source(
     library: State<'_, Library>,
     name: String,
     path: String,
+    region: Option<String>,
 ) -> Result<SourceInfo, String> {
     blocking(&library, move |library| {
         let conn = library.open()?;
         let id = insert_source(&conn, &name, &path)?;
-        start_scan(&app, &library, id)?;
+        start_scan(&app, &library, id, region)?;
         source_info(&library, &conn, id)
     })
     .await
@@ -325,10 +363,11 @@ pub async fn library_rescan_source(
     app: AppHandle,
     library: State<'_, Library>,
     source_id: i64,
+    region: Option<String>,
 ) -> Result<(), String> {
     blocking(&library, move |library| {
         source_info(&library, &library.open()?, source_id)?;
-        start_scan(&app, &library, source_id)
+        start_scan(&app, &library, source_id, region)
     })
     .await
 }
@@ -367,8 +406,10 @@ fn list_media(library: &Library, kind: Option<String>) -> Result<Vec<MediaItem>,
     let conn = library.open()?;
     let mut stmt = conn
         .prepare(
-            "SELECT m.id, m.source_id, s.path, m.path, m.kind, m.size_bytes
+            "SELECT m.id, m.source_id, s.path, m.path, m.kind, m.size_bytes,
+                    d.title, d.year, d.summary, d.certification, d.certification_region, d.poster_name, d.age_rating
              FROM media_file m JOIN source s ON s.id = m.source_id
+             LEFT JOIN media_metadata d ON d.file_id = m.id
              WHERE ?1 IS NULL OR m.kind = ?1
              ORDER BY m.path, m.id",
         )
@@ -380,6 +421,22 @@ fn list_media(library: &Library, kind: Option<String>) -> Result<Vec<MediaItem>,
             Ok(MediaItem {
                 id: r.get(0)?,
                 source_id: r.get(1)?,
+                title: r.get::<_, Option<String>>(6)?.unwrap_or_else(|| {
+                    Path::new(&relative)
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                }),
+                year: r.get(7)?,
+                age_rating: r.get(12)?,
+                summary: r.get(8)?,
+                certification: r.get(9)?,
+                certification_region: r.get(10)?,
+                poster_path: r
+                    .get::<_, Option<String>>(11)?
+                    .filter(|s| tmdb::valid_poster(s))
+                    .map(|s| library.db_path.with_file_name("posters").join(s)),
                 path: Path::new(&root).join(relative).display().to_string(),
                 kind: r.get(4)?,
                 size_bytes: r.get(5)?,
@@ -387,6 +444,75 @@ fn list_media(library: &Library, kind: Option<String>) -> Result<Vec<MediaItem>,
         })
         .map_err(|e| e.to_string())?;
     rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+}
+
+struct VideoFile {
+    id: i64,
+    source_id: i64,
+    root: String,
+    relative: String,
+}
+
+fn recognise_source(
+    library: &Library,
+    source_id: i64,
+    region: &str,
+    client: &mut tmdb::Client,
+) -> tmdb::Result<()> {
+    let conn = library.open()?;
+    // Release the read cursor before network I/O so scans can checkpoint WAL.
+    let files = conn
+        .prepare(
+            "SELECT m.id, s.path, m.path FROM media_file m JOIN source s ON s.id=m.source_id
+         WHERE s.id=?1 AND m.kind='video' ORDER BY m.id",
+        )?
+        .query_map([source_id], |r| {
+            Ok(VideoFile {
+                id: r.get(0)?,
+                source_id,
+                root: r.get(1)?,
+                relative: r.get(2)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let posters = library.db_path.with_file_name("posters");
+    for file in files {
+        if let Some(name) = filename::parse(&Path::new(&file.root).join(&file.relative))
+            && let Err(error) = client.recognise(&conn, &file, name, region, &posters)
+        {
+            // Missing episodes are local to one file. Stop on service failures
+            // (including rate limits) and retry outstanding work on rescan.
+            if !matches!(
+                error.downcast_ref::<ureq::Error>(),
+                Some(ureq::Error::StatusCode(404))
+            ) {
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Serves a cached poster without giving the webview general filesystem access.
+#[tauri::command]
+pub async fn library_poster(
+    library: State<'_, Library>,
+    path: PathBuf,
+) -> Result<tauri::ipc::Response, String> {
+    blocking(&library, move |library| {
+        if path.parent() != Some(&library.db_path.with_file_name("posters"))
+            || !path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(tmdb::valid_poster)
+        {
+            return Err("invalid poster path".into());
+        }
+        std::fs::read(path)
+            .map(tauri::ipc::Response::new)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -18,6 +18,12 @@ scripts/demo-setup.sh --offline    # no download: small synthetic videos with th
 
 Pass a folder to install somewhere else. Files already installed with the right hash are kept. The Deadline film (`video-final-v2.mkv`, with its audio description and subtitles) is built with ffmpeg, so install ffmpeg for it. With `--offline` it is generated with the same tracks. Credits of the real films are written to `ATTRIBUTION.md` in that folder.
 
+With ffmpeg, the script also writes test files to `tests/` in that folder (pass `--no-tests` to skip them):
+
+- `tests/films/Night of the Living Dead (1968).mp4`: a synthetic video named after a public-domain film, so TMDB recognises it (poster, year, summary) even though the content is a test pattern.
+- `tests/formats/`: one short file per container and codec: MP4 H.264, MKV H.265, MKV AV1, WebM VP9, MOV, AVI MPEG-4, MPEG-TS MPEG-2, Ogg Theora, WMV and FLV. Each one must play and seek.
+- `tests/formats/Corrupted - truncated.mp4`: cut in half, so it cannot play. Opening it must show an error and go back, without crashing.
+
 Then start the app: `pnpm desktop:dev` (the first build takes a few minutes).
 
 ## Scenario
@@ -34,6 +40,7 @@ The app is driven with the arrow keys, Enter to activate and Esc (or Backspace) 
 8. **Tracks.** Play `video-final-v2.mkv` and press **T**. The menu lists audio (English, English audio description) and subtitles (English, Spanish, external Italian, Off). Arrows move in the menu and do not seek; Enter selects; Esc closes. Turn on the audio description and listen to the narration.
 9. **Back.** Esc stops the video and returns to the item's page with the focus where it was.
 10. **Continue watching.** Stop a film halfway. It appears in Continue watching on Home with "Resume" and plays from the saved position. Close the app, start it again: it is still there, with the same position.
+10b. **Formats and errors.** Open each file of `tests/formats/`: all of them play. Then open `Corrupted - truncated.mp4`: the player reports that it cannot be played and Back works.
 11. **Up next.** Play Caminandes episode 1 and seek near the end (Up, then Right). A countdown offers the next episode; Enter starts it now, Esc cancels it.
 12. **Autoplay.** In Settings, the "Play the next episode automatically" button turns the countdown on or off.
 13. **Accessibility test screen.** In Settings, open "Accessibility test screen" (start Orca first to hear it). Tab, Enter and Esc work in it; Back returns to Settings with the same button focused.

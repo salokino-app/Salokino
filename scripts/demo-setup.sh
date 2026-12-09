@@ -8,6 +8,7 @@
 #                the same names (films/..., series/Caminandes/...), so the demo
 #                works without the 2 GB download
 #   --manifest   use another manifest than scripts/demo-library/manifest.json
+#   --no-tests   do not generate the test files in tests/ (see below)
 #
 # Reads scripts/demo-library/manifest.json (see its README.md) and installs the
 # films and series episodes only: music and podcasts are skipped for now. Each
@@ -18,6 +19,15 @@
 # and are reported as skipped otherwise. The credits of the installed items go
 # to ATTRIBUTION.md in the target folder.
 #
+# With ffmpeg, it also generates test files in tests/ (synthetic, a few seconds):
+#   tests/films/Night of the Living Dead (1968).mp4   a fake file with the name
+#       of a public-domain film, so TMDB recognises it even without the real film
+#   tests/formats/...   one file per container and codec (MP4 H.264, MKV H.265,
+#       MKV AV1, WebM VP9, MOV, AVI MPEG-4, MPEG-TS, Ogg Theora, WMV, FLV)
+#   tests/formats/Corrupted - truncated.mp4   cut in the middle, so it does not
+#       play: the player must report the error and the app must not crash
+# Existing test files are kept.
+#
 # This is only the demo helper: the full demo setup is issue #49.
 set -euo pipefail
 
@@ -25,12 +35,14 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 manifest="$here/demo-library/manifest.json"
 target="$HOME/Videos/salokino-demo"
 offline=0
+tests=1
 
 usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --offline) offline=1 ;;
+    --no-tests) tests=0 ;;
     --manifest) manifest="${2:?--manifest needs a file}"; shift ;;
     -h | --help) usage; exit 0 ;;
     -*) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -231,6 +243,52 @@ synthetic_deadline() { # REL SUBTITLE_REL
   place "$d/it.srt" "$2"
 }
 
+# test_file REL SECONDS VIDEO-AND-AUDIO-OPTIONS...: a synthetic test file, kept if present.
+test_file() {
+  local rel="tests/$1" seconds="$2"
+  shift 2
+  if [ -e "$target/$rel" ]; then kept=$((kept + 1)); return 0; fi
+  echo "Generating $rel"
+  mkdir -p "$(dirname "$target/$rel")"
+  if ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=640x360:rate=24:duration=$seconds" \
+    -f lavfi -i "sine=frequency=330:duration=$seconds" "$@" -shortest "$work/test.${rel##*.}"; then
+    mv "$work/test.${rel##*.}" "$target/$rel"
+    installed=$((installed + 1))
+  else
+    failures+=("$rel: ffmpeg failed")
+  fi
+}
+
+generate_tests() {
+  export SVT_LOG=1 # SVT-AV1 prints its banner whatever the ffmpeg log level
+  local h264=(-c:v libx264 -preset ultrafast -pix_fmt yuv420p)
+  test_file "films/Night of the Living Dead (1968).mp4" 20 "${h264[@]}" -c:a aac
+  test_file "formats/Format test - MP4 H.264 AAC.mp4" 10 "${h264[@]}" -c:a aac
+  test_file "formats/Format test - MKV H.265 Opus.mkv" 10 -c:v libx265 -preset ultrafast \
+    -x265-params log-level=error -pix_fmt yuv420p -c:a libopus
+  test_file "formats/Format test - MKV AV1 Opus.mkv" 10 -c:v libsvtav1 -preset 12 -pix_fmt yuv420p -c:a libopus
+  test_file "formats/Format test - WebM VP9 Opus.webm" 10 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 \
+    -b:v 500k -c:a libopus
+  test_file "formats/Format test - MOV H.264 AAC.mov" 10 "${h264[@]}" -c:a aac
+  test_file "formats/Format test - AVI MPEG-4 MP3.avi" 10 -c:v mpeg4 -q:v 5 -c:a libmp3lame
+  test_file "formats/Format test - TS MPEG-2 MP2.ts" 10 -c:v mpeg2video -q:v 5 -c:a mp2
+  test_file "formats/Format test - OGV Theora Vorbis.ogv" 10 -c:v libtheora -q:v 6 -c:a libvorbis
+  test_file "formats/Format test - WMV WMV2 WMA.wmv" 10 -c:v wmv2 -q:v 5 -c:a wmav2
+  test_file "formats/Format test - FLV H.264 AAC.flv" 10 "${h264[@]}" -c:a aac
+  # Cut a valid MP4 in half: its index (moov) is written at the end, so the
+  # file cannot be played.
+  local broken="formats/Corrupted - truncated.mp4"
+  if [ -e "$target/tests/$broken" ]; then kept=$((kept + 1)); return 0; fi
+  echo "Generating tests/$broken"
+  if ffmpeg -y -loglevel error -f lavfi -i "testsrc2=size=640x360:rate=24:duration=10" \
+    -f lavfi -i "sine=frequency=330:duration=10" "${h264[@]}" -c:a aac -shortest "$work/broken.mp4"; then
+    head -c "$(($(size "$work/broken.mp4") / 2))" "$work/broken.mp4" > "$target/tests/$broken"
+    installed=$((installed + 1))
+  else
+    failures+=("tests/$broken: ffmpeg failed")
+  fi
+}
+
 # Install one item; the FILE lines of the item are in item_files.
 install_item() {
   local id="$1" rel="$2" title="$3" recipe="$4" sub="$5" line
@@ -308,6 +366,14 @@ while IFS= read -r line; do
   esac
 done < <(py plan "$manifest")
 flush_item
+
+if [ "$tests" = 1 ]; then
+  if [ "$have_ffmpeg" = 1 ]; then
+    generate_tests
+  else
+    skipped+=("test files in tests/: need ffmpeg")
+  fi
+fi
 
 echo
 echo "Installed: $installed, already there: $kept"

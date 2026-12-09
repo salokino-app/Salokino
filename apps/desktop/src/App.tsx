@@ -35,7 +35,6 @@ function App() {
   const [previewId, setPreviewId] = useState<number>();
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
-  const [returnTo, setReturnTo] = useState<string>();
   const [revision, setRevision] = useState(0);
   const refresh = () => setRevision(n => n + 1);
   useEffect(() => {
@@ -46,9 +45,6 @@ function App() {
     ];
     return () => { subscriptions.forEach(sub => { void sub.then(stop => stop()).catch(console.error); }); };
   }, []);
-
-  // A stale return target must not steal focus once the user navigates elsewhere.
-  useEffect(() => setReturnTo(undefined), [page, detail?.id]);
 
   const library = page === "Films" || page === "Series";
   const filter = filters[page] ?? defaults;
@@ -83,8 +79,6 @@ function App() {
   const open = (item: BrowseItem) => { setSeason(item.season); setDetail(item); };
   const play = (item: BrowseItem) => {
     const entry = progress.get(item.path);
-    const id = (document.activeElement as HTMLElement | null)?.dataset.navId;
-    setReturnTo(id ? `[data-nav-id="${CSS.escape(id)}"]` : undefined);
     setPlaying({ item, start: entry && !entry.finished ? entry.position : 0 });
   };
   const closeSettings = () => { setSettings(false); refresh(); };
@@ -125,8 +119,7 @@ function App() {
   return <main className="browse-app" role="application" aria-label="Media centre">
     {settings ? <NavScreen key="settings" name="settings" onBack={closeSettings} className="browse">
       <SourcesSettings onBack={closeSettings} />
-    </NavScreen> : <NavScreen key={screenName} name={screenName} onBack={back} className="browse"
-      initialFocus={returnTo ?? (page === "Search" && !detail ? "#library-search" : undefined)}>
+    </NavScreen> : <NavScreen key={screenName} name={screenName} onBack={back} className="browse">
       {detail ? <Detail item={detail} catalog={items} season={season} onSeason={setSeason}
         onPlay={play} onBack={() => setDetail(null)} /> : <>
         {nav}
@@ -165,7 +158,7 @@ function App() {
               e.preventDefault(); e.stopPropagation(); focus(".search-results button");
             }
           }}>
-            <TextField id="library-search" label="Search films and series" kind="search" value={text} onChange={setText} />
+            <TextField id="library-search" label="Search films and series" kind="search" defaultFocus value={text} onChange={setText} />
             <div className="search-results">{text.trim() && result && !result.error && <>
               {films.length > 0 && <Tiles label="Films" items={films} onOpen={open} />}
               {series.length > 0 && <Tiles label="Series" series items={series} onOpen={open} />}

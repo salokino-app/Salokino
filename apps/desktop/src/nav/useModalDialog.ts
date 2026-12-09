@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import { focusElement, focusables } from "./focus";
+import { focusElement, focusables, isComposing } from "./focus";
 import { BACK_KEYS } from "./spatial";
 
 /**
@@ -21,6 +21,7 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
     if (!dialog) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (isComposing(event)) return;
       if (event.key === "Tab") {
         const items = focusables(dialog);
         if (items.length === 0) return;
@@ -35,9 +36,11 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
           focusElement(first);
         }
       } else if (BACK_KEYS.includes(event.key)) {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
         // Backspace erases text in a field.
         if (event.key === "Backspace" && document.activeElement?.matches("input:not([data-entry-idle]), textarea")) return;
         event.preventDefault();
+        // A held key must not close the dialog under this one as well.
         if (event.repeat) return;
         dialog.close();
         restore();

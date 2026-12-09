@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Announcer } from "../Announcer";
 import { BACK_KEYS } from "../nav/spatial";
 import { OnScreenKeyboard } from "./OnScreenKeyboard";
@@ -13,6 +13,8 @@ interface Props {
   onConfirm?: (value: string) => void;
   error?: string;
   attempt?: number;
+  /** Gets the focus when the screen opens, unless something else is remembered. */
+  defaultFocus?: boolean;
 }
 
 export function TextField({
@@ -24,6 +26,7 @@ export function TextField({
   onConfirm,
   error,
   attempt = 0,
+  defaultFocus,
 }: Props) {
   const generated = useId();
   const fieldId = id ?? generated;
@@ -32,6 +35,26 @@ export function TextField({
   const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState({ id: 0, message: "" });
   const pin = kind === "pin";
+  // Set by Enter (move to the keys once they are shown) and by leaving the
+  // keyboard downward (move on once the keyboard is gone).
+  const toKeys = useRef(false);
+  const leaving = useRef(false);
+
+  useEffect(() => {
+    if (editing && toKeys.current) {
+      toKeys.current = false;
+      input.current?.parentElement?.querySelector("button")?.focus();
+    } else if (!editing && leaving.current) {
+      leaving.current = false;
+      input.current?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowDown",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    }
+  }, [editing]);
 
   function announce(message: string) {
     setFeedback((previous) => ({ id: previous.id + 1, message }));
@@ -66,7 +89,10 @@ export function TextField({
       start -= previous?.length ?? 0;
     }
     const next = value.slice(0, start) + text + value.slice(end);
-    if (pin && next.length > 4) return;
+    if (pin && next.length > 4) {
+      announce("PIN is full, erase a digit first.");
+      return;
+    }
     field.setRangeText(text, start, end, "end");
     update(next);
     if (!(pin && next.length === 4)) {
@@ -101,8 +127,10 @@ export function TextField({
     } else if (event.target === input.current && event.key === "Enter") {
       event.preventDefault();
       if (event.repeat) return;
-      if (!editing) begin();
-      else event.currentTarget.querySelector("button")?.focus();
+      if (!editing) {
+        toKeys.current = true;
+        begin();
+      } else event.currentTarget.querySelector("button")?.focus();
     }
   }
 
@@ -121,15 +149,18 @@ export function TextField({
         id={fieldId}
         type={pin ? "password" : kind}
         data-entry-idle={editing ? undefined : ""}
+        data-nav-default={defaultFocus ? "" : undefined}
         value={value}
         inputMode={pin ? "numeric" : undefined}
         maxLength={pin ? 4 : undefined}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? fieldId + "-error" : undefined}
-        onFocus={(event) => {
-          if (!event.currentTarget.parentElement?.contains(event.relatedTarget))
-            begin();
-        }}
+        aria-describedby={
+          error
+            ? fieldId + "-error"
+            : editing
+              ? undefined
+              : fieldId + "-hint"
+        }
         onClick={() => {
           if (!editing) begin();
         }}
@@ -138,6 +169,11 @@ export function TextField({
           update(event.target.value);
         }}
       />
+      {!editing && (
+        <p id={fieldId + "-hint"} className="text-entry__hint">
+          Press Enter to type
+        </p>
+      )}
       <div id={fieldId + "-error"} hidden={!error}>
         <Announcer
           id={attempt}
@@ -154,6 +190,14 @@ export function TextField({
           onErase={() => replaceSelection("", true)}
           onDone={() => finish(value, true)}
           onCancel={() => finish("", false)}
+          onExit={
+            pin
+              ? undefined
+              : () => {
+                  leaving.current = true;
+                  finish(value, true);
+                }
+          }
           focusField={() => input.current?.focus()}
         />
       )}

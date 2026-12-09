@@ -18,6 +18,8 @@ interface Props {
   onErase: () => void;
   onDone: () => void;
   onCancel: () => void;
+  /** Down from the bottom row; without it the bottom row is a dead end. */
+  onExit?: () => void;
   focusField: () => void;
 }
 
@@ -27,6 +29,7 @@ export function OnScreenKeyboard({
   onErase,
   onDone,
   onCancel,
+  onExit,
   focusField,
 }: Props) {
   const [shifted, setShifted] = useState(false);
@@ -65,6 +68,7 @@ export function OnScreenKeyboard({
       direction === "up" ? row.previousElementSibling : row.nextElementSibling;
     if (!adjacent) {
       if (direction === "up") focusField();
+      else if (direction === "down") onExit?.();
       return;
     }
     const next = adjacent.querySelectorAll("button");

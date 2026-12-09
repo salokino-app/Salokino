@@ -88,6 +88,8 @@ it("searches on the TV keyboard and restores the selected season, episode and se
   activate(button("Search"));
   const field = screen.getByRole("searchbox");
   expect(field).toHaveFocus();
+  expect(screen.getByText("Press Enter to type")).toBeVisible();
+  fireEvent.keyDown(field, { key: "Enter" });
   activate(button("a"));
   activate(button("t"));
   expect(field).toHaveValue("at");

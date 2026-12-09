@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { playerVideos, type VideoLibrary } from "../api/player";
 import { titleFromPath } from "./format";
 
@@ -11,16 +11,29 @@ export function VideoList({ onPlay }: { onPlay: (path: string, title: string) =>
   const [library, setLibrary] = useState<VideoLibrary>({ dirs: [], files: [] });
   const [error, setError] = useState("");
 
+  // Only the latest request may update the list: an older Refresh that
+  // finishes last, or one that finishes after unmount, is ignored.
+  const request = useRef(0);
+
   const refresh = useCallback(() => {
+    const id = ++request.current;
     playerVideos()
       .then((videos) => {
+        if (id !== request.current) return;
         setLibrary(videos);
         setError("");
       })
-      .catch((reason: unknown) => setError(String(reason)));
+      .catch((reason: unknown) => {
+        if (id === request.current) setError(String(reason));
+      });
   }, []);
 
-  useEffect(refresh, [refresh]);
+  useEffect(() => {
+    refresh();
+    return () => {
+      request.current++;
+    };
+  }, [refresh]);
 
   return (
     <section className="videos" aria-label="Videos">

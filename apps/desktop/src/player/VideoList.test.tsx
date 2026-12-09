@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { playerVideos, type VideoLibrary } from "../api/player";
 import { VideoList } from "./VideoList";
 
 vi.mock("../api/player", () => ({
@@ -21,5 +22,19 @@ describe("VideoList", () => {
     const button = await screen.findByRole("button", { name: "Sintel" });
     expect(button).toHaveAttribute("data-nav-default");
     expect(button).toHaveAttribute("data-label", "Sintel");
+  });
+
+  it("keeps the result of the latest refresh when an older one finishes last", async () => {
+    const pending: ((videos: VideoLibrary) => void)[] = [];
+    vi.mocked(playerVideos).mockImplementation(
+      () => new Promise<VideoLibrary>((resolve) => pending.push(resolve)),
+    );
+    render(<VideoList onPlay={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    const [first, second] = pending;
+    await act(async () => second({ dirs: ["/v"], files: ["/v/New.mkv"] }));
+    await act(async () => first({ dirs: ["/v"], files: ["/v/Old.mkv"] }));
+    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Old" })).toBeNull();
   });
 });

@@ -29,7 +29,7 @@ body {
 .videos__list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 16px;
   list-style: none;
   padding: 0;
 }
@@ -43,9 +43,43 @@ body {
   font: inherit;
 }
 
-.videos button:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
+/* Focus ring readable from the sofa: 6 px white ring and an 8 px gap (#9, #31). */
+:focus-visible {
+  outline: 6px solid #fff;
+  outline-offset: 8px;
+}
+
+/* The focused tile also grows and its name turns bold (#9 wireframes). */
+[data-nav-id] {
+  transition: transform 120ms ease-out;
+}
+
+[data-nav-id]:focus-visible {
+  transform: scale(1.08);
+  font-weight: 700;
+}
+
+/* The bold name would be wider: an invisible bold copy keeps the tile width
+   the same, so the neighbours do not move. */
+[data-nav-id][data-label]::after {
+  content: attr(data-label);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nav-id] {
+    transition: none;
+  }
+}
+
+.app__screen {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
 }
 
 .app--player {
@@ -154,7 +188,7 @@ body {
 
 .a11y__menu {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   list-style: none;
   padding: 0;
 }
@@ -167,12 +201,6 @@ body {
   background: #2a2a2a;
   color: inherit;
   font: inherit;
-}
-
-.a11y button:focus-visible,
-.a11y input:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
 }
 
 .a11y__dialog {

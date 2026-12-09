@@ -17,6 +17,13 @@ describe("VideoList", () => {
     expect(onPlay).toHaveBeenCalledWith("/apps/videos/Sintel.mkv", "Sintel");
   });
 
+  it("names the first video as the default focus and reserves its bold width", async () => {
+    render(<VideoList onPlay={vi.fn()} />);
+    const button = await screen.findByRole("button", { name: "Sintel" });
+    expect(button).toHaveAttribute("data-nav-default");
+    expect(button).toHaveAttribute("data-label", "Sintel");
+  });
+
   it("keeps the result of the latest refresh when an older one finishes last", async () => {
     const pending: ((videos: VideoLibrary) => void)[] = [];
     vi.mocked(playerVideos).mockImplementation(

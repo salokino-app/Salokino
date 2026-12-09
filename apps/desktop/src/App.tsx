@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getAppInfo, onUptime, type AppInfo } from "./api/app";
 import { A11ySpike } from "./A11ySpike";
+import { NavScreen } from "./nav/NavScreen";
 import { PlayerScreen } from "./player/PlayerScreen";
 import { VideoList } from "./player/VideoList";
 
@@ -37,15 +38,17 @@ function App() {
     // role="application": screen readers send every key to the app instead of
     // using them for page navigation (browse mode), see ADR-019.
     <main className="app" role="application" aria-label={info?.name ?? "Media centre"}>
-      <h1>Hello World</h1>
-      {info && (
-        <p>
-          {info.name} {info.version}
-        </p>
-      )}
-      <p>Running for {uptime} s</p>
-      <A11ySpike />
-      <VideoList onPlay={(path, title) => setPlaying({ path, title })} />
+      <NavScreen name="home" className="app__screen">
+        <h1>Hello World</h1>
+        {info && (
+          <p>
+            {info.name} {info.version}
+          </p>
+        )}
+        <p>Running for {uptime} s</p>
+        <A11ySpike />
+        <VideoList onPlay={(path, title) => setPlaying({ path, title })} />
+      </NavScreen>
     </main>
   );
 }

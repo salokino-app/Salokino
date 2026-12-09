@@ -246,6 +246,19 @@ describe("PlayerScreen", () => {
       expect(document.activeElement).not.toBe(document.body);
     });
 
+    it("does not seek with Left and Right while the menu is open", async () => {
+      await renderPlayer();
+      act(() => api.emit(ready));
+      fireEvent.keyDown(window, { key: "t" });
+      const first = screen.getAllByRole("menuitemradio")[0];
+      expect(first).toHaveFocus();
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(api.playerSeek).not.toHaveBeenCalled();
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      expect(first).toHaveFocus();
+    });
+
     it("says tracks are not available before the file is loaded", async () => {
       await renderPlayer();
       fireEvent.keyDown(window, { key: "t" });

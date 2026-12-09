@@ -192,11 +192,17 @@ pub fn player_load(
     player: State<Player>,
     library: State<Library>,
     path: String,
+    start_at: Option<f64>,
 ) -> Result<(), String> {
     if !may_load(is_playable(&path), || library.contains_file(&path)) {
         return Err(format!("not in the videos folder or the library: {path}"));
     }
+    let start = start_at.unwrap_or(0.0);
+    if !start.is_finite() || start < 0.0 {
+        return Err("invalid playback start position".into());
+    }
     with_mpv(&player, |mpv| {
+        mpv.set_property("start", start.to_string().as_str())?;
         mpv.command("loadfile", &[&path, "replace"])?;
         mpv.set_property("pause", false)
     })

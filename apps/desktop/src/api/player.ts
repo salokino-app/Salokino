@@ -12,8 +12,8 @@ export type PlayerState =
   | { name: "error"; value: string };
 
 /** Opens a file listed by `playerVideos` and plays it from the start. */
-export function playerLoad(path: string): Promise<void> {
-  return invoke("player_load", { path });
+export function playerLoad(path: string, startAt = 0): Promise<void> {
+  return invoke("player_load", { path, startAt });
 }
 
 /** Pauses or resumes playback. */

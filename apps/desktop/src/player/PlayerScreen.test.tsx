@@ -65,7 +65,7 @@ describe("PlayerScreen", () => {
 
   it("loads the file and enters full screen", async () => {
     await renderPlayer();
-    expect(api.playerLoad).toHaveBeenCalledWith("/videos/film.mkv");
+    expect(api.playerLoad).toHaveBeenCalledWith("/videos/film.mkv", 0);
     expect(fullscreen.set).toHaveBeenCalledWith(true);
   });
 

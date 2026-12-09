@@ -23,10 +23,12 @@ export function PlayerScreen({
   path,
   title,
   onBack,
+  startAt = 0,
 }: {
   path: string;
   title: string;
-  onBack: () => void;
+  onBack: (position: number, duration: number) => void;
+  startAt?: number;
 }) {
   const [paused, setPaused] = useState(false);
   const [position, setPosition] = useState(0);
@@ -89,7 +91,7 @@ export function PlayerScreen({
     unlisten
       .then(async () => {
         if (cancelled) return;
-        await playerLoad(path);
+        await playerLoad(path, startAt);
         if (!cancelled) announce(`Playing ${title}`);
       })
       .catch((reason: unknown) => {
@@ -100,7 +102,7 @@ export function PlayerScreen({
       unlisten.then((stop) => stop());
       void playerStop().catch(() => {});
     };
-  }, [path, title, announce]);
+  }, [path, title, startAt, announce]);
 
   // The list button that opened the player is gone: without this, focus falls
   // back to the page and screen readers lose their place.
@@ -161,6 +163,8 @@ export function PlayerScreen({
     [announce],
   );
 
+  const leave = useCallback(() => onBack(position$.current, duration$.current), [onBack]);
+
   const togglePause = useCallback(() => void playerTogglePause().catch(console.error), []);
 
   useEffect(() => {
@@ -176,14 +180,14 @@ export function PlayerScreen({
       wake();
       // Holding a key repeats it: only seeking should follow.
       if (event.repeat && action.type !== "seek") return;
-      if (action.type === "back") onBack();
+      if (action.type === "back") leave();
       else if (error) return;
       else if (action.type === "toggle-pause") togglePause();
       else seek(action.seconds);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [error, onBack, seek, togglePause, wake]);
+  }, [error, leave, seek, togglePause, wake]);
 
   const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
 
@@ -230,7 +234,7 @@ export function PlayerScreen({
             <button type="button" tabIndex={-1} onClick={() => seek(LONG_SEEK)}>
               +1 min
             </button>
-            <button type="button" tabIndex={-1} onClick={onBack}>
+            <button type="button" tabIndex={-1} onClick={leave}>
               Back
             </button>
           </div>

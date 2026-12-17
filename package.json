@@ -8,6 +8,7 @@
     "desktop:build": "pnpm --filter desktop-app tauri build",
     "desktop:build:appimage": "pnpm --filter desktop-app tauri build --bundles appimage",
     "desktop:build:nsis": "pnpm --filter desktop-app tauri build --bundles nsis",
+    "desktop:build:nsis:crossplatform": "pnpm --filter desktop-app tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc",
     "desktop:test": "pnpm --filter desktop-app test"
   }
 }

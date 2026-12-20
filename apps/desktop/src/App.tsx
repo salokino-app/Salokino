@@ -1,25 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
-import { getAppInfo, onUptime, type AppInfo } from "./api/app";
-import { A11ySpike } from "./A11ySpike";
-import { PlayerScreen } from "./player/PlayerScreen";
-import { VideoList } from "./player/VideoList";
+import { useCallback, useEffect, useState } from 'react';
+import { getAppInfo, onUptime, type AppInfo } from './api/app';
+import { A11ySpike } from './A11ySpike';
+import { PlayerScreen } from './player/PlayerScreen';
+import { VideoList } from './player/VideoList';
 
 function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [uptime, setUptime] = useState(0);
-  const [playing, setPlaying] = useState<{ path: string; title: string } | null>(null);
+  const [playing, setPlaying] = useState<{
+    path: string;
+    title: string;
+  } | null>(null);
 
   useEffect(() => {
     getAppInfo()
-      .then((appInfo) => {
+      .then(appInfo => {
         setInfo(appInfo);
         document.title = appInfo.name;
       })
-      .catch((error: unknown) => console.error("get_app_info failed", error));
+      .catch((error: unknown) => console.error('get_app_info failed', error));
 
     const unlisten = onUptime(setUptime);
     return () => {
-      unlisten.then((stop) => stop());
+      unlisten.then(stop => stop());
     };
   }, []);
 
@@ -27,8 +30,16 @@ function App() {
 
   if (playing) {
     return (
-      <main className="app app--player" role="application" aria-label={info?.name ?? "Media centre"}>
-        <PlayerScreen path={playing.path} title={playing.title} onBack={closePlayer} />
+      <main
+        className="app app--player"
+        role="application"
+        aria-label={info?.name ?? 'Media centre'}
+      >
+        <PlayerScreen
+          path={playing.path}
+          title={playing.title}
+          onBack={closePlayer}
+        />
       </main>
     );
   }
@@ -36,7 +47,11 @@ function App() {
   return (
     // role="application": screen readers send every key to the app instead of
     // using them for page navigation (browse mode), see ADR-019.
-    <main className="app" role="application" aria-label={info?.name ?? "Media centre"}>
+    <main
+      className="app"
+      role="application"
+      aria-label={info?.name ?? 'Media centre'}
+    >
       <h1>Hello World</h1>
       {info && (
         <p>

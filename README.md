@@ -22,6 +22,21 @@ Run `pnpm test` to execute all three suites in order. The command stops at the f
 | Desktop (Vitest) | `pnpm desktop:test` | [React component](apps/desktop/src/App.test.tsx) |
 | Mobile (Jest) | `pnpm --filter mobile-app test --runInBand` | [React Native component](apps/mobile/__tests__/App.test.tsx) |
 
+## Lint and format
+
+Run every static check from the repository root:
+
+```sh
+pnpm lint           # run all static checks
+pnpm lint:format    # check formatting with Oxfmt
+pnpm lint:js        # Oxlint + tsc --noEmit for desktop and mobile
+pnpm lint:rust      # rustfmt + Clippy
+pnpm lint:android   # Android Lint through Gradle
+pnpm format         # rewrite files with Oxfmt + rustfmt
+```
+
+`pnpm lint` needs the Rust toolchain, Node.js with pnpm, JDK 25, and the Android SDK packages listed in [Set up the Android tools](#set-up-the-android-tools). The JavaScript and Rust checks run without the Android SDK. See [ADR-024](docs/adr/024-javascript-linting-and-formatting-with-oxc.md) for the tool choice.
+
 ## Desktop app
 
 The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr/001-desktop-framework.md)).

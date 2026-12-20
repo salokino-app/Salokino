@@ -4,7 +4,7 @@ Architecture decision records (ADRs) describe the technical choices for the desk
 
 Contexts refer to the project brief. Options are unranked; choices that depend on another ADR remain conditional.
 
-All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits (ADR-018) and performance budgets (ADR-022) remain open. The Rust server framework (ADR-006) and mobile end-to-end tool (ADR-013) still need to be selected. See [Open work](../todo.md) for follow-up tasks.
+All 24 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits (ADR-018) and performance budgets (ADR-022) remain open. The Rust server framework (ADR-006) and mobile end-to-end tool (ADR-013) still need to be selected. See [Open work](../todo.md) for follow-up tasks.
 
 | ADR | Title | Status | Decision |
 |-----|-------|--------|----------|
@@ -20,7 +20,7 @@ All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extens
 | [ADR-010](010-media-recognition-and-metadata.md) | Media recognition and metadata technologies | Accepted | Own regex rules, `lofty`, `rss` crate; TMDB, MusicBrainz, Cover Art Archive |
 | [ADR-011](011-theme-definition.md) | Theme-definition technology | Accepted | JSON theme definitions validated with a JSON Schema |
 | [ADR-012](012-build-and-dependency-management.md) | Build and dependency-management tools | Accepted | Cargo + pnpm (Tauri CLI); React Native CLI + Gradle / Android SDK; Bash + PowerShell bootstrap scripts |
-| [ADR-013](013-testing-and-quality-tools.md) | Testing and quality tools | Accepted | Rust test framework + wiremock; Vitest; Jest; Orca / NVDA / TalkBack; rustfmt, Clippy, ESLint, Prettier, tsc. Open: mobile end-to-end tool (Detox or Maestro) |
+| [ADR-013](013-testing-and-quality-tools.md) | Testing and quality tools | Accepted | Rust test framework + wiremock; Vitest; Jest; Orca / NVDA / TalkBack; rustfmt, Clippy, Oxlint + Oxfmt (ADR-024), tsc. Open: mobile end-to-end tool (Detox or Maestro) |
 | [ADR-014](014-ci-and-package-delivery.md) | CI and package-delivery technologies | Accepted | GitHub Actions; AppImage; NSIS; Android APK |
 | [ADR-015](015-video-rendering-with-libmpv-in-tauri.md) | Video rendering with libmpv inside Tauri | Accepted (validation spike pending) | Native libmpv surface under a transparent webview; fallback: separate mpv window |
 | [ADR-016](016-send-to-tv.md) | Send to TV: links and music from the phone | Accepted | Direct media URLs only; music uploaded through the API; paste-a-link field |
@@ -31,3 +31,4 @@ All 23 ADRs are accepted. The video-rendering validation spike (ADR-015), extens
 | [ADR-021](021-lyrics-source.md) | Lyrics source | Accepted | Audio tags and sidecar `.lrc` files only |
 | [ADR-022](022-performance-measurement.md) | Performance measurement | Accepted; budgets to be defined | Local indexing measured separately from enrichment; synthetic 1,000-file library |
 | [ADR-023](023-repository-licence.md) | Repository licence | Accepted | GPL-3.0 |
+| [ADR-024](024-javascript-linting-and-formatting-with-oxc.md) | JavaScript linting and formatting with Oxc | Accepted | Oxlint + Oxfmt with one root configuration shared by desktop and mobile; `tsc --noEmit`; Android Lint via Gradle |

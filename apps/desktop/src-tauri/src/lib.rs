@@ -1,24 +1,50 @@
 mod commands;
 mod events;
+mod player;
+mod speech;
 
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![commands::get_app_info])
+    let app = tauri::Builder::default()
+        .manage(player::Player::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::get_app_info,
+            player::player_load,
+            player::player_toggle_pause,
+            player::player_seek,
+            player::player_stop,
+            player::player_videos,
+            player::player_snapshot,
+            speech::announce,
+        ])
         .setup(|app| {
             // The window title comes from `productName` in tauri.conf.json,
             // the single placeholder to rename once the product name is chosen.
             let title = app.package_info().name.clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title(title)
                 .inner_size(1280.0, 720.0)
                 .center()
+                // The video is drawn by libmpv beneath the webview (ADR-015).
+                .transparent(true)
                 .build()?;
+            if let Err(error) = player::ensure_videos_dir() {
+                eprintln!("the videos folder could not be created: {error}");
+            }
+            if let Err(error) = player::attach(app.handle(), &window) {
+                eprintln!("libmpv could not be attached: {error}");
+            }
             events::start_uptime_ticker(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running the desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building the desktop application");
+
+    app.run(|handle, event| {
+        if let RunEvent::ExitRequested { .. } = event {
+            player::detach(handle);
+        }
+    });
 }

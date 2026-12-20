@@ -261,7 +261,7 @@ One row per playback session. History is never derived from `watch_progress`, wh
 | `last_seen_at` | TEXT    | Yes      | Last authenticated request or WebSocket connection.                                      | `2026-11-28T21:02:00Z` |
 | `revoked_at`   | TEXT    | Yes      | When an admin revoked the device; a revoked token is refused.                            | `null`                 |
 
-Assuming a token of at least 256 random bits, a fast hash is enough and lets Rust find the device on every request; Argon2id is kept for low-entropy secrets such as PINs. The token format and the pairing flow are defined by [#14](https://github.com/salokino-app/Salokino/issues/14).
+Each token contains 256 random bits. Hashing its encoded value with SHA-256 lets Rust look up the device on each authenticated request. Low-entropy secrets such as PINs use Argon2id. [Device token issuance](api-pairing.md#exchange-a-proof-for-a-token)
 
 ### `installed_extension`
 
@@ -418,4 +418,3 @@ The keychain is the `keyring` crate (Secret Service on Linux, Credential Manager
 
 - The media reference depends on the library tables of [Data model: library](data-model-library.md) ([#12](https://github.com/salokino-app/Salokino/issues/12)); the conventions above must match it.
 - Admin authentication (first-admin setup, secret, session expiry) is defined by [#62](https://github.com/salokino-app/Salokino/issues/62) and may add fields to `profile`.
-- The token lifecycle may add fields to `paired_device` once the pairing flow ([#14](https://github.com/salokino-app/Salokino/issues/14)) is written.

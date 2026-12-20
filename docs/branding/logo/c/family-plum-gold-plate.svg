@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Salokino">
+<rect width="128" height="128" rx="28" fill="#2B0F3A"/>
+<g transform="translate(14 14) scale(.78)"><path d="M70 50L112 24V104L70 78Z" fill="#F5C451" stroke="#F5C451" stroke-width="8" stroke-linejoin="round"/>
+<circle cx="40" cy="64" r="30" fill="#B45CFF"/>
+<circle cx="40" cy="64" r="11" fill="#2B0F3A"/></g>
+</svg>

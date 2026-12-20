@@ -31,7 +31,7 @@ To be validated. Each epic is split into issues that follow the Scrumban rules (
 
 | # | Epic | Main content |
 |---|------|--------------|
-| 1 | Foundations and tooling | Tauri + React project, React Native (CLI) project, Cargo + pnpm, Bash/PowerShell bootstrap scripts, lint and format (rustfmt, Clippy, ESLint, Prettier, tsc) |
+| 1 | Foundations and tooling | Tauri + React project, React Native (CLI) project, Cargo + pnpm, Bash/PowerShell bootstrap scripts, lint and format (rustfmt, Clippy, Oxlint, Oxfmt, tsc) |
 | 2 | Media playback | libmpv integration, audio and subtitle tracks, seek, playback state |
 | 3 | Library and persistence | SQLite schema (WAL, FTS5, versioned migrations), library scanner, favorites, playlists, progress, profiles |
 | 4 | Network sources | SMB2/3, adding a source from the interface, unavailable shares, libmpv stream callbacks if needed |

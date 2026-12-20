@@ -1,0 +1,467 @@
+//! Video playback: libmpv draws the video natively inside the main window,
+//! beneath the transparent webview (ADR-015, option A). The interface drives
+//! it through a few typed commands and follows it through `player-state`.
+
+#[cfg(target_os = "linux")]
+mod linux;
+
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    thread,
+};
+
+use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
+#[cfg(not(target_os = "linux"))]
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+
+/// Event emitted when an observed playback property changes.
+pub const PLAYER_STATE_EVENT: &str = "player-state";
+
+/// Holds the libmpv instance once it has been attached to the main window.
+#[derive(Default)]
+pub struct Player(Mutex<Option<Arc<Mpv>>>);
+
+/// A playback property change sent to the frontend.
+#[derive(Clone, Serialize)]
+#[serde(tag = "name", content = "value", rename_all = "kebab-case")]
+pub enum PlayerState {
+    Pause(bool),
+    TimePos(f64),
+    Duration(f64),
+    Filename(String),
+    Idle(bool),
+    /// mpv started a new file. Errors received before it belong to the
+    /// previous file, so the interface ignores them until it sees this.
+    Started,
+    /// The file could not be opened or decoded; playback has stopped.
+    Error(String),
+}
+
+/// Returns the native handle that mpv draws into, passed as its `wid` option.
+#[cfg(not(target_os = "linux"))]
+fn window_id(window: &WebviewWindow) -> Result<i64, String> {
+    let handle = window.window_handle().map_err(|e| e.to_string())?;
+    match handle.as_raw() {
+        RawWindowHandle::Win32(h) => Ok(h.hwnd.get() as i64),
+        other => Err(format!("unsupported window handle: {other:?}")),
+    }
+}
+
+/// Creates the libmpv instance, attaches it to the main window and starts
+/// forwarding property changes to the frontend.
+pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(not(target_os = "linux"))]
+    let wid = window_id(window)?;
+    // libmpv refuses to start unless numbers are formatted the C way, and GTK
+    // has already applied the user's locale (for example fr_FR) at this point.
+    #[cfg(unix)]
+    // SAFETY: called on the main thread during setup, before any other thread
+    // that could read the locale is started.
+    unsafe {
+        libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
+    }
+    let mpv = Mpv::with_initializer(|init| {
+        // Windows: mpv draws into the window itself. Linux: the render API
+        // draws into a GL area beneath the webview (see `linux.rs`).
+        #[cfg(not(target_os = "linux"))]
+        {
+            init.set_option("wid", wid)?;
+            init.set_option("vo", "gpu")?;
+        }
+        #[cfg(target_os = "linux")]
+        init.set_option("vo", "libmpv")?;
+        init.set_option("hwdec", "auto-safe")?;
+        init.set_option("keep-open", "yes")?;
+        // ADR-016: only direct media URLs. Without this, mpv hands web pages
+        // to yt-dlp when it is installed.
+        init.set_option("ytdl", "no")?;
+        init.set_option("idle", "yes")?;
+        // The React interface handles all input and on-screen controls.
+        init.set_option("input-default-bindings", "no")?;
+        init.set_option("input-vo-keyboard", "no")?;
+        init.set_option("osc", "no")?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())?;
+    let mpv = Arc::new(mpv);
+
+    for (id, (name, format)) in [
+        ("pause", Format::Flag),
+        ("time-pos", Format::Double),
+        ("duration", Format::Double),
+        ("filename", Format::String),
+        ("idle-active", Format::Flag),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        mpv.observe_property(name, format, id as u64)
+            .map_err(|e| e.to_string())?;
+    }
+
+    let events = Arc::clone(&mpv);
+    let app_handle = app.clone();
+    thread::spawn(move || {
+        loop {
+            match events.wait_event(-1.0) {
+                Some(Ok(Event::PropertyChange { name, change, .. })) => {
+                    let state = match (name, change) {
+                        ("pause", PropertyData::Flag(v)) => PlayerState::Pause(v),
+                        ("time-pos", PropertyData::Double(v)) => PlayerState::TimePos(v),
+                        ("duration", PropertyData::Double(v)) => PlayerState::Duration(v),
+                        ("filename", PropertyData::Str(v)) => PlayerState::Filename(v.to_owned()),
+                        ("idle-active", PropertyData::Flag(v)) => PlayerState::Idle(v),
+                        _ => continue,
+                    };
+                    let _ = app_handle.emit(PLAYER_STATE_EVENT, state);
+                }
+                // mpv sends start-file before anything else about a file,
+                // including its error, and handles loadfile commands in order.
+                Some(Ok(Event::StartFile)) => {
+                    let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Started);
+                }
+                // mpv reports a file it cannot play as a failed end-file event.
+                Some(Err(error)) => {
+                    let _ =
+                        app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Error(error.to_string()));
+                }
+                Some(Ok(Event::Shutdown)) => break,
+                _ => {}
+            }
+        }
+    });
+
+    // Past this point the event thread runs: on failure, quit mpv so it ends.
+    let setup = || -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        linux::attach(window, Arc::clone(&mpv))?;
+
+        // Plays a file at launch, to check playback without clicking:
+        // SALOKINO_SPIKE_FILE=<path>. Same allow-list as `player_load`, so the
+        // variable cannot make mpv open another path or a URL.
+        if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
+            if is_playable(&path).unwrap_or(false) {
+                mpv.command("loadfile", &[&path])
+                    .map_err(|e| e.to_string())?;
+            } else {
+                eprintln!("SALOKINO_SPIKE_FILE is not in a videos folder: {path}");
+            }
+        }
+        Ok(())
+    };
+    if let Err(error) = setup() {
+        let _ = mpv.command("quit", &[]);
+        return Err(error);
+    }
+
+    *app.state::<Player>().0.lock().unwrap() = Some(mpv);
+    Ok(())
+}
+
+/// Shuts libmpv down before the window goes away.
+pub fn detach(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    linux::detach();
+    if let Some(mpv) = app.state::<Player>().0.lock().unwrap().take() {
+        let _ = mpv.command("quit", &[]);
+    }
+}
+
+fn with_mpv<T>(
+    player: &State<Player>,
+    f: impl FnOnce(&Mpv) -> libmpv2::Result<T>,
+) -> Result<T, String> {
+    let guard = player.0.lock().unwrap();
+    let mpv = guard.as_ref().ok_or("player is not attached")?;
+    f(mpv).map_err(|e| e.to_string())
+}
+
+/// Opens a video from the videos folder and plays it from the start.
+///
+/// Only files listed by [`player_videos`] are accepted, so the interface
+/// cannot make mpv open an arbitrary path or URL.
+#[tauri::command]
+pub fn player_load(player: State<Player>, path: String) -> Result<(), String> {
+    if !is_playable(&path)? {
+        return Err(format!("not in the videos folder: {path}"));
+    }
+    with_mpv(&player, |mpv| {
+        mpv.command("loadfile", &[&path, "replace"])?;
+        mpv.set_property("pause", false)
+    })
+}
+
+/// Pauses or resumes playback.
+#[tauri::command]
+pub fn player_toggle_pause(player: State<Player>) -> Result<(), String> {
+    with_mpv(&player, |mpv| mpv.command("cycle", &["pause"]))
+}
+
+/// Moves the position by `seconds`, backwards when negative.
+#[tauri::command]
+pub fn player_seek(player: State<Player>, seconds: f64) -> Result<(), String> {
+    if !seconds.is_finite() {
+        return Err("the seek offset must be a number of seconds".into());
+    }
+    with_mpv(&player, |mpv| {
+        mpv.command("seek", &[&seconds.to_string(), "relative+exact"])
+    })
+}
+
+/// Stops playback and unloads the file.
+#[tauri::command]
+pub fn player_stop(player: State<Player>) -> Result<(), String> {
+    with_mpv(&player, |mpv| mpv.command("stop", &[]))
+}
+
+/// Returns the current playback state, for an interface that starts listening
+/// after playback has begun.
+#[tauri::command]
+pub fn player_snapshot(player: State<Player>) -> Result<Vec<PlayerState>, String> {
+    with_mpv(&player, |mpv| {
+        let mut states = vec![
+            PlayerState::Pause(mpv.get_property("pause")?),
+            PlayerState::Idle(mpv.get_property("idle-active")?),
+        ];
+        if let Ok(v) = mpv.get_property("filename") {
+            states.push(PlayerState::Filename(v));
+        }
+        if let Ok(v) = mpv.get_property("duration") {
+            states.push(PlayerState::Duration(v));
+        }
+        if let Ok(v) = mpv.get_property("time-pos") {
+            states.push(PlayerState::TimePos(v));
+        }
+        Ok(states)
+    })
+}
+
+/// Name of the folder, next to the installed app, where testers drop videos.
+const VIDEOS_DIR_NAME: &str = "videos";
+
+/// Returns the videos folder: next to the AppImage file on Linux, next to
+/// `Salokino.exe` (the install folder) on Windows.
+pub fn videos_dir() -> Result<PathBuf, String> {
+    // Inside an AppImage the executable sits in a read-only mount, so the
+    // folder goes next to the `.AppImage` file itself.
+    // `APPIMAGE` is inherited by child processes, so it is trusted only when
+    // this executable really runs from the AppImage mount (`APPDIR`).
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let anchor = match (std::env::var_os("APPIMAGE"), std::env::var_os("APPDIR")) {
+        (Some(appimage), Some(appdir)) if exe.starts_with(&appdir) => PathBuf::from(appimage),
+        _ => exe,
+    };
+    let parent = anchor
+        .parent()
+        .ok_or("the executable has no parent folder")?;
+    Ok(parent.join(VIDEOS_DIR_NAME))
+}
+
+/// Creates the videos folder if it is missing. The app does it on every
+/// launch, since Linux has no installer; on Windows the installer also creates
+/// it, so it exists before the first launch.
+pub fn ensure_videos_dir() -> Result<PathBuf, String> {
+    let dir = videos_dir()?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+/// Returns the user's own videos folder, as the system names it: `Vidéos` on
+/// a French Windows, a folder moved to OneDrive, `XDG_VIDEOS_DIR` on Linux.
+/// The system resolves it, so the folder's name and language do not matter.
+fn system_videos_dir() -> Option<PathBuf> {
+    dirs::video_dir().filter(|dir| dir.is_dir())
+}
+
+/// Folders shown to the user: the videos folder next to the app, then the
+/// user's own videos folder when the system has one.
+fn user_video_dirs() -> Result<Vec<PathBuf>, String> {
+    combine_video_dirs(ensure_videos_dir(), system_videos_dir())
+}
+
+/// A folder next to the app that cannot be created (an AppImage in a
+/// read-only folder) must not hide the user's own videos folder: the error
+/// is only returned when no folder is left.
+fn combine_video_dirs(
+    app: Result<PathBuf, String>,
+    system: Option<PathBuf>,
+) -> Result<Vec<PathBuf>, String> {
+    let mut dirs = Vec::new();
+    let app_error = match app {
+        Ok(dir) => {
+            dirs.push(dir);
+            None
+        }
+        // Already logged at launch by `lib.rs`.
+        Err(error) => Some(error),
+    };
+    if let Some(system) = system
+        && !dirs.contains(&system)
+    {
+        dirs.push(system);
+    }
+    match app_error {
+        Some(error) if dirs.is_empty() => Err(error),
+        _ => Ok(dirs),
+    }
+}
+
+/// Folders whose files can be played: [`user_video_dirs`], plus the fixtures
+/// produced by `scripts/make-video-fixtures.sh` in debug builds.
+fn video_dirs() -> Result<Vec<PathBuf>, String> {
+    #[allow(unused_mut)]
+    let mut dirs = user_video_dirs()?;
+    #[cfg(debug_assertions)]
+    dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures"));
+    Ok(dirs)
+}
+
+/// File extensions listed as videos. The user's videos folder also holds
+/// other files (`desktop.ini` on Windows, pictures, subtitles) that mpv
+/// should not be asked to open.
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "3gp", "avi", "flv", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "mts", "ogv", "ts",
+    "webm", "wmv",
+];
+
+/// Tells whether `path` has one of the [`VIDEO_EXTENSIONS`], in any case.
+fn is_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            VIDEO_EXTENSIONS
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(ext))
+        })
+}
+
+/// Tells whether `path` is a file the player may open: one listed in a
+/// videos folder.
+fn is_playable(path: &str) -> Result<bool, String> {
+    Ok(video_dirs()?
+        .iter()
+        .any(|dir| is_listed_in(dir, Path::new(path))))
+}
+
+/// Tells whether `path` is one of the files [`list_files`] returns for `dir`.
+fn is_listed_in(dir: &Path, path: &Path) -> bool {
+    list_files(dir)
+        .iter()
+        .any(|listed| Path::new(listed) == path)
+}
+
+/// Lists the regular, non-hidden video files of a folder, sorted by path.
+fn list_files(dir: &Path) -> Vec<String> {
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
+        .filter(|entry| is_video(&entry.path()))
+        .map(|entry| entry.path().display().to_string())
+        .collect();
+    files.sort();
+    files
+}
+
+/// The videos the player can open, and the folders they come from.
+#[derive(Serialize)]
+pub struct VideoLibrary {
+    pub dirs: Vec<String>,
+    pub files: Vec<String>,
+}
+
+/// Lists the videos in the videos folder next to the app and in the user's
+/// own videos folder. Debug builds also list the fixtures produced by
+/// `scripts/make-video-fixtures.sh`.
+#[tauri::command]
+pub async fn player_videos() -> Result<VideoLibrary, String> {
+    Ok(VideoLibrary {
+        dirs: user_video_dirs()?
+            .iter()
+            .map(|dir| dir.display().to_string())
+            .collect(),
+        files: video_dirs()?
+            .iter()
+            .flat_map(|dir| list_files(dir))
+            .collect(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("salokino-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn lists_visible_files_sorted() {
+        let dir = temp_dir("list");
+        for name in ["b.mkv", "a.mp4", ".hidden.mp4", "desktop.ini", "cover.jpg"] {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+        std::fs::create_dir(dir.join("folder")).unwrap();
+        let names: Vec<String> = list_files(&dir)
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["a.mp4", "b.mkv"]);
+    }
+
+    #[test]
+    fn keeps_the_system_folder_when_the_app_folder_fails() {
+        let system = PathBuf::from("/home/user/Videos");
+        assert_eq!(
+            combine_video_dirs(Err("read-only".into()), Some(system.clone())),
+            Ok(vec![system.clone()])
+        );
+        assert_eq!(
+            combine_video_dirs(Err("read-only".into()), None),
+            Err("read-only".to_string())
+        );
+        let app = PathBuf::from("/opt/salokino/videos");
+        assert_eq!(
+            combine_video_dirs(Ok(app.clone()), Some(app.clone())),
+            Ok(vec![app])
+        );
+    }
+
+    #[test]
+    fn recognises_video_extensions_in_any_case() {
+        assert!(is_video(Path::new("Vidéos/Film.MKV")));
+        assert!(is_video(Path::new("clip.mp4")));
+        assert!(!is_video(Path::new("desktop.ini")));
+        assert!(!is_video(Path::new("film.srt")));
+        assert!(!is_video(Path::new("mp4")));
+    }
+
+    #[test]
+    fn accepts_only_listed_files() {
+        let dir = temp_dir("listed");
+        std::fs::write(dir.join("film.mp4"), b"").unwrap();
+        std::fs::write(dir.join(".hidden.mp4"), b"").unwrap();
+        assert!(is_listed_in(&dir, &dir.join("film.mp4")));
+        assert!(!is_listed_in(&dir, &dir.join(".hidden.mp4")));
+        assert!(!is_listed_in(&dir, &dir.join("missing.mp4")));
+        assert!(!is_listed_in(&dir, &dir.join("../film.mp4")));
+        assert!(!is_listed_in(
+            &dir,
+            Path::new("https://example.com/film.mp4")
+        ));
+    }
+}

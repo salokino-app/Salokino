@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 
 /**
  * A polite live region. Each message is inserted as a new element instead of
@@ -12,12 +12,12 @@ import { invoke } from "@tauri-apps/api/core";
 export function Announcer({
   message,
   id,
-  role = "status",
-  className = "visually-hidden",
+  role = 'status',
+  className = 'visually-hidden',
 }: {
   message: string;
   id: number;
-  role?: "status" | "alert";
+  role?: 'status' | 'alert';
   className?: string;
 }) {
   return (
@@ -30,7 +30,7 @@ export function Announcer({
 /** One announcement. A new `key` mounts it again, so a repeated text is spoken again. */
 function Message({ message }: { message: string }) {
   useEffect(() => {
-    invoke("announce", { text: message }).catch(() => {});
+    invoke('announce', { text: message }).catch(() => {});
   }, [message]);
 
   return <div>{message}</div>;

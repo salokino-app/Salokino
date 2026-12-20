@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from "react";
-import { Announcer } from "./Announcer";
+import { useRef, useState, type FormEvent } from 'react';
+import { Announcer } from './Announcer';
 
 interface SourceForm {
   address: string;
@@ -10,25 +10,30 @@ interface SourceForm {
 
 type Errors = Partial<Record<keyof SourceForm, string>>;
 
-const EMPTY: SourceForm = { address: "", username: "", password: "", pin: "" };
+const EMPTY: SourceForm = { address: '', username: '', password: '', pin: '' };
 
 /** Validates the "add a network source" form. */
 export function validate(form: SourceForm): Errors {
   const errors: Errors = {};
   if (!/^smb:\/\/[^/\s]+\/\S+$/.test(form.address.trim())) {
-    errors.address = "Enter an address such as smb://nas/films.";
+    errors.address = 'Enter an address such as smb://nas/films.';
   }
   if (!/^\d{4}$/.test(form.pin)) {
-    errors.pin = "The PIN must have 4 digits.";
+    errors.pin = 'The PIN must have 4 digits.';
   }
   return errors;
 }
 
-const FIELDS: { name: keyof SourceForm; label: string; type: string; mode?: "numeric" }[] = [
-  { name: "address", label: "Share address", type: "text" },
-  { name: "username", label: "Username", type: "text" },
-  { name: "password", label: "Password", type: "password" },
-  { name: "pin", label: "Parental PIN", type: "password", mode: "numeric" },
+const FIELDS: {
+  name: keyof SourceForm;
+  label: string;
+  type: string;
+  mode?: 'numeric';
+}[] = [
+  { name: 'address', label: 'Share address', type: 'text' },
+  { name: 'username', label: 'Username', type: 'text' },
+  { name: 'password', label: 'Password', type: 'password' },
+  { name: 'pin', label: 'Parental PIN', type: 'password', mode: 'numeric' },
 ];
 
 /**
@@ -39,7 +44,7 @@ export function A11ySpike() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState<SourceForm>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
-  const [saved, setSaved] = useState("");
+  const [saved, setSaved] = useState('');
   // Bumped on each submit so the same message is announced again.
   const [attempt, setAttempt] = useState(0);
 
@@ -53,8 +58,8 @@ export function A11ySpike() {
     event.preventDefault();
     const found = validate(form);
     setErrors(found);
-    setAttempt((n) => n + 1);
-    const first = FIELDS.find((field) => found[field.name]);
+    setAttempt(n => n + 1);
+    const first = FIELDS.find(field => found[field.name]);
     if (first) {
       document.getElementById(`source-${first.name}`)?.focus();
       return;
@@ -70,7 +75,7 @@ export function A11ySpike() {
       <h2 id="library-heading">Library</h2>
       <nav aria-label="Library sections">
         <ul className="a11y__menu">
-          {["Films", "Series", "Music", "Podcasts"].map((label) => (
+          {['Films', 'Series', 'Music', 'Podcasts'].map(label => (
             <li key={label}>
               <button type="button">{label}</button>
             </li>
@@ -84,7 +89,11 @@ export function A11ySpike() {
       </nav>
       <Announcer message={saved} id={attempt} className="a11y__status" />
 
-      <dialog ref={dialog} className="a11y__dialog" aria-labelledby="source-title">
+      <dialog
+        ref={dialog}
+        className="a11y__dialog"
+        aria-labelledby="source-title"
+      >
         <form onSubmit={submit} noValidate>
           <h2 id="source-title">Add a network source</h2>
           <Announcer
@@ -93,13 +102,13 @@ export function A11ySpike() {
             id={attempt}
             message={
               errorCount === 0
-                ? ""
+                ? ''
                 : errorCount === 1
-                  ? "1 field needs attention."
+                  ? '1 field needs attention.'
                   : `${errorCount} fields need attention.`
             }
           />
-          {FIELDS.map((field) => {
+          {FIELDS.map(field => {
             const id = `source-${field.name}`;
             const error = errors[field.name];
             return (
@@ -112,7 +121,9 @@ export function A11ySpike() {
                   value={form[field.name]}
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? `${id}-error` : undefined}
-                  onChange={(event) => setForm({ ...form, [field.name]: event.target.value })}
+                  onChange={event =>
+                    setForm({ ...form, [field.name]: event.target.value })
+                  }
                 />
                 {error && (
                   <p id={`${id}-error`} className="a11y__error">

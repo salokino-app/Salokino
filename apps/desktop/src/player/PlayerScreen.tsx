@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Announcer } from "../Announcer";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { Announcer } from '../Announcer';
 import {
   onPlayerState,
   playerLoad,
@@ -8,9 +8,9 @@ import {
   playerStop,
   playerTogglePause,
   type PlayerState,
-} from "../api/player";
-import { formatTime } from "./format";
-import { LONG_SEEK, SHORT_SEEK, playerAction } from "./keys";
+} from '../api/player';
+import { formatTime } from './format';
+import { LONG_SEEK, SHORT_SEEK, playerAction } from './keys';
 
 /** How long the bar stays on screen after the last key or mouse move. */
 export const BAR_HIDE_MS = 3000;
@@ -31,14 +31,15 @@ export function PlayerScreen({
   const [paused, setPaused] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [barVisible, setBarVisible] = useState(true);
   const [activity, setActivity] = useState(0);
   // Spoken by screen readers. Only discrete events go here, never the clock,
   // which changes several times per second.
-  const [announcement, setAnnouncementState] = useState({ message: "", id: 0 });
+  const [announcement, setAnnouncementState] = useState({ message: '', id: 0 });
   const announce = useCallback(
-    (message: string) => setAnnouncementState((previous) => ({ message, id: previous.id + 1 })),
+    (message: string) =>
+      setAnnouncementState(previous => ({ message, id: previous.id + 1 })),
     [],
   );
   const position$ = useRef(0);
@@ -50,7 +51,7 @@ export function PlayerScreen({
   // Shows the bar again; the effect below hides it after a delay.
   const wake = useCallback(() => {
     setBarVisible(true);
-    setActivity((count) => count + 1);
+    setActivity(count => count + 1);
   }, []);
 
   useEffect(() => {
@@ -59,24 +60,28 @@ export function PlayerScreen({
     let started = false;
     const apply = (state: PlayerState) => {
       switch (state.name) {
-        case "pause":
+        case 'pause':
           setPaused(state.value);
           // Also pauses on its own at the end of the file (keep-open).
           if (state.value) setBarVisible(true);
-          announce(state.value ? `Paused at ${formatTime(position$.current)}` : "Playing");
+          announce(
+            state.value
+              ? `Paused at ${formatTime(position$.current)}`
+              : 'Playing',
+          );
           break;
-        case "time-pos":
+        case 'time-pos':
           position$.current = state.value;
           setPosition(state.value);
           break;
-        case "duration":
+        case 'duration':
           duration$.current = state.value;
           setDuration(state.value);
           break;
-        case "started":
+        case 'started':
           started = true;
           break;
-        case "error":
+        case 'error':
           if (started) setError(state.value);
           break;
       }
@@ -97,7 +102,7 @@ export function PlayerScreen({
       });
     return () => {
       cancelled = true;
-      unlisten.then((stop) => stop());
+      unlisten.then(stop => stop());
       void playerStop().catch(() => {});
     };
   }, [path, title, announce]);
@@ -115,7 +120,7 @@ export function PlayerScreen({
     let wasFullscreen: boolean | undefined;
     window
       .isFullscreen()
-      .then((value) => {
+      .then(value => {
         // The screen already closed: stay in the current mode.
         if (cancelled) return;
         wasFullscreen = value;
@@ -124,7 +129,8 @@ export function PlayerScreen({
       .catch(console.error);
     return () => {
       cancelled = true;
-      if (wasFullscreen === false) void window.setFullscreen(false).catch(console.error);
+      if (wasFullscreen === false)
+        void window.setFullscreen(false).catch(console.error);
     };
   }, []);
 
@@ -152,7 +158,9 @@ export function PlayerScreen({
           seekTimers.current.clear();
           const timer = setTimeout(() => {
             seekTimers.current.delete(timer);
-            announce(`${formatTime(position$.current)} of ${formatTime(duration$.current)}`);
+            announce(
+              `${formatTime(position$.current)} of ${formatTime(duration$.current)}`,
+            );
           }, 300);
           seekTimers.current.add(timer);
         })
@@ -161,7 +169,10 @@ export function PlayerScreen({
     [announce],
   );
 
-  const togglePause = useCallback(() => void playerTogglePause().catch(console.error), []);
+  const togglePause = useCallback(
+    () => void playerTogglePause().catch(console.error),
+    [],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -169,30 +180,34 @@ export function PlayerScreen({
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target;
       // Keys typed in a form or a dialog belong to it, not to the player.
-      if (target instanceof HTMLElement && target.closest("input, dialog")) return;
+      if (target instanceof HTMLElement && target.closest('input, dialog'))
+        return;
       const action = playerAction(event.key);
       if (!action) return;
       event.preventDefault();
       wake();
       // Holding a key repeats it: only seeking should follow.
-      if (event.repeat && action.type !== "seek") return;
-      if (action.type === "back") onBack();
+      if (event.repeat && action.type !== 'seek') return;
+      if (action.type === 'back') onBack();
       else if (error) return;
-      else if (action.type === "toggle-pause") togglePause();
+      else if (action.type === 'toggle-pause') togglePause();
       else seek(action.seconds);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [error, onBack, seek, togglePause, wake]);
 
-  const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  const progress =
+    duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
 
   return (
     <section
       ref={section}
       tabIndex={-1}
       className="player"
-      aria-label={`Player: ${title}`} onMouseMove={wake}>
+      aria-label={`Player: ${title}`}
+      onMouseMove={wake}
+    >
       {error ? (
         <div className="player__error" role="alert">
           <p className="player__error-title">This video cannot be played.</p>
@@ -201,13 +216,16 @@ export function PlayerScreen({
         </div>
       ) : null}
       <div
-        className={`player__bar${barVisible ? "" : " player__bar--hidden"}`}
+        className={`player__bar${barVisible ? '' : ' player__bar--hidden'}`}
         data-testid="player-bar"
         aria-hidden={!barVisible}
       >
         <p className="player__title">{title}</p>
         <div className="player__progress" aria-hidden="true">
-          <div className="player__progress-fill" style={{ width: `${progress}%` }} />
+          <div
+            className="player__progress-fill"
+            style={{ width: `${progress}%` }}
+          />
         </div>
         <div className="player__row">
           <span className="player__time">
@@ -215,16 +233,28 @@ export function PlayerScreen({
           </span>
           {/* Mouse shortcuts; the keyboard uses the keys listed next to them. */}
           <div className="player__buttons">
-            <button type="button" tabIndex={-1} onClick={() => seek(-LONG_SEEK)}>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => seek(-LONG_SEEK)}
+            >
               −1 min
             </button>
-            <button type="button" tabIndex={-1} onClick={() => seek(-SHORT_SEEK)}>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => seek(-SHORT_SEEK)}
+            >
               −10 s
             </button>
             <button type="button" tabIndex={-1} onClick={togglePause}>
-              {paused ? "Play" : "Pause"}
+              {paused ? 'Play' : 'Pause'}
             </button>
-            <button type="button" tabIndex={-1} onClick={() => seek(SHORT_SEEK)}>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => seek(SHORT_SEEK)}
+            >
               +10 s
             </button>
             <button type="button" tabIndex={-1} onClick={() => seek(LONG_SEEK)}>

@@ -32,8 +32,8 @@ export function PlayerScreen({
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState('');
-  const [barVisible, setBarVisible] = useState(true);
-  const [activity, setActivity] = useState(0);
+  const [bar, setBar] = useState({ visible: true, activity: 0 });
+  const barVisible = bar.visible;
   // Spoken by screen readers. Only discrete events go here, never the clock,
   // which changes several times per second.
   const [announcement, setAnnouncementState] = useState({ message: '', id: 0 });
@@ -50,8 +50,7 @@ export function PlayerScreen({
 
   // Shows the bar again; the effect below hides it after a delay.
   const wake = useCallback(() => {
-    setBarVisible(true);
-    setActivity(count => count + 1);
+    setBar(current => ({ visible: true, activity: current.activity + 1 }));
   }, []);
 
   useEffect(() => {
@@ -63,7 +62,7 @@ export function PlayerScreen({
         case 'pause':
           setPaused(state.value);
           // Also pauses on its own at the end of the file (keep-open).
-          if (state.value) setBarVisible(true);
+          if (state.value) setBar(current => ({ ...current, visible: true }));
           announce(
             state.value
               ? `Paused at ${formatTime(position$.current)}`
@@ -143,10 +142,13 @@ export function PlayerScreen({
   }, []);
 
   useEffect(() => {
-    if (paused || error) return;
-    const timer = setTimeout(() => setBarVisible(false), BAR_HIDE_MS);
+    if (paused || error || !bar.visible) return;
+    const timer = setTimeout(
+      () => setBar(current => ({ ...current, visible: false })),
+      BAR_HIDE_MS,
+    );
     return () => clearTimeout(timer);
-  }, [paused, error, activity]);
+  }, [paused, error, bar]);
 
   const seek = useCallback(
     (seconds: number) => {

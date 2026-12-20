@@ -32,12 +32,15 @@ export function VideoList({
       });
   }, []);
 
+  // Invalidates any in-flight refresh, including when the list unmounts.
+  const cancelRefresh = useCallback(() => {
+    request.current++;
+  }, []);
+
   useEffect(() => {
     refresh();
-    return () => {
-      request.current++;
-    };
-  }, [refresh]);
+    return cancelRefresh;
+  }, [refresh, cancelRefresh]);
 
   return (
     <section className="videos" aria-label="Videos">

@@ -35,7 +35,7 @@ flowchart LR
     C --> D[Store device token]
 ```
 
-The phone verifies the desktop certificate fingerprint and proves authorization before receiving a token, stored using Android Keystore. Pairing grants no admin session. The TV trust exchange is still to be specified; discovery alone is not authentication ([ADR-006](../adr/006-remote-control-transport.md), [ADR-007](../adr/007-mdns-zeroconf.md), [ADR-008](../adr/008-credential-storage-and-cryptography.md)).
+The phone prompts the user to scan the TV’s QR code, verifies the certificate against the scanned fingerprint, and sends the QR secret over pinned HTTPS. If scanning is unavailable, the user confirms that the full fingerprints on both screens match before entering the on-screen code. The phone saves the issued token in Android Keystore-backed storage. Admin actions require separate authentication. [Pairing sequence and recovery](api-pairing.md)
 
 ## Send a command
 

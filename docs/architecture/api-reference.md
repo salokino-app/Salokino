@@ -1,23 +1,26 @@
 # Remote control API reference
 
-A paired phone sends HTTPS commands and receives WebSocket events (WSS) on the TV’s advertised LAN host and port. Both use `/api/v1`. [Remote-control transport](../adr/006-remote-control-transport.md) · [LAN discovery](../adr/007-mdns-zeroconf.md)
+A paired phone sends HTTPS commands and receives WebSocket events (WSS) over the TV’s resolved LAN address and port. Both use `/api/v1`. [Remote-control transport](../adr/006-remote-control-transport.md) · [LAN discovery](../adr/007-mdns-zeroconf.md)
 
 ## Connect a paired device
 
-During pairing, the phone verifies and pins the TV certificate’s fingerprint. The pairing specification will define how the phone obtains the certificate and connects to the advertised host. [Pairing flow](flows.md#pair-a-phone) · [Pairing specification (#14)](https://github.com/salokino-app/Salokino/issues/14)
+To obtain a device token, verify the TV’s certificate fingerprint using its screen, then send `POST /pair` over pinned HTTPS without a bearer token. The JSON body contains the device’s display `name`, `platform` (`"android"`), and exactly one string proof, either `code` or `qr_secret`. On success the TV consumes the pairing window and returns `201 Created` with a `device_token` string in the JSON body and `Cache-Control: no-store`. [Pairing request and response examples](api-pairing.md#exchange-a-proof-for-a-token)
 
-The curl examples require a PEM copy of the verified TV certificate, a hostname covered by that certificate, and the TV’s advertised port. In each Bash terminal, set the address and certificate path for your TV and enter the token at the hidden prompt. Send the device token as `Authorization: Bearer <device-token>` on HTTPS requests and the WSS handshake. The TV enforces the active profile’s permissions and parental controls. [Users and permissions](users-and-permissions.md)
+The curl examples require a PEM copy of the verified TV certificate, its TLS hostname from the DNS-SD TXT `host` attribute, and the selected service’s resolved IP address and port. In each Bash terminal, set these values and the certificate path for your TV, then enter the token at the hidden prompt. If discovery returns a new endpoint, update the IP address and port and run the setup again. Send the device token as `Authorization: Bearer <device-token>` on HTTPS requests and the WSS handshake. The TV enforces the active profile’s permissions and parental controls. [Users and permissions](users-and-permissions.md)
 
 ```bash
-TV_ADDRESS='salokino.local:8443'
+TV_HOST='salokino-42ca71de.local'
+TV_IP='192.0.2.10' # Enclose IPv6 addresses in brackets.
+TV_PORT=8443
 TV_CERT="$HOME/certs/salokino-tv.pem"
-API_URL="https://$TV_ADDRESS/api/v1"
-WSS_URL="wss://$TV_ADDRESS/api/v1"
+API_URL="https://$TV_HOST:$TV_PORT/api/v1"
+WSS_URL="wss://$TV_HOST:$TV_PORT/api/v1"
 read -r -s -p 'Paired device token: ' DEVICE_TOKEN
 printf '\n'
 
 tv_curl() {
   curl --silent --show-error --cacert "$TV_CERT" \
+    --resolve "$TV_HOST:$TV_PORT:$TV_IP" \
     --header @<(printf 'Authorization: Bearer %s\n' "$DEVICE_TOKEN") "$@"
 }
 ```
@@ -41,9 +44,11 @@ HTTPS requests and WSS handshakes use the same JSON error body. Branch on `error
 | 403 Forbidden | `profile_restricted` | The active profile’s permissions or parental controls forbid the action. |
 | 403 Forbidden | `pin_required` | A profile switch requires the PIN named in `error.field` (`exit_pin` or `entry_pin`), and the request omitted it. |
 | 403 Forbidden | `pin_incorrect` | The supplied PIN for `error.field` is incorrect and attempts remain. |
+| 403 Forbidden | `pairing_proof_incorrect` | The pairing code or QR secret is incorrect and the window still has attempts remaining. |
 | 404 Not Found | `not_found` | The requested path or resource does not exist. |
 | 405 Method Not Allowed | `method_not_allowed` | The path exists but does not accept this method. The `Allow` header lists accepted methods. |
 | 409 Conflict | `invalid_state` | The command requires a different playback, queue, or input state. |
+| 409 Conflict | `pairing_closed` | The fifth incorrect proof closes the window, or there is no open window when the request arrives. |
 | 413 Content Too Large | `upload_too_large` | The song exceeds the server's upload limit. |
 | 415 Unsupported Media Type | `unsupported_media_type` | The request uses an unsupported content type or audio file format. |
 | 422 Unprocessable Content | `invalid_argument` | The body parses, but a required field is missing or a value is invalid. |

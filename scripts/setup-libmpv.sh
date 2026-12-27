@@ -7,12 +7,12 @@
 set -euo pipefail
 
 # Keep in sync with scripts/setup-libmpv.ps1.
-version="20261115-git-3d73d07e6c"
+version="20261227-git-5338090dfa"
 file="mpv-dev-x86_64-$version.7z"
 mirror_repo="salokino-app/Salokino"
-mirror_tag="deps-libmpv-20261115"
-upstream_url="https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-15-3d73d07e6c/$file"
-sha256="70eaceeb9164d1faf127a313e67125077ada8682a61b174be12954a5cece4045"
+mirror_tag="deps-libmpv-20261227"
+upstream_url="https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-27-5338090dfa/$file"
+sha256="c08577024fb8e4ab89136b33492489ec344af22a433e3542c1ac0c69f1707089"
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 dest="$root/apps/desktop/src-tauri/lib/windows"

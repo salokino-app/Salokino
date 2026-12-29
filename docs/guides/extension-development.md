@@ -56,7 +56,9 @@ The ZIP has no timestamps, but the module can differ between machines and folder
 2. Open **Settings** and enter the admin PIN.
 3. Under **Extensions**, choose **Open a catalogue folder**, select `extensions/examples/tally/dist`, then **Review** next to Tally. (**Install from a file** takes the ZIP alone, without the catalogue's digest check.)
 4. Read the permissions, "Keep its own data on this computer" and "Show a tile on the home screen", then **Allow and install**. Declining writes nothing.
-5. Under the installed extension, change **What to count** and **Add at a time**, then save.
+5. Under the installed extension, type a new **What to count** and press **Save**, then pick a value of **Add at a time**, which is saved at once.
+
+The teammate run of this guide asked by [#99](https://github.com/salokino-app/Salokino/issues/99) has not happened yet. Its commands and the install, configure, update, disable and uninstall operations were run once on Linux by its author, the latter by calling the application's commands rather than through the Settings screen.
 
 On **Home**, the Tally tile shows the count. **Add to the tally** raises it by the configured step, **Reset the tally** sets it back to zero. Each profile has its own count.
 

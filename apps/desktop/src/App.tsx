@@ -12,6 +12,7 @@ import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
+import { MyList } from './lists/MyList';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
@@ -478,7 +479,17 @@ function App({
                   </div>
                 </>
               )}
-              {!library && page !== 'Home' && page !== 'Search' && (
+              {page === 'My list' && (
+                <>
+                  <h1>My list</h1>
+                  <MyList
+                    catalog={items}
+                    onOpen={open}
+                    onPlay={({ path, title }) => setPlaying({ path, title })}
+                  />
+                </>
+              )}
+              {!library && !['Home', 'Search', 'My list'].includes(page) && (
                 <>
                   <h1>{page}</h1>
                   <p>Coming soon.</p>

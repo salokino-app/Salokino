@@ -23,6 +23,7 @@
 * Passwords and other secrets are stored in the system keychain, or, when none is available, in a vault encrypted with a master password managed under Settings ([#50](https://github.com/salokino-app/Salokino/issues/50)).
 * One Bash or PowerShell command installs the licensed demo library, with checksum verification. ([#49](https://github.com/salokino-app/Salokino/issues/49))
 * Android remote: an About button explains what the app is for. ([#45](https://github.com/salokino-app/Salokino/issues/45))
+* Version tags publish a GitHub release with the AppImage, the Windows installer and the signed Android APK. ([#26](https://github.com/salokino-app/Salokino/issues/26))
 
 ## Maintaining release notes
 

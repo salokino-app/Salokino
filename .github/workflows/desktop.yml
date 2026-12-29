@@ -21,6 +21,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Version tags build the installers through release.yml.
+  workflow_call:
 
 concurrency:
   group: desktop-${{ github.ref }}

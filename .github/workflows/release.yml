@@ -1,4 +1,4 @@
-name: Android release APK
+name: Release
 
 on:
   push:
@@ -8,7 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  sign:
+  android:
+    name: Signed Android APK
     runs-on: ubuntu-24.04
     environment: android-release
     env:
@@ -79,3 +80,25 @@ jobs:
           name: salokino-android-release
           path: ${{ env.APK_PATH }}
           if-no-files-found: error
+
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+
+  # Runs only when the APK and both installers were built.
+  publish:
+    name: Publish GitHub release
+    needs: [android, desktop]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+      - name: Create the release with the three installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv dist/salokino-android-release/app-release.apk "dist/Salokino_${GITHUB_REF_NAME#v}.apk"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            dist/desktop-appimage/*.AppImage dist/desktop-nsis/*-setup.exe dist/*.apk

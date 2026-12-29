@@ -205,6 +205,10 @@ The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-ch
 
 ### Install
 
+Download the files from the latest [GitHub release](https://github.com/salokino-app/Salokino/releases/latest). Each release carries the Linux AppImage, the Windows `-setup.exe` and the Android APK.
+
+The Windows installer is not code-signed, so SmartScreen may warn: choose **More info**, then **Run anyway**. It ships the libmpv DLL.
+
 * Linux: `chmod +x Salokino_*.AppImage && ./Salokino_*.AppImage`. The AppImage needs glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40).
 * Windows: run `Salokino_*-setup.exe` and follow the installer.
 
@@ -212,6 +216,14 @@ To test playback, drop video files in the `videos` folder, then click Refresh in
 
 * Linux: next to the AppImage file, created on first launch.
 * Windows: in the install folder, next to `Salokino.exe` (`%LOCALAPPDATA%\Salokino\videos` by default), created by the installer.
+
+On Android 7.0 or newer, open the `.apk` from the release on the phone and allow your browser or file manager to install it. The APK is signed with the team key ([signing](apps/mobile/README.md#production-apk-signing)).
+
+### Publish a release
+
+1. Set the new version in `apps/desktop/src-tauri/tauri.conf.json` (installer names), and increase `versionCode` and `versionName` in `apps/mobile/android/app/build.gradle`. Move the [CHANGELOG](CHANGELOG.md) entries into a section for that version and merge.
+2. Push a tag named `v` followed by the version on that commit, for example `git tag v0.1.0 && git push origin v0.1.0`.
+3. The [Release workflow](.github/workflows/release.yml) builds the three files and publishes the GitHub release only when all of them succeeded. It needs the [Android signing settings](apps/mobile/README.md#production-apk-signing). Replace the generated notes with the CHANGELOG section.
 
 ## Android app
 

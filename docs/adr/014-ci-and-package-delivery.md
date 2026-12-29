@@ -51,3 +51,5 @@ Pull requests require lint, tests, and builds. Main-branch merges must produce i
 | Linux | AppImage | Built by Tauri; a single file that runs on most distributions |
 | Windows | NSIS | Built by Tauri; a classic `-setup.exe` that can be built from Linux |
 | Mobile | Android APK | Built with Gradle on any runner; installable on any device |
+
+**Releases:** instead of `tauri-action`, [release.yml](../../.github/workflows/release.yml) reuses the installer jobs of `desktop.yml`, builds the signed APK and publishes all three with the GitHub CLI, so a release never carries only part of the files. The Windows installer is not code-signed.

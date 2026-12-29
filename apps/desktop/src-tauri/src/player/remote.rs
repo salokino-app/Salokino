@@ -18,7 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use super::{
     Player, current_tracks,
     music::{self, Feed},
-    queue::Entry,
+    queue::{EditError, Entry, MediaKind},
     stop_playback, with_playback,
 };
 use crate::remote::control::{Key, Loaded, Playback, Transport, Tv};
@@ -169,6 +169,22 @@ impl Tv for RemotePlayer {
 
     fn start_queue(&self) -> Result<bool, String> {
         music::start(&self.app)
+    }
+
+    fn queue_append(&self, kind: MediaKind, id: i64) -> Result<Result<Entry, EditError>, String> {
+        music::change(&self.app, |queue| queue.append(kind, id))
+    }
+
+    fn queue_move(&self, entry_id: &str, position: usize) -> Result<Result<(), EditError>, String> {
+        music::change(&self.app, |queue| queue.move_to(entry_id, position))
+    }
+
+    fn queue_remove(&self, entry_id: &str) -> Result<Result<(), EditError>, String> {
+        music::change(&self.app, |queue| queue.remove(entry_id))
+    }
+
+    fn play_now(&self, kind: MediaKind, id: i64) -> Result<(), String> {
+        music::play_now(&self.app, kind, id)
     }
 
     fn press(&self, key: Key) -> bool {

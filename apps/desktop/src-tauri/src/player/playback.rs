@@ -25,6 +25,8 @@ pub(super) struct Playback {
     pub(super) queue: Queue,
     /// Token of the queue item loaded in mpv; negative, unlike session ids.
     queued: Option<i64>,
+    /// The video session was started by the queue, which goes on after it.
+    queued_video: bool,
     last_token: i64,
 }
 struct Countdown {
@@ -56,6 +58,38 @@ impl Playback {
             self.release_queue();
             self.publish_queue(app);
         }
+        self.open(app, lib, mpv, path, from_start)
+    }
+
+    /// Opens the video of the current queue entry; the caller has finished
+    /// the previous one and checked the profile.
+    pub(super) fn open_queued_video(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        path: &str,
+    ) -> Result<(), String> {
+        if !Path::new(path).is_file() {
+            return Err("This file or its source is unavailable.".into());
+        }
+        self.open(app, lib, mpv, path, false)?;
+        self.queued_video = true;
+        Ok(())
+    }
+
+    pub fn playing_queued_video(&self) -> bool {
+        self.queued_video && self.video_current()
+    }
+
+    fn open(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        path: &str,
+        from_start: bool,
+    ) -> Result<(), String> {
         let _ = mpv.set_property("vid", "auto");
         let mut session = Session::begin(lib, path, from_start)?;
         // start is a time in seconds, applied on opening the file, before decoding.
@@ -141,6 +175,7 @@ impl Playback {
         self.save(app, lib, true)?;
         self.session = None;
         self.next = None;
+        self.queued_video = false;
         Ok(())
     }
 
@@ -172,6 +207,14 @@ impl Playback {
                     .is_some_and(|t| t.elapsed() >= Duration::from_secs(10)))
         {
             self.save(app, lib, false)?;
+        }
+        if self.queued_video {
+            if eof {
+                // Ignore further ticks until the next file has started.
+                self.observing = None;
+                return self.queue_next(app, lib, mpv, true);
+            }
+            return Ok(());
         }
         let s = self.session.as_ref().unwrap();
         let near_end = s

@@ -8,7 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::watch;
 
-use super::queue::{Entry, MediaKind, Repeat, Snapshot};
+use super::queue::{EditError, Entry, MediaKind, Queue, Repeat, Snapshot};
 use super::{Player, PlayerState, playback::Playback, with_playback};
 use crate::{
     library::{Library, music, podcasts},
@@ -61,6 +61,23 @@ fn item_in(
     id: i64,
 ) -> Result<Option<Item>, String> {
     Ok(match kind {
+        MediaKind::Film | MediaKind::Episode => {
+            let media = media::MediaRef {
+                media_kind: match kind {
+                    MediaKind::Film => media::MediaKind::Film,
+                    _ => media::MediaKind::Episode,
+                },
+                media_id: id,
+            };
+            let found = media::resolve(conn, access, media).map_err(|e| e.to_string())?;
+            (found.status != media::Status::Missing).then(|| Item {
+                allowed: found.status != media::Status::Restricted,
+                available: found.status == media::Status::Available,
+                title: found.title.unwrap_or_default(),
+                subtitle: String::new(),
+                location: found.path.unwrap_or_default(),
+            })
+        }
         MediaKind::Track => music::track(conn, id)?.map(|track| Item {
             allowed: access.allows(track.content()),
             location: track.path.to_string_lossy().into_owned(),
@@ -103,10 +120,7 @@ pub(crate) fn remote_media(lib: &Library, entry: &Entry) -> Option<Media> {
     let item = item(lib, lib.active_profile()?, entry.media_kind, entry.media_id).ok()??;
     Some(Media {
         origin: "library",
-        media_kind: Some(match entry.media_kind {
-            MediaKind::Track => "track",
-            MediaKind::PodcastEpisode => "podcast_episode",
-        }),
+        media_kind: Some(entry.media_kind.as_str()),
         media_id: Some(entry.media_id.to_string()),
         title: item.title,
     })
@@ -157,7 +171,13 @@ impl Playback {
         let item = item(lib, profile, entry.media_kind, entry.media_id)?
             .filter(|item| item.available && item.allowed)
             .ok_or("This item is unavailable.")?;
-        if self.has_video() {
+        let video = entry.media_kind.is_video();
+        if video {
+            lib.ensure_playable(&item.location)?;
+            // A choice made in the previous video must not carry over.
+            let _ = mpv.set_property("aid", "auto");
+            let _ = mpv.set_property("sid", "auto");
+        } else if self.has_video() {
             self.finish(app, lib, mpv)?;
             self.publish(app, PlayerState::Returned("Playing audio.".into()));
         }
@@ -166,6 +186,12 @@ impl Playback {
             .lock()
             .unwrap()
             .begin(&item.location);
+        if video {
+            self.finish(app, lib, mpv)?;
+            self.release_queue();
+            self.open_queued_video(app, lib, mpv, &item.location)?;
+            return Ok(());
+        }
         // Music never draws over the interface, even with embedded artwork.
         mpv.set_property("vid", "no").map_err(|e| e.to_string())?;
         mpv.set_property("start", "none")
@@ -190,7 +216,7 @@ impl Playback {
             self.start_current(app, lib, mpv)
         } else {
             if was_playing {
-                self.unload(app, mpv)?;
+                self.unload(app, lib, mpv)?;
             }
             Ok(())
         };
@@ -219,8 +245,18 @@ impl Playback {
         Err("There is no previous item.".into())
     }
 
+    /// Saves and closes a video before the queue goes on without it.
+    fn close_video(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<(), String> {
+        if self.has_video() {
+            self.finish(app, lib, mpv)?;
+            self.publish(app, PlayerState::Returned("Playback finished.".into()));
+        }
+        Ok(())
+    }
+
     /// Stops mpv after the queue ran out or its current entry left.
-    fn unload(&mut self, app: &AppHandle, mpv: &Mpv) -> Result<(), String> {
+    fn unload(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<(), String> {
+        self.close_video(app, lib, mpv)?;
         self.release_queue();
         mpv.command("stop", &[]).map_err(|e| e.to_string())?;
         self.publish(app, PlayerState::Idle(true));
@@ -237,6 +273,7 @@ impl Playback {
         if self.queue.discard_current().is_some() {
             self.notify_skipped(app, 1);
         }
+        self.close_video(app, lib, mpv)?;
         self.release_queue();
         self.queue_next(app, lib, mpv, false)
     }
@@ -444,6 +481,26 @@ pub fn queue_add(app: AppHandle, media_kind: MediaKind, media_id: i64) -> Result
     })
 }
 
+/// Plays an item now, ahead of the upcoming entries, which stay.
+pub(crate) fn play_now(app: &AppHandle, kind: MediaKind, id: i64) -> Result<(), String> {
+    with_playback(app, |p, lib, mpv| {
+        p.queue.insert_next(kind, id).map_err(|e| e.to_string())?;
+        p.queue_next(app, lib, mpv, false)
+    })
+}
+
+/// Applies a change to the queue and publishes it.
+pub(crate) fn change<T>(
+    app: &AppHandle,
+    edit: impl FnOnce(&mut Queue) -> Result<T, EditError>,
+) -> Result<Result<T, EditError>, String> {
+    with_playback(app, |p, _, _| {
+        let result = edit(&mut p.queue);
+        p.publish_queue(app);
+        Ok(result)
+    })
+}
+
 /// Starts the first queue entry when nothing from the queue is playing;
 /// `false` when there is nothing to play.
 pub(crate) fn start(app: &AppHandle) -> Result<bool, String> {
@@ -523,7 +580,7 @@ pub fn queue_set_repeat(app: AppHandle, repeat: Repeat) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{parental::audio_tests::audio_library, player::queue::Queue};
+    use crate::parental::audio_tests::audio_library;
 
     fn media(media_kind: media::MediaKind, media_id: i64) -> media::MediaRef {
         media::MediaRef {

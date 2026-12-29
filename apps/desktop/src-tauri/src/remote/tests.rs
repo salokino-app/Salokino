@@ -34,9 +34,10 @@ use super::{
 use crate::{
     auth::{Auth, Client},
     library::Library,
+    lists,
     parental::audio_tests::audio_library,
     player::{
-        queue::{Entry, MediaKind, Queue},
+        queue::{EditError, Entry, MediaKind, Queue},
         tracks::{Track, TrackStatus, Tracks},
     },
     profiles::{self, Role},
@@ -147,6 +148,21 @@ impl Screen for FakeTv {
             }
         })?;
         Ok(true)
+    }
+    fn queue_append(&self, kind: MediaKind, id: i64) -> Result<Result<Entry, EditError>, String> {
+        Ok(self.queue.lock().unwrap().append(kind, id))
+    }
+    fn queue_move(&self, entry_id: &str, position: usize) -> Result<Result<(), EditError>, String> {
+        Ok(self.queue.lock().unwrap().move_to(entry_id, position))
+    }
+    fn queue_remove(&self, entry_id: &str) -> Result<Result<(), EditError>, String> {
+        Ok(self.queue.lock().unwrap().remove(entry_id))
+    }
+    fn play_now(&self, kind: MediaKind, id: i64) -> Result<(), String> {
+        let mut queue = self.queue.lock().unwrap();
+        queue.insert_next(kind, id).map_err(|e| e.to_string())?;
+        drop(queue);
+        self.start_queue().map(|_| ())
     }
     fn press(&self, key: Key) -> bool {
         self.keys.lock().unwrap().push(key);
@@ -843,5 +859,239 @@ async fn the_queue_and_media_follow_the_parental_rules() {
     assert_eq!(
         (status, &body["error"]["code"]),
         (403, &json!("profile_restricted"))
+    );
+}
+
+/// Sends a request without a body.
+async fn call(tv: &Tv, token: &str, method: &str, path: &str) -> (u16, Value) {
+    let (status, _, body) = tv.send(method, path, Some(token), "", "").await;
+    (status, body)
+}
+
+/// The fixture library (profile 1 an adult, 2 a child, track 2 explicit) with
+/// two films, one rated above the child.
+async fn browsing() -> (Tv, String) {
+    let tv = Tv::start(|_| {}).await;
+    audio_library(tv.dir.path());
+    let conn = tv.api.library.open().unwrap();
+    for (id, name, age) in [(10, "Alpha", 7), (11, "Bravo", 18)] {
+        std::fs::write(tv.dir.path().join(format!("{name}.mkv")), []).unwrap();
+        conn.execute(
+            "INSERT INTO media_file (id, source_id, path, kind, size_bytes, modified_at)
+             VALUES (?1, 1, ?2, 'video', 0, '')",
+            rusqlite::params![id, format!("{name}.mkv")],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO media_metadata (file_id, tmdb_id, media_type, title, age_rating)
+             VALUES (?1, ?1, 'movie', ?2, ?3)",
+            rusqlite::params![id, name, age],
+        )
+        .unwrap();
+    }
+    conn.execute_batch(
+        "INSERT INTO playback_item (id, path, file_id) VALUES (1, '/x', 10);
+         INSERT INTO watch_progress VALUES (1, 'video', 1, 45000, 90000, 'in_progress', 'x');",
+    )
+    .unwrap();
+    let token = tv.pair().await;
+    tv.api.library.profile.set(1);
+    (tv, token)
+}
+
+fn ids(items: &Value) -> Vec<String> {
+    items
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            format!(
+                "{}:{}",
+                item["media_kind"].as_str().unwrap(),
+                item["media_id"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn browsing_pages_searches_and_follows_the_profile() {
+    let (tv, token) = browsing().await;
+    let get = async |path: &str| call(&tv, &token, "GET", path).await;
+
+    let (status, films) = get("/library/items?media_kind=film&limit=1").await;
+    assert_eq!(status, 200);
+    assert_eq!(ids(&films["items"]), ["film:10"]);
+    assert_eq!(films["next_offset"], 1);
+    assert_eq!(
+        films["items"][0]["saved_progress"],
+        json!({"status": "in_progress", "position_ms": 45000, "duration_ms": 90000})
+    );
+    let (_, rest) = get("/library/items?media_kind=film&limit=1&offset=1").await;
+    assert_eq!(ids(&rest["items"]), ["film:11"]);
+    assert_eq!(rest["next_offset"], json!(null));
+    assert_eq!(get("/library/items?offset=99").await.1["items"], json!([]));
+    let (_, found) = get("/library/items?q=BRA").await;
+    assert_eq!(ids(&found["items"]), ["film:11"]);
+    for query in ["limit=0", "limit=101", "offset=-1", "media_kind=series"] {
+        assert_eq!(
+            get(&format!("/library/items?{query}")).await.0,
+            422,
+            "{query}"
+        );
+    }
+    let (status, detail) = get("/library/items/film/11").await;
+    assert_eq!((status, &detail["favourite"]), (200, &json!(false)));
+    // The kind is part of the reference.
+    assert_eq!(get("/library/items/episode/11").await.0, 404);
+    assert!(!found.to_string().contains(tv.dir.path().to_str().unwrap()));
+
+    // The child sees neither the restricted film nor the explicit track.
+    tv.api.library.profile.set(2);
+    let (_, all) = get("/library/items").await;
+    assert_eq!(all["active_profile_id"], "2");
+    let all = ids(&all["items"]);
+    assert!(all.contains(&"film:10".into()) && all.contains(&"track:1".into()));
+    assert!(!all.contains(&"film:11".into()) && !all.contains(&"track:2".into()));
+    assert_eq!(get("/library/items/film/11").await.0, 403);
+    assert_eq!(get("/library/items/film/99").await.0, 404);
+}
+
+#[tokio::test]
+async fn the_phone_edits_the_queue_and_stale_selections_are_refused() {
+    let (tv, token) = browsing().await;
+    let post = async |path: &str, kind: &str, id: &str| {
+        tv.post_json(
+            "POST",
+            path,
+            Some(&token),
+            json!({"media_kind": kind, "media_id": id}),
+        )
+        .await
+    };
+    let mut socket = tv.socket(Some(&token)).await.unwrap();
+    tv.get("/state", &token).await;
+    let (status, first) = post("/queue/entries", "film", "10").await;
+    assert_eq!(
+        (status, first),
+        (
+            201,
+            json!({"entry_id": "entry_1", "media_kind": "film", "media_id": "10"})
+        )
+    );
+    assert_eq!(
+        until(&mut socket, "queue.changed").await["data"]["entries"][0]["entry_id"],
+        "entry_1"
+    );
+    post("/queue/entries", "film", "11").await;
+    post("/queue/entries", "track", "1").await;
+    let (status, body) = tv
+        .post_json(
+            "PUT",
+            "/queue/entries/entry_3/position",
+            Some(&token),
+            json!({"position": 0}),
+        )
+        .await;
+    assert_eq!(
+        (status, body),
+        (200, json!({"entry_id": "entry_3", "position": 0}))
+    );
+    let (status, _) = tv
+        .post_json(
+            "PUT",
+            "/queue/entries/entry_3/position",
+            Some(&token),
+            json!({"position": 3}),
+        )
+        .await;
+    assert_eq!(status, 422);
+    assert_eq!(
+        call(&tv, &token, "DELETE", "/queue/entries/entry_2")
+            .await
+            .0,
+        204
+    );
+    assert_eq!(
+        call(&tv, &token, "DELETE", "/queue/entries/entry_2")
+            .await
+            .0,
+        404
+    );
+    let (_, queue) = call(&tv, &token, "GET", "/queue").await;
+    assert_eq!(ids(&queue["entries"]), ["track:1", "film:10"]);
+
+    // Starting an item leaves the upcoming entries in place.
+    assert_eq!(post("/playback/start", "film", "11").await.0, 200);
+    let (_, queue) = call(&tv, &token, "GET", "/queue").await;
+    assert_eq!(ids(&queue["entries"]), ["track:1", "film:10"]);
+    call(&tv, &token, "POST", "/playback/stop").await;
+
+    assert_eq!(post("/queue/entries", "film", "99").await.0, 404);
+    std::fs::remove_file(tv.dir.path().join("Alpha.mkv")).unwrap();
+    assert_eq!(
+        post("/queue/entries", "film", "10").await.1["error"]["code"],
+        "source_unavailable"
+    );
+
+    // A selection made before the profile changed is checked again.
+    tv.api.library.profile.set(2);
+    for path in ["/queue/entries", "/playback/start"] {
+        assert_eq!(post(path, "film", "11").await.0, 403);
+        assert_eq!(post(path, "track", "2").await.0, 403);
+    }
+}
+
+#[tokio::test]
+async fn lists_belong_to_the_profile_and_changes_are_announced() {
+    let (tv, token) = browsing().await;
+    let mut socket = tv.socket(Some(&token)).await.unwrap();
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(
+        state["sources"],
+        json!([{"source_id": "1", "status": "online"}])
+    );
+
+    let send = async |method: &str, path: &str| call(&tv, &token, method, path).await;
+    assert_eq!(send("PUT", "/favourites/film/11").await.0, 204);
+    until(&mut socket, "library.changed").await;
+    assert_eq!(send("PUT", "/watchlist/film/10").await.0, 204);
+    assert_eq!(send("PUT", "/watchlist/track/1").await.0, 422);
+    assert_eq!(send("PUT", "/favourites/film/99").await.0, 404);
+    assert_eq!(
+        ids(&send("GET", "/favourites").await.1["items"]),
+        ["film:11"]
+    );
+    assert_eq!(
+        ids(&send("GET", "/watchlist").await.1["items"]),
+        ["film:10"]
+    );
+    let conn = tv.api.library.open().unwrap();
+    let playlist = lists::create_playlist(&conn, 1, "Mix").unwrap();
+    let path = format!("/playlists/{playlist}");
+    assert_eq!(
+        send("GET", "/playlists").await.1["playlists"][0]["name"],
+        "Mix"
+    );
+    assert_eq!(send("GET", &path).await.0, 200);
+
+    // Nothing of the adult's lists reaches the child.
+    tv.api.library.profile.set(2);
+    assert_eq!(send("GET", "/favourites").await.1["items"], json!([]));
+    assert_eq!(send("GET", "/playlists").await.1["playlists"], json!([]));
+    assert_eq!(send("GET", &path).await.0, 404);
+    assert_eq!(send("PUT", "/favourites/film/11").await.0, 403);
+    assert_eq!(send("DELETE", "/watchlist/film/10").await.0, 204);
+    tv.api.library.profile.set(1);
+    assert_eq!(
+        ids(&send("GET", "/watchlist").await.1["items"]),
+        ["film:10"]
+    );
+
+    conn.execute("UPDATE source SET path = '/nowhere'", [])
+        .unwrap();
+    assert_eq!(
+        until(&mut socket, "source.status").await["data"],
+        json!({"source_id": "1", "status": "offline"})
     );
 }

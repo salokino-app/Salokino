@@ -3,7 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 import type { MediaRef } from './lists';
 
-export type MediaKind = 'track' | 'podcast_episode';
+export type MediaKind = 'film' | 'episode' | 'track' | 'podcast_episode';
 export type Repeat = 'off' | 'one' | 'all';
 
 export interface QueueEntry {

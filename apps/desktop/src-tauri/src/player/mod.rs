@@ -214,7 +214,7 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                     }
                 }
                 // mpv reports a file it cannot play as a failed end-file event.
-                Some(Err(_)) if playback.queue_current() => {
+                Some(Err(_)) if playback.queue_current() || playback.playing_queued_video() => {
                     if let Err(e) = playback.queue_failed(&app_handle, &lib, &events) {
                         let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Error(e));
                     }

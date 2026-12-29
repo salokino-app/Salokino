@@ -18,6 +18,7 @@ use std::{
     collections::HashSet,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::Duration,
@@ -30,6 +31,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use crate::{
     auth::{Auth, Client, Permission},
     parental::{Access, Content},
+    player::queue::MediaKind,
     profiles::ActiveProfile,
     remote::control::Media,
     secrets::{OsKeyring, Secrets},
@@ -46,6 +48,8 @@ pub struct Library {
     db_path: Arc<PathBuf>,
     scanning: Arc<Mutex<HashSet<i64>>>,
     pub(crate) profile: ActiveProfile,
+    /// Counts the changes paired phones should reload their lists for.
+    revision: Arc<AtomicU64>,
     recognition: Option<Arc<Mutex<tmdb::Client>>>,
     music: Option<Arc<Mutex<music::enrich::Client>>>,
 }
@@ -67,10 +71,20 @@ impl Library {
         Self {
             db_path: Arc::new(db_path),
             profile: ActiveProfile::default(),
+            revision: Arc::default(),
             recognition: tmdb::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             music: music::enrich::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             scanning: Arc::new(Mutex::new(HashSet::new())),
         }
+    }
+
+    /// Records that titles or lists changed.
+    pub(crate) fn changed(&self) {
+        self.revision.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Relaxed)
     }
 
     /// The sources being scanned; a poisoned lock is still usable.
@@ -111,7 +125,6 @@ impl Library {
     /// when it has one, never by its path.
     pub(crate) fn remote_media(&self, path: &str) -> Media {
         let found = self.open().ok().and_then(|conn| media_of(&conn, path));
-        let parsed = filename::parse(Path::new(path));
         let stem = Path::new(path)
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
@@ -120,19 +133,38 @@ impl Library {
             Some((id, title, media_type)) => (Some(id.to_string()), title, media_type),
             None => (None, None, None),
         };
-        let episode = matches!(parsed, Some(filename::Name::Episode { .. }));
         Media {
             origin: "library",
             // A file of the videos folder that is not in a source has no reference.
-            media_kind: id.as_ref().map(|_| match media_type.as_deref() {
-                Some("movie") => "film",
-                Some("episode") => "episode",
-                _ if episode => "episode",
-                _ => "film",
-            }),
+            media_kind: id
+                .as_ref()
+                .map(|_| video_kind(media_type.as_deref(), Path::new(path)).as_str()),
             media_id: id,
             title: title.unwrap_or(stem),
         }
+    }
+
+    /// Whether each source can be read right now.
+    pub(crate) fn source_status(&self) -> Vec<(i64, &'static str)> {
+        let sources = || -> rusqlite::Result<Vec<(i64, String)>> {
+            self.open()
+                .map_err(|_| rusqlite::Error::InvalidQuery)?
+                .prepare("SELECT id, path FROM source ORDER BY id")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        };
+        sources()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, path)| {
+                let status = if Path::new(&path).is_dir() {
+                    "online"
+                } else {
+                    "offline"
+                };
+                (id, status)
+            })
+            .collect()
     }
 
     /// Tells whether `path` is a file stored in the library, so the player
@@ -140,6 +172,18 @@ impl Library {
     pub fn contains_file(&self, path: &str) -> bool {
         self.open()
             .is_ok_and(|conn| matches!(file_in(&conn, path), Ok(Some(_))))
+    }
+}
+
+/// Whether a video is a film or an episode: by its match, else by its name.
+pub(crate) fn video_kind(media_type: Option<&str>, path: &Path) -> MediaKind {
+    match media_type {
+        Some("movie") => MediaKind::Film,
+        Some("episode") => MediaKind::Episode,
+        _ if matches!(filename::parse(path), Some(filename::Name::Episode { .. })) => {
+            MediaKind::Episode
+        }
+        _ => MediaKind::Film,
     }
 }
 
@@ -330,6 +374,7 @@ fn start_scan<R: Runtime>(
         .unwrap_or_else(|_| Err("the scan stopped unexpectedly".into()));
         let succeeded = result.is_ok();
         drop(guard);
+        library.changed();
         emit(match result {
             Ok(report) => ScanEvent {
                 source_id,
@@ -364,6 +409,7 @@ fn start_scan<R: Runtime>(
                     }
                 );
             }
+            library.changed();
             let _ = app.emit("library-metadata", source_id);
         }
         if succeeded && let Some(worker) = &library.music {
@@ -374,6 +420,7 @@ fn start_scan<R: Runtime>(
             if let Err(error) = result {
                 eprintln!("music enrichment interrupted for source {source_id}: {error}");
             }
+            library.changed();
             let _ = app.emit("library-metadata", source_id);
         }
     });
@@ -511,8 +558,9 @@ pub async fn library_remove_source(
         // The cascade would drop the reference and orphan the secret.
         credentials::delete(&conn, &secrets, source_id).map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM source WHERE id = ?1", [source_id])
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        library.changed();
+        Ok(())
     })
     .await
 }

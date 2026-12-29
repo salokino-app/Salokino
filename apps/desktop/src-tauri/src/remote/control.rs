@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
+    catalog,
     error::{ApiError, Body, json_body},
     server::Api,
 };
@@ -24,7 +25,7 @@ use crate::{
     library::Library,
     player::{
         music,
-        queue::{Entry, MediaKind},
+        queue::{EditError, Entry, MediaKind},
         tracks::{TrackKind, TrackStatus, Tracks, resolve},
     },
 };
@@ -119,6 +120,12 @@ pub trait Tv: Send + Sync {
     fn stop(&self) -> Result<(), String>;
     /// Plays the first queue entry; `false` when there is none to play.
     fn start_queue(&self) -> Result<bool, String>;
+    /// Adds an entry at the end of the queue.
+    fn queue_append(&self, kind: MediaKind, id: i64) -> Result<Result<Entry, EditError>, String>;
+    fn queue_move(&self, entry_id: &str, position: usize) -> Result<Result<(), EditError>, String>;
+    fn queue_remove(&self, entry_id: &str) -> Result<Result<(), EditError>, String>;
+    /// Plays an item now; the upcoming entries stay.
+    fn play_now(&self, kind: MediaKind, id: i64) -> Result<(), String>;
     /// Delivers a key to the focused screen; `false` when it does not answer.
     fn press(&self, key: Key) -> bool;
 }
@@ -129,6 +136,13 @@ struct Snapshot {
     profile: Option<i64>,
     playback: Playback,
     entries: Vec<Entry>,
+    /// Counts the changes of titles and lists.
+    library: u64,
+    sources: Vec<(i64, &'static str)>,
+}
+
+fn source_json((id, status): &(i64, &str)) -> Value {
+    json!({"source_id": id.to_string(), "status": status})
 }
 
 impl Snapshot {
@@ -185,6 +199,8 @@ fn refresh(api: &Api) -> Result<(Value, u64), String> {
         profile: api.library.active_profile(),
         playback: api.tv.playback()?,
         entries: api.tv.queue(),
+        library: api.library.revision(),
+        sources: api.library.source_status(),
     }
     .filtered(&api.library);
     if let Some(old) = &published.snapshot {
@@ -217,6 +233,14 @@ fn refresh(api: &Api) -> Result<(Value, u64), String> {
             api.hub
                 .publish("queue.changed", json!({"entries": next.entries}));
         }
+        if old.library != next.library {
+            api.hub.publish("library.changed", json!({}));
+        }
+        for source in &next.sources {
+            if !old.sources.contains(source) {
+                api.hub.publish("source.status", source_json(source));
+            }
+        }
         if old.state_data() != next.state_data() {
             api.hub.publish("playback.state", next.state_data());
         }
@@ -247,8 +271,7 @@ fn refresh(api: &Api) -> Result<(Value, u64), String> {
         "media": next.playback.media,
         "tracks": next.playback.tracks,
         "entries": next.entries,
-        // Source status is not served yet.
-        "sources": [],
+        "sources": next.sources.iter().map(source_json).collect::<Vec<_>>(),
     });
     let mut stored = next;
     // A held back position is published at the next look.
@@ -284,7 +307,7 @@ pub async fn watch(api: Api, every: Duration) {
 }
 
 /// Runs a command off the async threads.
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     api: &Api,
     work: impl FnOnce(Api) -> Result<T, ApiError> + Send + 'static,
 ) -> Result<T, ApiError> {
@@ -298,11 +321,11 @@ fn invalid_state(message: &'static str) -> ApiError {
     ApiError::new(StatusCode::CONFLICT, "invalid_state", message)
 }
 
-fn restricted(message: &'static str) -> ApiError {
+pub(super) fn restricted(message: &'static str) -> ApiError {
     ApiError::new(StatusCode::FORBIDDEN, "profile_restricted", message)
 }
 
-fn selected_profile(api: &Api) -> Result<i64, ApiError> {
+pub(super) fn selected_profile(api: &Api) -> Result<i64, ApiError> {
     api.library
         .active_profile()
         .ok_or_else(|| restricted("Choose a profile on the TV first."))
@@ -324,7 +347,7 @@ fn permitted(api: &Api) -> Result<Playback, ApiError> {
 }
 
 /// Publishes the effect of a command without waiting for the next look.
-fn published(api: &Api) {
+pub(super) fn published(api: &Api) {
     if let Err(error) = refresh(api) {
         eprintln!("remote state: {error}");
     }
@@ -533,6 +556,7 @@ pub fn routes() -> Router<Api> {
             ),
         )
         .route("/state", get(state))
+        .merge(catalog::routes())
 }
 
 /// The publisher shared by the watcher and the routes.

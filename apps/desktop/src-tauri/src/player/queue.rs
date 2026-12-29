@@ -15,8 +15,25 @@ pub const MAX_ENTRIES: usize = 5000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MediaKind {
+    Film,
+    Episode,
     Track,
     PodcastEpisode,
+}
+
+impl MediaKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Film => "film",
+            Self::Episode => "episode",
+            Self::Track => "track",
+            Self::PodcastEpisode => "podcast_episode",
+        }
+    }
+
+    pub const fn is_video(self) -> bool {
+        matches!(self, Self::Film | Self::Episode)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +117,13 @@ impl Queue {
             media_kind,
             media_id,
         }
+    }
+
+    /// Puts an item ahead of the upcoming entries, to be played next.
+    pub fn insert_next(&mut self, media_kind: MediaKind, media_id: i64) -> Result<(), EditError> {
+        self.append(media_kind, media_id)?;
+        self.upcoming.rotate_right(1);
+        Ok(())
     }
 
     pub fn append(&mut self, media_kind: MediaKind, media_id: i64) -> Result<Entry, EditError> {

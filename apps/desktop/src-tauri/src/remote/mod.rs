@@ -2,6 +2,7 @@
 //! api-reference.md): pairing, the HTTPS and WSS server and its devices.
 
 pub mod advertise;
+mod catalog;
 pub mod commands;
 pub mod control;
 mod error;

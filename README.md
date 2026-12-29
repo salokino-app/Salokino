@@ -384,4 +384,4 @@ The team remains responsible for all delivered content, and every member must be
 
 ## Licence
 
-Salokino is licensed under [GPL-3.0](LICENSE), as recorded in [ADR-023](docs/adr/023-repository-licence.md).
+Salokino is licensed under [GPL-3.0](LICENSE), as recorded in [ADR-023](docs/adr/023-repository-licence.md). What the installers ship and what is still open is in [Licence and provider obligations](docs/legal/obligations.md). After changing a dependency, run `node scripts/licences.mjs` to update the inventory.

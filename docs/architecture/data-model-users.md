@@ -318,6 +318,8 @@ Settings shared by the whole installation, changed by admins only.
 | `updated_at`            | TEXT    | No       | Last change.                                | `2026-11-28T20:15:00Z` |
 | `updated_by_profile_id` | INTEGER | Yes      | Admin who made the last change.             | `1`                    |
 
+Rust also records `profile.last_active`, the id of the profile selected last.
+
 Initial keys; Rust uses the default when a key has no row. Defaults are starting values:
 
 | Key                   | Value type | Default                                                   | Description                                            |
@@ -413,6 +415,15 @@ Rust reaches secrets only through `Secrets` (`apps/desktop/src-tauri/src/secrets
 - On Android, `apps/mobile/src/secureStorage.ts` keeps the device token and certificate fingerprint with `react-native-keychain`, encrypted by a Keystore key without a biometric prompt. `allowBackup` is off.
 
 Checking the keyring round trip needs a running keyring service: `cargo test os_keyring -- --ignored`.
+
+### Implemented profiles (#61)
+
+- Schema version 6 creates `profile` and `app_setting`. Each row of the former `playback_profile` table becomes a profile named `Profile <id>`, the lowest id being the admin, and keeps its progress and history.
+- The first profile created is the admin. Names are unique without regard to case and have 1 to 40 characters.
+- No profile is active after launch: the picker opens with the profile selected last focused, stored as the `app_setting` key `profile.last_active`.
+- Switching saves and stops playback, then the interface reads everything personal again.
+- Rust refuses to delete, demote or disable the last enabled admin, and to delete or disable the active profile.
+- Not implemented yet: avatars, per-profile language and theme preferences, child profiles with `parental_control`, and the `favorite` and `playlist` tables.
 
 ## Indexes
 

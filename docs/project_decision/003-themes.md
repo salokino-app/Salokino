@@ -1,6 +1,6 @@
 # PD-003: Themes
 
-**Status:** To be defined
+**Status:** Proposed, awaiting team approval
 
 ## Context
 
@@ -17,6 +17,13 @@ Starting proposal, not validated and indicative only:
 
 ## Decision
 
-**To be defined through backlog tasks, together with the graphic charter (PD-002).**
+**Proposed, awaiting team approval (not decided).** Two complete designs, the dark one being the installation default:
 
-* TODO: create the tasks that define the two themes.
+| Design | Home | Navigation | Font | Definition |
+|---|---|---|---|---|
+| Salokino Dark (default) | Preview panel and horizontal rows | Top bar | Inter | `themes/dark.json` |
+| Salokino Light | Grid | Side menu | Atkinson Hyperlegible | `themes/light.json` |
+
+The format, the contrast rules and the states shared by both designs are in [Themes](../architecture/themes.md); the colours are in the [graphic charter](../branding/charter.md).
+
+* TODO (team): approve or change the two designs and the default, then update this status.

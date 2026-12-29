@@ -20,6 +20,7 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 * [Remote control API](architecture/api-reference.md) covers HTTPS commands, WebSocket events and curl examples.
 * [Pair a phone with a TV](architecture/api-pairing.md) covers discovery, certificate verification, device tokens and revocation.
 * [Repository layout](architecture/repository-layout.md): folder roles, workspaces and naming rules.
+* [Themes](architecture/themes.md): the data-only theme format, its validation and the two proposed designs.
 
 ## Design
 

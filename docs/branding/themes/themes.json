@@ -11,7 +11,20 @@
     "accent2": "#2EC4B6",
     "onAccent": "#17140F",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FCFBFA",
+      "panel": "#F6F4F1",
+      "surface": "#F0EDE8",
+      "surfaceFocus": "#E4DFD5",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#895800",
+      "accent2": "#1A6F67",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "magenta-violet": {
     "name": "Magenta and violet",
@@ -25,7 +38,20 @@
     "accent2": "#8B5CFF",
     "onAccent": "#170F13",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FCFAFB",
+      "panel": "#F6F1F3",
+      "surface": "#F0E8EC",
+      "surfaceFocus": "#E4D5DC",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#BA0059",
+      "accent2": "#6526FF",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "sunset": {
     "name": "Sunset",
@@ -39,7 +65,20 @@
     "accent2": "#FF4F7B",
     "onAccent": "#17120F",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FCFBFA",
+      "panel": "#F6F3F1",
+      "surface": "#F0EBE8",
+      "surfaceFocus": "#E4DBD5",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#A64200",
+      "accent2": "#C40031",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "coral-mint": {
     "name": "Coral and mint",
@@ -53,7 +92,20 @@
     "accent2": "#5EE6B0",
     "onAccent": "#17100F",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FCFBFA",
+      "panel": "#F6F2F1",
+      "surface": "#F0E9E8",
+      "surfaceFocus": "#E4D8D5",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#BA2200",
+      "accent2": "#116E49",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "emerald-lime": {
     "name": "Emerald and lime",
@@ -67,7 +119,20 @@
     "accent2": "#C6F432",
     "onAccent": "#0F1712",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FAFCFB",
+      "panel": "#F1F6F3",
+      "surface": "#E8F0EB",
+      "surfaceFocus": "#D5E4DB",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#147237",
+      "accent2": "#536B06",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "plum-gold": {
     "name": "Plum and gold",
@@ -81,7 +146,20 @@
     "accent2": "#F5C451",
     "onAccent": "#130F17",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FBFAFC",
+      "panel": "#F4F1F6",
+      "surface": "#ECE8F0",
+      "surfaceFocus": "#DDD5E4",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#8300F2",
+      "accent2": "#7B5807",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "ruby-cream": {
     "name": "Ruby and cream",
@@ -95,7 +173,20 @@
     "accent2": "#FFE8C7",
     "onAccent": "#170F11",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FCFAFB",
+      "panel": "#F6F1F2",
+      "surface": "#F0E8EA",
+      "surfaceFocus": "#E4D5D9",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#BC0E37",
+      "accent2": "#8A5100",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "terracotta-sand": {
     "name": "Terracotta and sand",
@@ -109,7 +200,20 @@
     "accent2": "#F2D3A0",
     "onAccent": "#17110F",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FCFBFA",
+      "panel": "#F6F2F1",
+      "surface": "#F0EAE8",
+      "surfaceFocus": "#E4D9D5",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#A2421F",
+      "accent2": "#815712",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "ocean": {
     "name": "Ocean",
@@ -123,7 +227,20 @@
     "accent2": "#A7F3D0",
     "onAccent": "#0F1517",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FAFCFC",
+      "panel": "#F1F5F6",
+      "surface": "#E8EDF0",
+      "surfaceFocus": "#D5DFE4",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#056894",
+      "accent2": "#0F7043",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "lilac-peach": {
     "name": "Lilac and peach",
@@ -137,7 +254,20 @@
     "accent2": "#FFC2A8",
     "onAccent": "#120F17",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FBFAFC",
+      "panel": "#F3F1F6",
+      "surface": "#EBE8F0",
+      "surfaceFocus": "#DBD5E4",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#7211FF",
+      "accent2": "#AB3300",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   },
   "night-blue": {
     "name": "Night blue",
@@ -151,6 +281,19 @@
     "accent2": "#8FE3FF",
     "onAccent": "#0F1117",
     "focus": "#FFFFFF",
-    "error": "#FF6B6B"
+    "error": "#FF6B6B",
+    "light": {
+      "bg": "#FAFBFC",
+      "panel": "#F1F2F6",
+      "surface": "#E8EAF0",
+      "surfaceFocus": "#D5D9E4",
+      "text": "#16181C",
+      "muted": "#4A505A",
+      "accent": "#0244FF",
+      "accent2": "#006687",
+      "onAccent": "#FFFFFF",
+      "focus": "#16181C",
+      "error": "#A4221B"
+    }
   }
 }

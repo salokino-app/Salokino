@@ -424,7 +424,27 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - Switching saves and stops playback, then the interface reads everything personal again.
 - Rust refuses to delete, demote or disable the last enabled admin, and to delete or disable the active profile.
 - Since #62, profile management needs an [admin session](users-and-permissions.md#admin-authentication). The development fixture `SALOKINO_SPIKE_FILE` plays with the remembered or first profile that has no PIN.
-- Not implemented yet: avatars, per-profile language and theme preferences, child profiles with `parental_control`, and the `favorite` and `playlist` tables.
+- Not implemented yet: avatars and per-profile language and theme preferences.
+
+### Implemented parental control (#75)
+
+- Schema version 8 creates `parental_control`. An admin session makes a viewer a child profile (age level, explicit flag, parental PIN) or removes the rules.
+- Rust has one rule, `parental::Access`: films, series and episodes need an age level up to `max_age_rating`, so unrated ones are hidden; music and podcasts are hidden when flagged explicit and `allow_explicit` is off; a file outside the library is unrated. Browsing, search, posters, the video list, progress, "Continue watching", playback and the next episode ask it, and it is read again for every request.
+- Leaving the active child profile needs the parental PIN. After a restart the same applies when the profile selected last is a child, so quitting does not leave child mode. Wrong parental PINs have the same limit as other PINs.
+- A forgotten parental PIN can be replaced by an admin from an adult profile, not from the child profile itself.
+- Music and podcast listings, lyrics, cached cover art and the queue apply it too: a cached picture is served only when a track or a podcast using it is visible. Downloads, the remote API and extensions apply the rule as they land.
+
+### Implemented favourites and playlists (#76)
+
+- Schema version 9 creates `favorite`, `playlist` and `playlist_entry` (`lists` module). Every call takes the acting profile; another profile's playlist does not exist for it.
+- Until the film and episode tables exist, `film` and `episode` identifiers are `media_file` identifiers and a `series` identifier is its TMDB id. Music and podcast identifiers are those of their tables (schema versions 12 and 13). Triggers remove the references to a deleted file (whose identifier could be reused), and, since schema version 14, to a deleted track, album, artist, podcast or episode. Seasons have no identifier yet.
+- A favourite is kept once; a playlist may hold the same item several times. Playlist names have 1 to 60 characters and are unique per profile without regard to case.
+- A listed item is available, unavailable (file or source not reachable), missing (no longer resolves) or restricted. A restricted item has no title or path, and nothing restricted or missing can be added.
+- An artist or an album is explicit when all its tracks are, so one with a clean track stays listed. Playing a playlist queues its available tracks and podcast episodes and reports how many entries were skipped; films and episodes are not queued.
+
+### Implemented watchlist (#103)
+
+- Schema version 10 creates `watchlist` (`profile_id`, `media_kind` `film` or `series`, `media_id`, `created_at`; the first three are the key), with the same references, states and parental rule as favourites. Removing an entry changes nothing else.
 
 ## Indexes
 

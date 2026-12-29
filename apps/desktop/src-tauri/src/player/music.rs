@@ -1,0 +1,609 @@
+//! Playing the queue: each start goes through the library lookup and the
+//! parental check, and every change is published to the interface and to
+//! subscribers (the future remote API).
+
+use libmpv2::Mpv;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::watch;
+
+use super::queue::{Entry, MediaKind, Repeat, Snapshot};
+use super::{PlayerState, mpv_target, playback::Playback, with_playback};
+use crate::{
+    library::{Library, music, podcasts},
+    lists::{self, media},
+    parental::Access,
+};
+
+/// Emitted after every queue change; the interface reads `queue_state`.
+pub const QUEUE_CHANGED_EVENT: &str = "queue-changed";
+/// A short message about entries that could not be played.
+pub const QUEUE_NOTICE_EVENT: &str = "queue-notice";
+
+/// Latest queue, for subscribers outside the interface.
+pub struct Feed(watch::Sender<Snapshot>);
+
+impl Default for Feed {
+    fn default() -> Self {
+        Self(watch::Sender::new(Snapshot::default()))
+    }
+}
+
+impl Feed {
+    /// Notified of every queue change (`queue.changed`, `media.changed`).
+    #[allow(dead_code)] // Used by the remote API (#54).
+    pub fn subscribe(&self) -> watch::Receiver<Snapshot> {
+        self.0.subscribe()
+    }
+}
+
+/// What an entry refers to, for one profile.
+struct Item {
+    title: String,
+    subtitle: String,
+    /// What mpv opens.
+    location: String,
+    available: bool,
+    allowed: bool,
+}
+
+fn item(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> Result<Option<Item>, String> {
+    let conn = lib.open()?;
+    let access = Access::load(&conn, profile).map_err(|e| e.to_string())?;
+    Ok(match kind {
+        MediaKind::Track => music::track(&conn, id)?.map(|track| Item {
+            allowed: access.allows(track.content()),
+            location: track.path.to_string_lossy().into_owned(),
+            title: track.title,
+            subtitle: track.artist,
+            available: track.available,
+        }),
+        MediaKind::PodcastEpisode => podcasts::episode(&conn, id)?.map(|episode| Item {
+            allowed: access.allows(episode.content()),
+            title: episode.title,
+            subtitle: episode.podcast,
+            available: episode.available,
+            location: episode.url,
+        }),
+    })
+}
+
+fn playable(lib: &Library, entry: &Entry) -> bool {
+    lib.active_profile().is_some_and(|profile| {
+        item(lib, profile, entry.media_kind, entry.media_id)
+            .ok()
+            .flatten()
+            .is_some_and(|item| item.available && item.allowed)
+    })
+}
+
+/// Refuses items that are unknown or hidden from the active profile.
+fn check_visible(lib: &Library, kind: MediaKind, id: i64) -> Result<(), String> {
+    let profile = lib.active_profile().ok_or("Choose a profile first.")?;
+    match item(lib, profile, kind, id)? {
+        None => Err("That item is not in the library.".into()),
+        Some(item) if !item.allowed => Err("This profile may not play that item.".into()),
+        Some(_) => Ok(()),
+    }
+}
+
+impl Playback {
+    pub(super) fn publish_queue(&self, app: &AppHandle) {
+        app.state::<Feed>().0.send_replace(self.queue.snapshot());
+        let _ = app.emit(QUEUE_CHANGED_EVENT, ());
+    }
+
+    fn notify_skipped(&self, app: &AppHandle, count: usize) {
+        if count > 0 {
+            let message = format!(
+                "{count} unavailable {} skipped.",
+                if count == 1 { "item" } else { "items" }
+            );
+            let _ = app.emit(QUEUE_NOTICE_EVENT, message);
+        }
+    }
+
+    /// Opens the current queue entry in mpv.
+    fn start_current(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<(), String> {
+        let Some(entry) = self.queue.current().cloned() else {
+            return Ok(());
+        };
+        let profile = lib.active_profile().ok_or("Choose a profile first.")?;
+        // Checked again here: the entry may have changed since it was picked.
+        let item = item(lib, profile, entry.media_kind, entry.media_id)?
+            .filter(|item| item.available && item.allowed)
+            .ok_or("This item is unavailable.")?;
+        if self.has_video() {
+            self.finish(app, lib, mpv)?;
+            self.publish(app, PlayerState::Returned("Playing audio.".into()));
+        }
+        // Music never draws over the interface, even with embedded artwork.
+        mpv.set_property("vid", "no").map_err(|e| e.to_string())?;
+        mpv.set_property("start", "none")
+            .and_then(|_| mpv.command("loadfile", &[&mpv_target(&item.location), "replace"]))
+            .map_err(|e| e.to_string())?;
+        self.expect_queue_file();
+        mpv.set_property("pause", false).map_err(|e| e.to_string())
+    }
+
+    /// Moves to the next entry, or stops at the end of the queue.
+    pub(super) fn queue_next(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        ended: bool,
+    ) -> Result<(), String> {
+        let was_playing = self.queue.current().is_some();
+        let (entry, skipped) = self.queue.next(ended, |e| playable(lib, e));
+        self.notify_skipped(app, skipped.len());
+        let result = if entry.is_some() {
+            self.start_current(app, lib, mpv)
+        } else {
+            if was_playing {
+                self.unload(app, mpv)?;
+            }
+            Ok(())
+        };
+        self.publish_queue(app);
+        result
+    }
+
+    fn queue_previous(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<(), String> {
+        // Past the first seconds, "previous" restarts the current item.
+        let position = mpv.get_property::<f64>("time-pos").unwrap_or(0.);
+        if self.queue.current().is_some() {
+            if position <= 3. && self.queue.previous(|e| playable(lib, e)).is_some() {
+                let result = self.start_current(app, lib, mpv);
+                self.publish_queue(app);
+                return result;
+            }
+            return mpv
+                .command("seek", &["0", "absolute"])
+                .map_err(|e| e.to_string());
+        }
+        if self.queue.previous(|e| playable(lib, e)).is_some() {
+            let result = self.start_current(app, lib, mpv);
+            self.publish_queue(app);
+            return result;
+        }
+        Err("There is no previous item.".into())
+    }
+
+    /// Stops mpv after the queue ran out or its current entry left.
+    fn unload(&mut self, app: &AppHandle, mpv: &Mpv) -> Result<(), String> {
+        self.release_queue();
+        mpv.command("stop", &[]).map_err(|e| e.to_string())?;
+        self.publish(app, PlayerState::Idle(true));
+        Ok(())
+    }
+
+    /// Where the queued file being played comes from.
+    pub(super) fn queued_path(&self, lib: &Library) -> Option<String> {
+        let entry = self.queue.current().filter(|_| self.queue_current())?;
+        let profile = lib.active_profile()?;
+        item(lib, profile, entry.media_kind, entry.media_id)
+            .ok()?
+            .map(|item| item.location)
+    }
+
+    /// Stops the queue when its current item can no longer be read; the
+    /// upcoming entries stay.
+    pub(super) fn stop_queue(&mut self, app: &AppHandle, mpv: &Mpv) -> Result<(), String> {
+        self.queue.stop();
+        let result = self.unload(app, mpv);
+        self.publish_queue(app);
+        result
+    }
+
+    /// mpv could not play the current entry: drop it and go on.
+    pub(super) fn queue_failed(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+    ) -> Result<(), String> {
+        if self.queue.discard_current().is_some() {
+            self.notify_skipped(app, 1);
+        }
+        self.release_queue();
+        self.queue_next(app, lib, mpv, false)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryView {
+    entry_id: String,
+    media_kind: MediaKind,
+    media_id: i64,
+    title: String,
+    subtitle: String,
+    available: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueView {
+    current: Option<EntryView>,
+    entries: Vec<EntryView>,
+    shuffle: bool,
+    repeat: Repeat,
+}
+
+fn view(lib: &Library, snapshot: Snapshot) -> Result<QueueView, String> {
+    let profile = lib.active_profile().ok_or("Choose a profile first.")?;
+    let describe = |entry: Entry| -> Result<EntryView, String> {
+        let found = item(lib, profile, entry.media_kind, entry.media_id)?.filter(|i| i.allowed);
+        Ok(match found {
+            Some(item) => EntryView {
+                entry_id: entry.entry_id,
+                media_kind: entry.media_kind,
+                media_id: entry.media_id,
+                title: item.title,
+                subtitle: item.subtitle,
+                available: item.available,
+            },
+            None => EntryView {
+                entry_id: entry.entry_id,
+                media_kind: entry.media_kind,
+                media_id: entry.media_id,
+                title: "Unavailable item".into(),
+                subtitle: String::new(),
+                available: false,
+            },
+        })
+    };
+    Ok(QueueView {
+        current: snapshot.current.map(describe).transpose()?,
+        entries: snapshot
+            .entries
+            .into_iter()
+            .map(describe)
+            .collect::<Result<_, _>>()?,
+        shuffle: snapshot.shuffle,
+        repeat: snapshot.repeat,
+    })
+}
+
+#[tauri::command]
+pub fn queue_state(
+    library: State<'_, Library>,
+    feed: State<'_, Feed>,
+) -> Result<QueueView, String> {
+    view(&library, feed.0.borrow().clone())
+}
+
+/// Replaces the queue with `media_ids` and plays the one at `start`.
+#[tauri::command]
+pub fn queue_play_items(
+    app: AppHandle,
+    media_kind: MediaKind,
+    media_ids: Vec<i64>,
+    start: usize,
+) -> Result<(), String> {
+    with_playback(&app, |p, lib, mpv| {
+        let first = *media_ids.get(start).ok_or("Nothing to play.")?;
+        check_visible(lib, media_kind, first)?;
+        let items: Vec<_> = media_ids.iter().map(|&id| (media_kind, id)).collect();
+        p.queue.replace(&items, start).map_err(|e| e.to_string())?;
+        p.queue_next(&app, lib, mpv, false)
+    })
+}
+
+/// What playing a list queued, and what it left out.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Selection {
+    #[serde(skip)]
+    items: Vec<(MediaKind, i64)>,
+    queued: usize,
+    /// Missing, restricted or unreachable entries.
+    skipped: usize,
+    /// Films and episodes, which play from their page and not from the queue.
+    videos: usize,
+}
+
+impl Selection {
+    fn push(&mut self, kind: MediaKind, id: i64) {
+        self.items.push((kind, id));
+        self.queued += 1;
+    }
+}
+
+fn playlist_items(lib: &Library, playlist: i64) -> Result<Selection, String> {
+    let profile = lib.active_profile().ok_or("Choose a profile first.")?;
+    let mut selection = Selection::default();
+    for entry in lists::entries(&lib.open()?, profile, playlist)? {
+        let kind = match entry.item.media.media_kind {
+            media::MediaKind::Track => MediaKind::Track,
+            media::MediaKind::PodcastEpisode => MediaKind::PodcastEpisode,
+            _ => {
+                selection.videos += 1;
+                continue;
+            }
+        };
+        if entry.item.status == media::Status::Available {
+            selection.push(kind, entry.item.media.media_id);
+        } else {
+            selection.skipped += 1;
+        }
+    }
+    Ok(selection)
+}
+
+/// The playable items behind a track, album, artist, podcast or episode.
+fn media_items(lib: &Library, media: media::MediaRef) -> Result<Selection, String> {
+    use media::MediaKind as Kind;
+    let profile = lib.active_profile().ok_or("Choose a profile first.")?;
+    let conn = lib.open()?;
+    let mut selection = Selection::default();
+    let id = media.media_id;
+    match media.media_kind {
+        Kind::Track => {
+            check_visible(lib, MediaKind::Track, id)?;
+            selection.push(MediaKind::Track, id);
+        }
+        Kind::PodcastEpisode => {
+            check_visible(lib, MediaKind::PodcastEpisode, id)?;
+            selection.push(MediaKind::PodcastEpisode, id);
+        }
+        Kind::Album | Kind::Artist => {
+            for track in music::list(&conn, profile, "")? {
+                let found = if media.media_kind == Kind::Album {
+                    track.album_id == id
+                } else {
+                    track.album_artist_id == id
+                };
+                if found && track.available {
+                    selection.push(MediaKind::Track, track.id);
+                } else if found {
+                    selection.skipped += 1;
+                }
+            }
+        }
+        Kind::Podcast => {
+            for episode in podcasts::episodes(&conn, profile, id)? {
+                if episode.available {
+                    selection.push(MediaKind::PodcastEpisode, episode.id);
+                } else {
+                    selection.skipped += 1;
+                }
+            }
+        }
+        Kind::Film | Kind::Series | Kind::Episode => return Err("Videos are not queued.".into()),
+    }
+    Ok(selection)
+}
+
+/// Replaces the queue with `selection` and plays it from its first item.
+fn play(app: &AppHandle, selection: Selection) -> Result<Selection, String> {
+    if selection.items.is_empty() {
+        return Err("Nothing in this list can be played from the queue.".into());
+    }
+    with_playback(app, |p, lib, mpv| {
+        p.queue
+            .replace(&selection.items, 0)
+            .map_err(|e| e.to_string())?;
+        p.queue_next(app, lib, mpv, false)?;
+        Ok(selection)
+    })
+}
+
+#[tauri::command]
+pub fn queue_play_playlist(app: AppHandle, playlist_id: i64) -> Result<Selection, String> {
+    let selection = playlist_items(&app.state::<Library>(), playlist_id)?;
+    play(&app, selection)
+}
+
+#[tauri::command]
+pub fn queue_play_media(app: AppHandle, media: media::MediaRef) -> Result<Selection, String> {
+    let selection = media_items(&app.state::<Library>(), media)?;
+    play(&app, selection)
+}
+
+#[tauri::command]
+pub fn queue_add(app: AppHandle, media_kind: MediaKind, media_id: i64) -> Result<(), String> {
+    with_playback(&app, |p, lib, _| {
+        check_visible(lib, media_kind, media_id)?;
+        p.queue
+            .append(media_kind, media_id)
+            .map_err(|e| e.to_string())?;
+        p.publish_queue(&app);
+        Ok(())
+    })
+}
+
+/// Starts the first queue entry when nothing from the queue is playing.
+#[tauri::command]
+pub fn queue_start(app: AppHandle) -> Result<(), String> {
+    with_playback(&app, |p, lib, mpv| {
+        if p.queue.current().is_some() {
+            return mpv.set_property("pause", false).map_err(|e| e.to_string());
+        }
+        p.queue_next(&app, lib, mpv, false)?;
+        match p.queue.current() {
+            Some(_) => Ok(()),
+            None => Err("The queue has nothing to play.".into()),
+        }
+    })
+}
+
+#[tauri::command]
+pub fn queue_next_item(app: AppHandle) -> Result<(), String> {
+    with_playback(&app, |p, lib, mpv| p.queue_next(&app, lib, mpv, false))
+}
+
+#[tauri::command]
+pub fn queue_previous_item(app: AppHandle) -> Result<(), String> {
+    with_playback(&app, |p, lib, mpv| p.queue_previous(&app, lib, mpv))
+}
+
+fn edit(
+    app: &AppHandle,
+    change: impl FnOnce(&mut Playback) -> Result<(), String>,
+) -> Result<(), String> {
+    with_playback(app, |p, _, _| {
+        change(p)?;
+        p.publish_queue(app);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn queue_move(app: AppHandle, entry_id: String, position: usize) -> Result<(), String> {
+    edit(&app, |p| {
+        p.queue
+            .move_to(&entry_id, position)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn queue_remove(app: AppHandle, entry_id: String) -> Result<(), String> {
+    edit(&app, |p| {
+        p.queue.remove(&entry_id).map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn queue_set_shuffle(app: AppHandle, shuffle: bool) -> Result<(), String> {
+    edit(&app, |p| {
+        p.queue.set_shuffle(shuffle);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn queue_set_repeat(app: AppHandle, repeat: Repeat) -> Result<(), String> {
+    edit(&app, |p| {
+        p.queue.set_repeat(repeat);
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{parental::audio_tests::audio_library, player::queue::Queue};
+
+    fn media(media_kind: media::MediaKind, media_id: i64) -> media::MediaRef {
+        media::MediaRef {
+            media_kind,
+            media_id,
+        }
+    }
+
+    #[test]
+    fn favourites_and_playlists_follow_parental_rules_and_deletions() {
+        use media::{MediaKind as Kind, Status};
+        let dir = tempfile::tempdir().unwrap();
+        let lib = audio_library(dir.path());
+        let conn = lib.open().unwrap();
+        let playlist = lists::create_playlist(&conn, 1, "Mix").unwrap();
+        let kinds = [
+            (Kind::Track, 1),
+            (Kind::Track, 2),
+            (Kind::PodcastEpisode, 1),
+            (Kind::PodcastEpisode, 3),
+        ];
+        lib.profile.set(1);
+        for (kind, id) in kinds {
+            lists::add_entry(&conn, 1, playlist, media(kind, id)).unwrap();
+        }
+        for (kind, id) in
+            kinds
+                .into_iter()
+                .chain([(Kind::Album, 2), (Kind::Artist, 2), (Kind::Podcast, 2)])
+        {
+            lists::set_favourite(&conn, 1, media(kind, id), true).unwrap();
+        }
+        assert!(lists::add_entry(&conn, 1, playlist, media(Kind::Album, 1)).is_err());
+        assert_eq!(playlist_items(&lib, playlist).unwrap().queued, 4);
+        assert_eq!(
+            media_items(&lib, media(Kind::Podcast, 1)).unwrap().queued,
+            2
+        );
+
+        // The same rows, seen by the child.
+        conn.execute("UPDATE playlist SET profile_id = 2", [])
+            .unwrap();
+        conn.execute("UPDATE favorite SET profile_id = 2", [])
+            .unwrap();
+        assert!(playlist_items(&lib, playlist).is_err());
+        lib.profile.set(2);
+        let selection = playlist_items(&lib, playlist).unwrap();
+        assert_eq!(
+            selection.items,
+            [(MediaKind::Track, 1), (MediaKind::PodcastEpisode, 1)]
+        );
+        assert_eq!(selection.skipped, 2);
+        for item in lists::favourites(&conn, 2).unwrap() {
+            let clean = matches!(
+                (item.media.media_kind, item.media.media_id),
+                (Kind::Track | Kind::PodcastEpisode, 1)
+            );
+            assert_eq!(item.status == Status::Available, clean, "{item:?}");
+            assert_eq!(item.title.is_some(), clean);
+        }
+        assert!(media_items(&lib, media(Kind::Track, 2)).is_err());
+        assert_eq!(media_items(&lib, media(Kind::Album, 2)).unwrap().queued, 0);
+        assert_eq!(media_items(&lib, media(Kind::Artist, 2)).unwrap().queued, 0);
+        assert_eq!(
+            media_items(&lib, media(Kind::Podcast, 2)).unwrap().queued,
+            0
+        );
+
+        // Deleting the items takes their references with them.
+        conn.execute_batch("DELETE FROM media_file; DELETE FROM podcast;")
+            .unwrap();
+        let left: i64 = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM favorite) + (SELECT count(*) FROM playlist_entry)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    /// The gate of every queue command, with ids forged by the caller.
+    #[test]
+    fn a_child_cannot_queue_show_or_reach_explicit_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = audio_library(dir.path());
+        let explicit = [
+            (MediaKind::Track, 2),
+            (MediaKind::PodcastEpisode, 2),
+            (MediaKind::PodcastEpisode, 3),
+        ];
+        let mut queue = Queue::default();
+        lib.profile.set(1);
+        queue.append(MediaKind::Track, 1).unwrap();
+        for (kind, id) in explicit {
+            check_visible(&lib, kind, id).unwrap();
+            queue.append(kind, id).unwrap();
+        }
+        queue.append(MediaKind::PodcastEpisode, 1).unwrap();
+
+        // The same entries, once the child is the active profile.
+        lib.profile.set(2);
+        for (kind, id) in explicit {
+            assert!(check_visible(&lib, kind, id).is_err());
+        }
+        let shown = view(&lib, queue.snapshot()).unwrap();
+        for entry in &shown.entries[1..4] {
+            assert_eq!(
+                (entry.title.as_str(), entry.available),
+                ("Unavailable item", false)
+            );
+        }
+        let (first, _) = queue.next(false, |e| playable(&lib, e));
+        assert_eq!(first.unwrap().media_id, 1);
+        let (second, skipped) = queue.next(true, |e| playable(&lib, e));
+        let second = second.unwrap();
+        assert_eq!(
+            (second.media_kind, second.media_id, skipped.len()),
+            (MediaKind::PodcastEpisode, 1, 3)
+        );
+    }
+}

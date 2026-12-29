@@ -75,6 +75,29 @@ Installers are written to `target/release/bundle/`: an AppImage on Linux and an 
 
 Export `TMDB_API_KEY` in the environment that launches the desktop app to enable recognition after a library scan. The optional key is listed in [`.env.example`](.env.example). Without it, scans still index files and the app can browse previously cached metadata and posters.
 
+#### Music
+
+Audio files (`aac`, `aif`, `aiff`, `flac`, `m4a`, `mp3`, `oga`, `ogg`, `opus`, `wav`, `wma`) of a source are organised by artist and album from their embedded tags, read with `lofty`: title, artist, album artist, album, track and disc number, year, the iTunes explicit flag, lyrics and the first embedded picture. `wma` tags are not read. A missing or unreadable tag falls back to the file name, "Unknown artist" or "Unknown album"; the file is always listed.
+
+After a scan, the desktop app asks [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) for the release group of each tagged album, and the [Cover Art Archive](https://coverartarchive.org) for a front cover when the files carry none. No key or account is needed. Requests are limited to one per second, identify the app and this repository in the User-Agent, send only album and artist names, and are cached in the library database for offline use. A provider value never replaces a tag value. Set `SALOKINO_MUSIC_ENRICHMENT=off` in the environment that launches the app to send nothing.
+
+Choosing a track plays the list it is shown in from there; "Add to queue" appends one track. The queue lives in the desktop app and is not saved across restarts. It lists upcoming entries in playback order, as in the [remote API reference](docs/architecture/api-reference.md#manage-the-queue):
+
+* At the end of the queue playback stops. Previous still reaches the items already played.
+* Repeat "one" replays the current track when it ends; Next still moves on. Repeat "all" starts over with every item played.
+* Shuffle reorders the upcoming entries; turning it off restores their earlier order.
+* Previous restarts the current track once it has played for three seconds.
+* Entries whose file is missing, or that the profile may not play, are dropped when reached, with a message. So is a file that fails to open.
+* Switching profiles stops playback and empties the queue. Starting a video keeps the upcoming entries.
+
+Playback positions of tracks are not saved. Tracks, albums, artists, podcasts and episodes can be marked as favourites, and tracks and episodes added to playlists; My list plays them through the queue. "Play music and podcasts" queues a whole playlist and says how many entries were left out.
+
+Lyrics of the playing track come from a `.lrc` file with the same name next to it, or else from its tags (`USLT`, Vorbis `LYRICS`, MP4 lyrics); the file wins when it holds any text. No lyrics service is used. Lines with `[mm:ss.xx]` times follow playback, including after seeking (`[offset:]` is applied); other text is shown as is. Files over 256 KiB are ignored.
+
+#### Podcasts
+
+An admin subscribes under Settings by entering the address of an RSS feed (`http` or `https`, without a login in the address), and refreshes or removes subscriptions there; every profile browses them on the Podcasts page, within its parental rules. The show, its picture and up to 500 episodes are saved, so listings stay browsable offline; playing an episode streams it from the publisher and needs the network. Refresh reads the feed again when the admin asks; there is no automatic refresh and no download. Episodes are matched by GUID, or by media address, so they are not duplicated, and ones that left the feed stay listed. Feeds over 5 MiB are refused. Playback positions are not saved.
+
 ### Product name
 
 The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.

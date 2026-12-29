@@ -1,5 +1,6 @@
 //! Profile-owned playback data. Playback sessions retain their starting profile.
 use super::{Library, blocking};
+use crate::parental::Access;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use std::{
@@ -38,8 +39,16 @@ impl Library {
     }
 }
 
-pub fn parental_control_allows_playback(_profile: i64, _path: &str) -> bool {
-    true
+/// Refuses a file the profile may not watch.
+fn ensure_allowed(conn: &Connection, profile: i64, path: &str) -> Result<(), String> {
+    let allowed = Access::load(conn, profile)
+        .and_then(|access| access.allows_path(conn, path))
+        .map_err(sql)?;
+    if allowed {
+        Ok(())
+    } else {
+        Err("This title is not available on this profile.".into())
+    }
 }
 
 fn sql(e: rusqlite::Error) -> String {
@@ -82,10 +91,19 @@ pub struct Session {
     pub sampled: bool,
 }
 
+impl Library {
+    /// Whether the active profile may play `path`, checked before the current
+    /// playback is replaced.
+    pub fn ensure_playable(&self, path: &str) -> Result<(), String> {
+        ensure_allowed(&self.open()?, self.require_profile()?, path)
+    }
+}
+
 impl Session {
     pub fn begin(lib: &Library, path: &str, from_start: bool) -> Result<Self, String> {
         let profile = lib.require_profile()?;
         let mut conn = lib.open()?;
+        ensure_allowed(&conn, profile, path)?;
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql)?;
@@ -397,7 +415,7 @@ pub fn autoplay_candidate(
     }
     let folders = video_folders(lib)?;
     let next = next_episode(&folders, path)
-        .filter(|p| parental_control_allows_playback(profile, p))
+        .filter(|p| lib.ensure_playable(p).is_ok())
         .ok_or("No next episode is available.")?;
     if !super::is_available(next) {
         return Err("The next episode or its source is unavailable.".into());
@@ -428,8 +446,10 @@ struct Progress {
     available: bool,
 }
 
-fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, String> {
+pub(super) fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, String> {
     let conn = lib.open()?;
+    let access = Access::load(&conn, profile).map_err(sql)?;
+    let allowed = |path: &str| access.allows_path(&conn, path).unwrap_or(false);
     let mut stmt=conn.prepare("SELECT i.path,p.position_ms,p.status='finished' FROM watch_progress p
         JOIN playback_item i ON i.id=p.media_id WHERE p.profile_id=? ORDER BY p.updated_at DESC,p.rowid DESC").map_err(sql)?;
     let progress = stmt
@@ -459,7 +479,7 @@ fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, String> {
         } else {
             Some(p.path.as_str())
         };
-        if let Some(path) = candidate.filter(|p| parental_control_allows_playback(profile, p)) {
+        if let Some(path) = candidate.filter(|p| allowed(p)) {
             continue_watching.push(ContinueItem {
                 path: path.to_owned(),
                 available: super::is_available(path),
@@ -472,7 +492,8 @@ fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, String> {
     Ok(WatchView {
         profile_id: profile,
         autoplay: autoplay(lib, profile)?,
-        progress,
+        // Kept until here: a finished episode still leads to an allowed next one.
+        progress: progress.into_iter().filter(|p| allowed(&p.path)).collect(),
         continue_watching,
     })
 }

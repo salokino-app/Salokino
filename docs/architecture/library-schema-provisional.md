@@ -16,7 +16,7 @@ Conventions follow [Data model: users](data-model-users.md): `INTEGER` identifie
 | ------------ | ----------------- | ------- | ---- | --------------------------------------------------- |
 | `source`     | `id`              | INTEGER | No   | Primary key.                                        |
 |              | `name`            | TEXT    | No   | Name given by the user.                             |
-|              | `kind`            | TEXT    | No   | `local`, or `smb` since version 8.                  |
+|              | `kind`            | TEXT    | No   | `local`, or `smb` since version 15.                  |
 |              | `path`            | TEXT    | No   | Canonical absolute folder path, or `smb://server[:port]/share`; unique. |
 |              | `created_at`      | TEXT    | No   | When the source was added.                          |
 |              | `last_scanned_at` | TEXT    | Yes  | End of the last successful scan.                    |

@@ -2,7 +2,7 @@
 //! key is the request URL before credentials are attached.
 use super::filename::Name;
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     error::Error,
     fs,
@@ -37,6 +37,40 @@ struct Hit {
     title: String,
     #[serde(alias = "original_name")]
     original_title: Option<String>,
+    #[serde(alias = "first_air_date")]
+    release_date: Option<String>,
+    overview: Option<String>,
+}
+
+/// The two TMDB catalogues a video can come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Catalogue {
+    Movie,
+    Tv,
+}
+
+impl Catalogue {
+    fn segment(self) -> &'static str {
+        match self {
+            Self::Movie => "movie",
+            Self::Tv => "tv",
+        }
+    }
+}
+
+/// A title an admin can choose for a file.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    pub tmdb_id: i64,
+    pub title: String,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+}
+
+fn year_of(date: Option<&str>) -> Option<i32> {
+    date.and_then(|d| d.get(..4)).and_then(|y| y.parse().ok())
 }
 
 #[derive(Deserialize)]
@@ -131,7 +165,11 @@ impl Client {
     }
 
     /// Bases have no trailing slash. Tests point them at a local mock server.
-    fn with_base_urls(key: Option<&str>, api_base: &str, image_base: &str) -> Option<Self> {
+    pub(super) fn with_base_urls(
+        key: Option<&str>,
+        api_base: &str,
+        image_base: &str,
+    ) -> Option<Self> {
         let key = key?.trim();
         if key.is_empty() {
             return None;
@@ -214,6 +252,43 @@ impl Client {
         Ok(name.to_owned())
     }
 
+    fn find(
+        &mut self,
+        conn: &Connection,
+        catalogue: Catalogue,
+        title: &str,
+        year: Option<&str>,
+    ) -> Result<Vec<Hit>> {
+        let mut query = vec![("query", title)];
+        if let Some(year) = year {
+            query.push(("year", year));
+        }
+        let hits: Search = self.fetch(conn, &format!("/search/{}", catalogue.segment()), &query)?;
+        Ok(hits.results)
+    }
+
+    /// Every title TMDB proposes, for an admin to choose from.
+    pub fn candidates(
+        &mut self,
+        conn: &Connection,
+        catalogue: Catalogue,
+        title: &str,
+        year: Option<i32>,
+    ) -> Result<Vec<Candidate>> {
+        let year = year.map(|y| y.to_string());
+        Ok(self
+            .find(conn, catalogue, title, year.as_deref())?
+            .into_iter()
+            .map(|hit| Candidate {
+                tmdb_id: hit.id,
+                year: year_of(hit.release_date.as_deref()),
+                title: hit.title,
+                overview: hit.overview,
+            })
+            .collect())
+    }
+
+    /// Recognises a file from its name, keeping only an exact title.
     pub fn recognise(
         &mut self,
         conn: &Connection,
@@ -222,36 +297,50 @@ impl Client {
         region: &str,
         posters: &Path,
     ) -> Result<()> {
-        let (search, title, year) = match &name {
-            Name::Film { title, year } => ("movie", title, Some(year.to_string())),
-            Name::Episode { title, .. } => ("tv", title, None),
+        let (catalogue, title, year, episode) = match &name {
+            Name::Film { title, year } => (Catalogue::Movie, title, Some(year.to_string()), None),
+            Name::Episode {
+                title,
+                season,
+                episode,
+            } => (Catalogue::Tv, title, None, Some((*season, *episode))),
         };
-        let mut query = vec![("query", title.as_str())];
-        if let Some(year) = &year {
-            query.push(("year", year));
-        }
-        let hits: Search = self.fetch(conn, &format!("/search/{search}"), &query)?;
         let expected = title.to_lowercase();
         let matches = |s: &str| s.to_lowercase() == expected;
-        let Some(hit) = hits
-            .results
+        let Some(hit) = self
+            .find(conn, catalogue, title, year.as_deref())?
             .into_iter()
             .find(|h| matches(&h.title) || h.original_title.as_deref().is_some_and(matches))
         else {
             return Ok(());
         };
-        let base = format!("/{search}/{}", hit.id);
-        let append = if search == "tv" {
-            "content_ratings"
+        self.apply(conn, file, hit.id, episode, region, posters, false)
+    }
+
+    /// Stores the details of one TMDB title for a file: a film, or with
+    /// `episode` (season, number) an episode of a series. Unless `chosen` by an
+    /// admin, a corrected file is left untouched.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply(
+        &mut self,
+        conn: &Connection,
+        file: &super::VideoFile,
+        tmdb_id: i64,
+        episode: Option<(u16, u16)>,
+        region: &str,
+        posters: &Path,
+        chosen: bool,
+    ) -> Result<()> {
+        let (search, append) = if episode.is_some() {
+            ("tv", "content_ratings")
         } else {
-            "release_dates"
+            ("movie", "release_dates")
         };
+        let base = format!("/{search}/{tmdb_id}");
         let details: Details = self.fetch(conn, &base, &[("append_to_response", append)])?;
         let rating = details.rating(region);
-        let (kind, display, item) = match name {
-            Name::Episode {
-                season, episode, ..
-            } => {
+        let (kind, display, item) = match episode {
+            Some((season, episode)) => {
                 let item: Details = self.fetch(
                     conn,
                     &format!("{base}/season/{season}/episode/{episode}"),
@@ -266,14 +355,10 @@ impl Client {
                     Some(item),
                 )
             }
-            Name::Film { .. } => ("movie", details.title.clone(), None),
+            None => ("movie", details.title.clone(), None),
         };
         let item = item.as_ref().unwrap_or(&details);
-        let year = item
-            .release_date
-            .as_deref()
-            .and_then(|d| d.get(..4))
-            .and_then(|y| y.parse::<i32>().ok());
+        let year = year_of(item.release_date.as_deref());
         // A failed image request leaves the text available and is retried on rescan.
         let poster = details
             .poster_path
@@ -284,13 +369,14 @@ impl Client {
             "INSERT OR REPLACE INTO media_metadata
              (file_id, tmdb_id, media_type, title, year, summary, certification_region, certification, poster_name, age_rating)
              SELECT m.id, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 FROM media_file m JOIN source s ON s.id=m.source_id
-             WHERE m.id=?10 AND s.id=?11 AND s.path=?12 AND m.path=?13",
+             WHERE m.id=?10 AND s.id=?11 AND s.path=?12 AND m.path=?13
+             AND (?14 OR NOT EXISTS (SELECT 1 FROM media_correction c WHERE c.file_id=m.id))",
             params![
                 item.id, kind, display, year, item.overview,
                 rating.map(|r| r.0), rating.map(|r| r.1),
                 poster.as_ref().ok().and_then(|p| p.as_ref()),
                 rating.and_then(|(country, label)| age_rating(country, label)),
-                file.id, file.source_id, file.root, file.relative,
+                file.id, file.source_id, file.root, file.relative, chosen,
             ],
         )?;
         poster?;

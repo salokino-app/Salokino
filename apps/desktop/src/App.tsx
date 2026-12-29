@@ -13,8 +13,14 @@ import { useBrowse } from './browse/useBrowse';
 import { useSourceStates } from './browse/useSourceStates';
 import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
+import { MusicPage } from './music/MusicPage';
+import { MusicResults } from './music/MusicResults';
+import { EmptyHome } from './browse/EmptyHome';
+import { PodcastsPage } from './podcasts/PodcastsPage';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
+import { MyList } from './lists/MyList';
+import { CorrectionScreen } from './correction/CorrectionScreen';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
@@ -50,6 +56,7 @@ function App({
   const [settings, setSettings] = useState(false);
   const [detail, setDetail] = useState<BrowseItem | null>(null);
   const [season, setSeason] = useState<number | null>(null);
+  const [correcting, setCorrecting] = useState<number | null>(null);
   const [playing, setPlaying] = useState<{
     path: string;
     title: string;
@@ -202,6 +209,12 @@ function App({
     setSettings(false);
     refresh();
   };
+  const closeCorrection = () => {
+    setCorrecting(null);
+    // The corrected title may now be another film, or part of a series.
+    setDetail(null);
+    refresh();
+  };
   const screenName = detail ? 'detail-' + (detail.seriesId ?? detail.id) : page;
   function back() {
     const target = document.activeElement as HTMLElement | null;
@@ -286,7 +299,16 @@ function App({
 
   return (
     <main className="browse-app" role="application" aria-label="Media centre">
-      {settings ? (
+      {correcting !== null ? (
+        <NavScreen
+          key="correction"
+          name="correction"
+          onBack={closeCorrection}
+          className="browse"
+        >
+          <CorrectionScreen fileId={correcting} onBack={closeCorrection} />
+        </NavScreen>
+      ) : settings ? (
         <NavScreen
           key="settings"
           name="settings"
@@ -313,6 +335,11 @@ function App({
               recent={recentPaths}
               onPlay={play}
               onBack={() => setDetail(null)}
+              onCorrect={
+                profile?.role === 'admin'
+                  ? item => setCorrecting(item.id)
+                  : undefined
+              }
             />
           ) : (
             <>
@@ -329,14 +356,9 @@ function App({
                   <header className="preview">
                     {preview && <Artwork item={preview} />}
                     <div>
-                      <h1>
-                        {preview?.title ??
-                          (catalog
-                            ? 'Your library is empty'
-                            : 'Loading library…')}
-                      </h1>
                       {preview ? (
                         <>
+                          <h1>{preview.title}</h1>
                           <p>
                             {[preview.year, ...preview.genres]
                               .filter(Boolean)
@@ -344,17 +366,16 @@ function App({
                           </p>
                           <p>{preview.summary}</p>
                         </>
+                      ) : catalog ? (
+                        <EmptyHome
+                          onAddSource={
+                            !catalog.error && profile?.role !== 'viewer'
+                              ? () => setSettings(true)
+                              : undefined
+                          }
+                        />
                       ) : (
-                        catalog &&
-                        !catalog.error &&
-                        profile?.role !== 'viewer' && (
-                          <button
-                            data-nav-id="add-source"
-                            onClick={() => setSettings(true)}
-                          >
-                            Add a source
-                          </button>
-                        )
+                        <h1>Loading library…</h1>
                       )}
                     </div>
                   </header>
@@ -392,21 +413,19 @@ function App({
                         onHeading={() => setPage('Series')}
                         onFocus={item => setPreviewId(item.id)}
                       />
-                      {(['Music', 'Podcasts', 'Extensions'] as const).map(
-                        name => (
-                          <h2 key={name}>
-                            <button
-                              data-nav-id={name + '-heading'}
-                              data-label={name + ' ›'}
-                              onClick={() => setPage(name)}
-                            >
-                              {name} ›
-                            </button>
-                          </h2>
-                        ),
-                      )}
                     </>
                   )}
+                  {(['Music', 'Podcasts', 'Extensions'] as const).map(name => (
+                    <h2 key={name}>
+                      <button
+                        data-nav-id={name + '-heading'}
+                        data-label={name + ' ›'}
+                        onClick={() => setPage(name)}
+                      >
+                        {name} ›
+                      </button>
+                    </h2>
+                  ))}
                 </>
               )}
               {library && (
@@ -454,7 +473,7 @@ function App({
                   >
                     <TextField
                       id="library-search"
-                      label="Search films and series"
+                      label="Search films, series and music"
                       kind="search"
                       defaultFocus
                       value={text}
@@ -480,19 +499,35 @@ function App({
                               onOpen={open}
                             />
                           )}
-                          {count === 0 && <p>No matches.</p>}
+                          {count === 0 && <p>No films or series found.</p>}
+                          <MusicResults text={text} revision={revision} />
                         </>
                       )}
                     </div>
                   </div>
                 </>
               )}
-              {!library && page !== 'Home' && page !== 'Search' && (
+              {page === 'Music' && <MusicPage revision={revision} />}
+              {page === 'Podcasts' && <PodcastsPage />}
+              {page === 'My list' && (
                 <>
-                  <h1>{page}</h1>
-                  <p>Coming soon.</p>
+                  <h1>My list</h1>
+                  <MyList
+                    catalog={items}
+                    onOpen={open}
+                    onPlay={({ path, title }) => setPlaying({ path, title })}
+                  />
                 </>
               )}
+              {!library &&
+                !['Home', 'Search', 'My list', 'Music', 'Podcasts'].includes(
+                  page,
+                ) && (
+                  <>
+                    <h1>{page}</h1>
+                    <p>Coming soon.</p>
+                  </>
+                )}
             </>
           )}
           <Announcer id={revision} message={announcement} />

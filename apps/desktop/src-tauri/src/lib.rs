@@ -2,6 +2,8 @@ mod auth;
 mod commands;
 mod events;
 mod library;
+mod lists;
+mod parental;
 mod player;
 mod profiles;
 mod secrets;
@@ -15,9 +17,22 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(player::Player::default())
+        .manage(player::music::Feed::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
             player::player_load,
+            player::music::queue_state,
+            player::music::queue_play_items,
+            player::music::queue_add,
+            player::music::queue_play_playlist,
+            player::music::queue_play_media,
+            player::music::queue_start,
+            player::music::queue_next_item,
+            player::music::queue_previous_item,
+            player::music::queue_move,
+            player::music::queue_remove,
+            player::music::queue_set_shuffle,
+            player::music::queue_set_repeat,
             player::player_toggle_pause,
             player::player_seek,
             player::player_stop,
@@ -37,6 +52,19 @@ pub fn run() {
             library::library_media,
             library::browse::library_browse,
             library::library_poster,
+            library::correct::correction_get,
+            library::correct::correction_search,
+            library::correct::correction_choose,
+            library::correct::correction_save,
+            library::correct::correction_reset,
+            library::images::library_image,
+            library::music::music_tracks,
+            library::podcasts::podcast_list,
+            library::podcasts::podcast_episodes,
+            library::podcasts::podcast_subscribe,
+            library::podcasts::podcast_refresh,
+            library::podcasts::podcast_unsubscribe,
+            library::music::lyrics::music_lyrics,
             player::player_tracks,
             player::player_set_audio_track,
             player::player_set_subtitle_track,
@@ -51,6 +79,20 @@ pub fn run() {
             profiles::commands::profile_create,
             profiles::commands::profile_update,
             profiles::commands::profile_delete,
+            parental::commands::parental_set,
+            parental::commands::parental_remove,
+            lists::commands::favourites_list,
+            lists::commands::favourite_set,
+            lists::commands::watchlist_list,
+            lists::commands::watchlist_set,
+            lists::commands::playlists_list,
+            lists::commands::playlist_create,
+            lists::commands::playlist_rename,
+            lists::commands::playlist_delete,
+            lists::commands::playlist_entries,
+            lists::commands::playlist_add,
+            lists::commands::playlist_remove_entry,
+            lists::commands::playlist_move_entry,
             secrets::commands::secrets_status,
             secrets::commands::vault_create,
             secrets::commands::vault_unlock,

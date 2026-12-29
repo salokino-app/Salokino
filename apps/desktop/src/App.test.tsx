@@ -1,3 +1,4 @@
+import { musicTracks, type Track } from './api/music';
 import {
   act,
   fireEvent,
@@ -107,6 +108,12 @@ const withWatch = (
   })),
 });
 
+vi.mock('./api/music', () => ({
+  musicTracks: vi.fn(async () => []),
+  libraryImage: vi.fn(),
+}));
+vi.mock('./api/podcasts', () => ({ podcastList: vi.fn(async () => []) }));
+
 beforeEach(() => {
   forgetFocus();
   vi.clearAllMocks();
@@ -135,6 +142,16 @@ function back() {
   fireEvent.keyDown(document.activeElement ?? window, { key: 'Escape' });
 }
 const button = (name: string) => screen.getByRole('button', { name });
+
+it('does not call a music-only library empty', async () => {
+  vi.mocked(libraryBrowse).mockResolvedValue([]);
+  vi.mocked(musicTracks).mockResolvedValueOnce([{} as Track]);
+  render(<App />);
+  expect(
+    await screen.findByRole('heading', { name: 'No films or series yet' }),
+  ).toBeVisible();
+  expect(screen.queryByText('Your library is empty')).toBeNull();
+});
 
 it('opens Sources from an empty Home and restores the opener on Back', async () => {
   vi.mocked(libraryBrowse).mockResolvedValue([]);

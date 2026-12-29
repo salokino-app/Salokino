@@ -13,9 +13,13 @@ export interface BrowseItem {
   posterPath: string | null;
   series: string | null;
   seriesId: string | null;
+  /** TMDB id of the series, its media id in lists. */
+  seriesRef?: number | null;
   seriesSummary: string | null;
   season: number | null;
   episode: number | null;
+  /** Where the shown information comes from. */
+  provenance?: string | null;
 }
 
 export interface BrowseQuery {

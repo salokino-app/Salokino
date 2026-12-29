@@ -6,7 +6,10 @@ pub mod commands;
 
 pub use active::ActiveProfile;
 
-use crate::auth::{AuthError, pin as auth_pin};
+use crate::{
+    auth::{AuthError, pin as auth_pin},
+    parental::Rules,
+};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
@@ -52,9 +55,13 @@ pub struct Profile {
     pub is_disabled: bool,
     /// Opening the profile asks for a PIN.
     pub has_pin: bool,
+    /// The restrictions of a child profile.
+    pub parental: Option<Rules>,
 }
 
-const COLUMNS: &str = "id, name, role, kind, is_disabled, lock_pin_hash IS NOT NULL";
+const COLUMNS: &str = "id, name, role, kind, is_disabled, lock_pin_hash IS NOT NULL,
+    (SELECT max_age_rating FROM parental_control WHERE profile_id = profile.id),
+    (SELECT allow_explicit FROM parental_control WHERE profile_id = profile.id)";
 
 fn from_row(row: &Row) -> rusqlite::Result<Profile> {
     Ok(Profile {
@@ -72,6 +79,13 @@ fn from_row(row: &Row) -> rusqlite::Result<Profile> {
         },
         is_disabled: row.get(4)?,
         has_pin: row.get(5)?,
+        parental: match (row.get(6)?, row.get(7)?) {
+            (Some(max_age_rating), Some(allow_explicit)) => Some(Rules {
+                max_age_rating,
+                allow_explicit,
+            }),
+            _ => None,
+        },
     })
 }
 
@@ -248,6 +262,21 @@ pub fn remember_active(conn: &Connection, id: i64) -> Result<(), String> {
     )
     .map(|_| ())
     .map_err(sql)
+}
+
+/// The child profile whose parental PIN a switch needs: the active one, or
+/// after a restart the one selected last, so quitting does not leave child mode.
+pub fn guard(conn: &Connection, active: Option<i64>) -> Result<Option<i64>, String> {
+    let current = match active {
+        Some(id) => Some(id),
+        None => last_active(conn)?,
+    };
+    Ok(match current {
+        Some(id) => find(conn, id)?
+            .filter(|p| p.kind == Kind::Child)
+            .map(|p| p.id),
+        None => None,
+    })
 }
 
 /// The profile selected last, if it still exists and can be selected.

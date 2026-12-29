@@ -1,0 +1,59 @@
+.track-list {
+  list-style: none;
+  padding: 0.65rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.browse .track-list button {
+  display: flex;
+  gap: 1rem;
+  width: 100%;
+  text-align: left;
+}
+.track-list strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.music-cover {
+  aspect-ratio: 1;
+}
+.music-attribution {
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+.queue-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+.queue-entry span {
+  flex: 1;
+}
+.browse .track-list li.track-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.browse .track-list .track-row button + button {
+  width: auto;
+}
+.lyrics {
+  position: relative;
+  max-height: 40vh;
+  overflow-y: auto;
+  font-size: 1.6rem;
+  line-height: 1.5;
+}
+.lyrics p {
+  margin: 0.2em 0;
+  padding-left: 1.5em;
+}
+.lyrics [aria-current] {
+  font-weight: 700;
+}
+.lyrics [aria-current]::before {
+  content: '\25B6' / '';
+  display: inline-block;
+  width: 1.5em;
+  margin-left: -1.5em;
+}

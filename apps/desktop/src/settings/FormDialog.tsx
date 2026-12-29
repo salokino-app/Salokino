@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../api/secrets';
 import { TextField } from '../input/TextField';
 import { useModalDialog } from '../nav/useModalDialog';
@@ -21,6 +21,7 @@ export function FormDialog({
   onSubmit,
   onClose,
   extra,
+  children,
 }: {
   title: string;
   description?: string;
@@ -30,6 +31,8 @@ export function FormDialog({
   onClose: () => void;
   /** Another way out, shown beside Cancel. */
   extra?: { label: string; onClick: () => void };
+  /** Choices shown above the fields. */
+  children?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { show, close } = useModalDialog(dialog);
@@ -76,6 +79,7 @@ export function FormDialog({
     >
       <h2>{title}</h2>
       {description && <p>{description}</p>}
+      {children}
       {fields.map((field, index) => (
         <TextField
           key={field.label}

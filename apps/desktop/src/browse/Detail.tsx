@@ -1,6 +1,8 @@
 import type { BrowseItem } from '../api/browse';
 import type { SourceHealth } from '../api/health';
 import type { Progress } from '../api/watch';
+import { ItemActions } from '../lists/ItemActions';
+import { useState } from 'react';
 import { formatTime } from '../player/format';
 import { resumeSeconds } from './useWatch';
 import { SourceAlerts } from './SourceAlerts';
@@ -16,6 +18,7 @@ export function Detail({
   onSeason,
   onPlay,
   onBack,
+  onCorrect,
 }: {
   item: BrowseItem;
   source?: SourceHealth;
@@ -26,6 +29,8 @@ export function Detail({
   onSeason: (season: number) => void;
   onPlay: (item: BrowseItem, fromStart?: boolean) => void;
   onBack: () => void;
+  /** Offered to admins. */
+  onCorrect?: (item: BrowseItem) => void;
 }) {
   const episodes = item.seriesId
     ? catalog
@@ -50,6 +55,9 @@ export function Detail({
       episodes.find(e => !progress.get(e.path)?.finished) ??
       episodes[0] ??
       item);
+  // The episode focused last, which the list buttons act on.
+  const [focused, setFocused] = useState<BrowseItem>();
+  const picked = focused?.seriesId === item.seriesId ? focused : undefined;
   const saved = progress.get(target.path);
   const resume = saved && !saved.finished ? saved : undefined;
   const unavailable = saved?.available === false;
@@ -96,6 +104,20 @@ export function Detail({
           {source && <SourceAlerts sources={[source]} />}
           {saved?.finished && <span>Watched</span>}
           {unavailable && <span>Source unavailable</span>}
+          {(picked ?? target).provenance && (
+            <p>{(picked ?? target).provenance}</p>
+          )}
+          <ItemActions item={item} target={picked ?? target} />
+          {onCorrect && (
+            <button
+              data-nav-id="correct"
+              onClick={() => onCorrect(picked ?? target)}
+            >
+              {item.seriesId
+                ? `Correct information of episode ${(picked ?? target).episode}`
+                : 'Correct information'}
+            </button>
+          )}
           <button data-nav-id="back" onClick={onBack}>
             Back
           </button>
@@ -132,6 +154,7 @@ export function Detail({
                   key={e.id}
                   data-nav-id={'episode-' + e.id}
                   disabled={entry?.available === false}
+                  onFocus={() => setFocused(e)}
                   onClick={() => onPlay(e)}
                 >
                   <strong>{e.title}</strong>

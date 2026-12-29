@@ -5,6 +5,7 @@ import { AdminArea } from './AdminArea';
 import { AutoplaySetting } from './AutoplaySetting';
 import { CredentialStorage } from './CredentialStorage';
 import { MyPin } from './MyPin';
+import { PodcastsSettings } from './PodcastsSettings';
 import { ProfilesSettings } from './ProfilesSettings';
 import { SourcesSettings } from './SourcesSettings';
 
@@ -41,6 +42,7 @@ export function SettingsScreen({
       {profile?.role === 'admin' && (
         <AdminArea hasPin={profile.hasPin}>
           <SourcesSettings />
+          <PodcastsSettings />
           <ProfilesSettings />
           <CredentialStorage />
         </AdminArea>

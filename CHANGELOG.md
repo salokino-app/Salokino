@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Android remote: an About button explains what the app is for. ([#45](https://github.com/salokino-app/Salokino/issues/45))
+
 ## Maintaining release notes
 
 * In the pull request that introduces a user-facing change, add a short entry under **Unreleased**. Describe what changed for users and link to the pull request or issue.

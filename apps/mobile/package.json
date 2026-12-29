@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "android": "react-native run-android",
+    "e2e": "maestro test .maestro",
     "lint": "oxlint . --deny-warnings",
     "start": "react-native start",
     "test": "jest",

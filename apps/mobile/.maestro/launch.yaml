@@ -1,0 +1,10 @@
+appId: com.salokino.mobile
+---
+- launchApp
+- assertVisible: 'Salokino Remote'
+- assertNotVisible:
+    id: 'about-text'
+- tapOn:
+    id: 'about-toggle'
+- assertVisible:
+    id: 'about-text'

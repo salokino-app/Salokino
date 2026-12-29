@@ -11,6 +11,8 @@ mod filename;
 pub mod images;
 mod migrations;
 pub mod music;
+#[cfg(test)]
+mod performance;
 pub mod podcasts;
 mod scan;
 mod tmdb;

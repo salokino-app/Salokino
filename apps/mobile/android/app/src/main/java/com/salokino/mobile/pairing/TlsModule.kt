@@ -1,7 +1,10 @@
 package com.salokino.mobile.pairing
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -21,6 +24,8 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
+private const val PICK_AUDIO = 0x5A10
+
 /**
  * HTTPS to the TV with its pinned certificate, the fingerprint probe and the
  * QR scanner. Errors carry a code only: no request, proof or token is logged
@@ -31,6 +36,7 @@ class TlsModule(context: ReactApplicationContext) :
 
     private val work = Executors.newCachedThreadPool()
     private var scan: Promise? = null
+    private var pick: Promise? = null
     private val sockets = ConcurrentHashMap<Int, WebSocket>()
 
     init {
@@ -142,6 +148,91 @@ class TlsModule(context: ReactApplicationContext) :
     @ReactMethod
     fun removeListeners(count: Int) = Unit
 
+    /** Resolves with `{uri, name, size}` of an audio file, or null. */
+    @ReactMethod
+    fun pickAudio(promise: Promise) {
+        val activity = reactApplicationContext.getCurrentActivity()
+        if (activity == null || pick != null) {
+            promise.reject("picker", "The file picker could not be opened.")
+            return
+        }
+        pick = promise
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("audio/*")
+            .putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("audio/mpeg", "audio/ogg", "audio/wav", "audio/x-wav"),
+            )
+        try {
+            activity.startActivityForResult(intent, PICK_AUDIO)
+        } catch (error: ActivityNotFoundException) {
+            pick = null
+            promise.reject("picker", "The file picker could not be opened.")
+        }
+    }
+
+    private fun picked(uri: Uri?) {
+        val promise = pick ?: return
+        pick = null
+        if (uri == null) {
+            promise.resolve(null)
+            return
+        }
+        val resolver = reactApplicationContext.contentResolver
+        var name = "song"
+        var size = -1L
+        resolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val named = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sized = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (named >= 0) name = cursor.getString(named) ?: name
+                if (sized >= 0 && !cursor.isNull(sized)) size = cursor.getLong(sized)
+            }
+        }
+        val result = Arguments.createMap()
+        result.putString("uri", uri.toString())
+        result.putString("name", name)
+        result.putString("type", resolver.getType(uri) ?: "audio/mpeg")
+        result.putDouble("size", size.toDouble())
+        promise.resolve(result)
+    }
+
+    /** Sends a picked file, emitting `salokinoUpload` with the percentage. */
+    @ReactMethod
+    fun uploadSong(
+        tv: ReadableMap,
+        pin: String,
+        token: String,
+        song: ReadableMap,
+        promise: Promise,
+    ) = run(promise) {
+        val target = endpoint(tv)
+        val uri = Uri.parse(song.getString("uri")!!)
+        // Only what the picker gave: never a path of this app.
+        require(uri.scheme == "content") { "not a picked file" }
+        val request = songRequest(
+            target,
+            token,
+            song.getString("name")!!,
+            song.getString("type")!!,
+            song.getDouble("size").toLong(),
+            { reactApplicationContext.contentResolver.openInputStream(uri)!! },
+        ) { percent ->
+            if (reactApplicationContext.hasActiveReactInstance()) {
+                reactApplicationContext
+                    .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                    .emit("salokinoUpload", percent)
+            }
+        }
+        pinnedUploadClient(target, pin).newCall(request).execute().use { response ->
+            val result = Arguments.createMap()
+            result.putInt("status", response.code)
+            result.putString("body", response.body?.string() ?: "")
+            result
+        }
+    }
+
     /** Resolves with the text of a QR code, or null when the user leaves. */
     @ReactMethod
     fun scanQr(prompt: String, promise: Promise) {
@@ -162,6 +253,10 @@ class TlsModule(context: ReactApplicationContext) :
     }
 
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PICK_AUDIO) {
+            picked(if (resultCode == Activity.RESULT_OK) data?.data else null)
+            return
+        }
         val result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data) ?: return
         val promise = scan ?: return
         scan = null

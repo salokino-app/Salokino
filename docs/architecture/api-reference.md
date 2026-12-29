@@ -360,6 +360,10 @@ Example `422 Unprocessable Content` response for a watch page:
 {"error":{"code":"invalid_argument","message":"Provide a direct video file or stream URL."}}
 ```
 
+Before the player gets the address, the TV requests it itself and follows up to five redirects. Every hop must be `http` or `https` without a user name, must not resolve to the TV's loopback or to a link-local, multicast or unspecified address, and the last answer must be a video, stream playlist or binary content type. Addresses of the local network are allowed. The title shown is `Link from <host>`; the address is never sent to phones.
+
+This check does not cover everything: libmpv then opens its own connections. It may resolve the host again, follow redirects and load the addresses a stream playlist names, including ones the check would refuse. Its protocols are limited to HTTP(S) for a link, so a playlist cannot open local files. The TV's own address on the local network is not refused.
+
 ### Upload a song
 
 `POST /share/song` accepts `multipart/form-data` with one required file part named `file`. Send the original audio bytes and the filename. Curl supplies the multipart boundary. The v1 contract accepts MP3 (`audio/mpeg`), Ogg audio (`audio/ogg`), and PCM WAV (`audio/wav`), up to 100 MiB (104,857,600 file bytes). The TV checks the file content and plays the completed upload from temporary storage.
@@ -389,6 +393,10 @@ printf 'This is plain text.\n' |
 ```
 
 A missing file part returns `422 invalid_argument`. A file over the size limit returns `413 upload_too_large`. The TV discards partial or rejected uploads.
+
+The TV receives one song at a time (`409 invalid_state` for a second one), gives up after 15 seconds without data or 10 minutes in all, and stores the song under a name it generates in the `received` folder of its application data. That folder holds at most 20 songs and 500 MiB: the oldest are removed to make room, and songs older than 24 hours are removed when the app starts or receives another. The title shown is the file name sent, without folders or extension.
+
+A link or song replaces current playback. When it ends, the TV returns to idle and the upcoming queue waits for Play.
 
 ## Subscribe to TV events
 
@@ -526,7 +534,7 @@ Example after the profile switch and source recovery:
 
 ## Implementation status
 
-The TV serves navigation, play, pause, stop, start, position, volume, the tracks and their selection, library browsing, search and details, the queue, favourites, watchlist and playlists, `GET /state` and `GET /events` with `profile.changed`, `media.changed`, `queue.changed`, `library.changed`, `source.status`, `playback.tracks`, `playback.state` and `playback.progress`. Text input, profile listing and selection, and sharing are not served yet: their paths return `404`.
+The TV serves navigation, play, pause, stop, start, position, volume, the tracks and their selection, library browsing, search and details, the queue, favourites, watchlist and playlists, sharing of links and songs, `GET /state` and `GET /events` with `profile.changed`, `media.changed`, `queue.changed`, `library.changed`, `source.status`, `playback.tracks`, `playback.state` and `playback.progress`. Text input and profile listing and selection are not served yet: their paths return `404`.
 
 - `GET /queue`, `queue.changed` and the snapshot list only the entries the active profile may see; positions refer to that list. Switching the profile empties the queue.
 - Listening progress of music and podcasts is not saved, so they start from the beginning.

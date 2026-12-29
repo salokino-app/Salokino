@@ -8,6 +8,7 @@
 * The Android remote lists the media centres on your network: they announce themselves with Avahi on Linux and DNS-SD on Windows ([#51](https://github.com/salokino-app/Salokino/issues/51)).
 * Fixed: cancelling the next episode could leave its frozen prompt on screen, where Back no longer left the player.
 >>
+* A video link or a song can be sent from the Android remote to the TV. Songs are kept for up to 24 hours; kids profiles cannot play shared media ([#83](https://github.com/salokino-app/Salokino/issues/83)).
 * The Android remote browses and searches the library, starts or queues titles, edits the queue, stops playback and shows My list, under the same parental rules as the TV ([#82](https://github.com/salokino-app/Salokino/issues/82)).
 * A paired phone can browse and search the library, start and queue titles, edit the queue, and see and change the active profile's favourites and watchlist, under the same parental rules as the TV ([#82](https://github.com/salokino-app/Salokino/issues/82)).
 * A paired phone can stop playback, keeping the queue for the next Play, and follows changes of the queue ([#107](https://github.com/salokino-app/Salokino/issues/107), [#78](https://github.com/salokino-app/Salokino/issues/78)).

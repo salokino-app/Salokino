@@ -13,8 +13,9 @@ import { LibraryScreen } from '../library/LibraryScreen';
 import { QueueScreen } from '../library/QueueScreen';
 import { TitleDetail } from '../library/TitleDetail';
 import type { TitleRef } from '../library/types';
-import type { Endpoint } from '../pairing/tls';
+import type { Endpoint, Response, Song } from '../pairing/tls';
 import { tls } from '../pairing/tls';
+import { ShareScreen } from '../share/ShareScreen';
 import type { Pairing } from '../secureStorage';
 import { strings } from '../strings';
 import { colors, styles, TOUCH } from '../ui/theme';
@@ -116,7 +117,7 @@ function TrackList({
   );
 }
 
-const TABS = ['remote', 'library', 'lists', 'queue'] as const;
+const TABS = ['remote', 'library', 'lists', 'queue', 'share'] as const;
 
 export function RemoteScreen({
   tv,
@@ -131,6 +132,8 @@ export function RemoteScreen({
   onForget: () => void;
 }) {
   const [state, setState] = useState<TvState | null>(null);
+  /** The last profile seen: kept through a reconnect. */
+  const [profile, setProfile] = useState<number>();
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<(typeof TABS)[number]>('remote');
@@ -145,6 +148,7 @@ export function RemoteScreen({
       follow(tv, pairing, {
         onState: next => {
           setState(next);
+          if (next) setProfile(next.active_profile_id);
           setConnected(true);
         },
         onReconnecting: () => setConnected(false),
@@ -157,6 +161,37 @@ export function RemoteScreen({
     [tv, pairing],
   );
 
+  /** Reads an answer of the TV; a refusal throws with the reason it gave. */
+  const answer = useCallback(<T,>(response: Response): T => {
+    if (response.status === 401) lost.current();
+    if (response.status >= 400) {
+      let reason: string | undefined;
+      try {
+        reason = JSON.parse(response.body).error.message;
+      } catch {
+        // An answer without the API's error body.
+      }
+      throw new Error(reason ?? strings.commandFailed);
+    }
+    return (response.body ? JSON.parse(response.body) : null) as T;
+  }, []);
+  const upload = useCallback(
+    async (song: Song) => {
+      let response;
+      try {
+        response = await tls.uploadSong(
+          tv,
+          pairing.certificateFingerprint,
+          pairing.deviceToken,
+          song,
+        );
+      } catch {
+        throw new Error(strings.uploadInterrupted);
+      }
+      answer(response);
+    },
+    [tv, pairing, answer],
+  );
   /** A request to the TV; a refusal throws with the reason it gave. */
   const call = useCallback<Call>(
     async <T,>(method: string, path: string, body?: object): Promise<T> => {
@@ -173,16 +208,9 @@ export function RemoteScreen({
       } catch {
         throw new Error(strings.commandFailed);
       }
-      if (response.status === 401) lost.current();
-      if (response.status >= 400) {
-        throw new Error(
-          JSON.parse(response.body || '{}').error?.message ??
-            strings.commandFailed,
-        );
-      }
-      return (response.body ? JSON.parse(response.body) : null) as T;
+      return answer<T>(response);
     },
-    [tv, pairing],
+    [tv, pairing, answer],
   );
   const send = useCallback(
     async (method: string, path: string, body?: object) => {
@@ -306,6 +334,14 @@ export function RemoteScreen({
           </View>
         </View>
       )}
+
+      {/* Stays mounted, so an upload keeps its progress on other tabs. */}
+      <View
+        key={profile}
+        style={tab === 'share' ? remote.group : remote.hidden}
+      >
+        <ShareScreen call={call} upload={upload} connected={connected} />
+      </View>
 
       {tab === 'remote' && (
         <>

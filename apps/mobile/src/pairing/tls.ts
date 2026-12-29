@@ -21,6 +21,14 @@ export interface SocketEvent {
   code: number;
 }
 
+/** A file chosen in the system picker; `size` is -1 when unknown. */
+export interface Song {
+  uri: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
 interface Native {
   probe(tv: Endpoint): Promise<string>;
   request(
@@ -32,6 +40,13 @@ interface Native {
     body: string | null,
   ): Promise<Response>;
   scanQr(prompt: string): Promise<string | null>;
+  pickAudio(): Promise<Song | null>;
+  uploadSong(
+    tv: Endpoint,
+    pin: string,
+    token: string,
+    song: Song,
+  ): Promise<Response>;
 }
 
 /** `certificate`, `network`, `camera_denied` or `scan`. */
@@ -48,6 +63,8 @@ export const tls: Native = {
   probe: async tv => native().probe(tv),
   request: async (...request) => native().request(...request),
   scanQr: async prompt => native().scanQr(prompt),
+  pickAudio: async () => native().pickAudio(),
+  uploadSong: async (...upload) => native().uploadSong(...upload),
 };
 
 let lastSocket = 0;
@@ -76,4 +93,17 @@ export function openEvents(
     subscription.remove();
     module.closeEvents(id);
   };
+}
+
+/** Tells the percentage of the upload, until the returned function is called. */
+export function onUploadProgress(
+  listener: (percent: number) => void,
+): () => void {
+  const module = NativeModules.SalokinoTls;
+  if (!module) return () => {};
+  const subscription = new NativeEventEmitter(module).addListener(
+    'salokinoUpload',
+    percent => listener(percent as number),
+  );
+  return () => subscription.remove();
 }

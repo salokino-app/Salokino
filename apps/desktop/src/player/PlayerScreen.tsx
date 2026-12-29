@@ -83,6 +83,8 @@ export function PlayerScreen({
     // this screen's file started comes from the previous video.
     let started = attached;
     let stopped = false;
+    // The next episode already announced: countdown updates repeat it.
+    let upNext: string | undefined;
     const apply = (state: PlayerState) => {
       switch (state.name) {
         case 'playing-item':
@@ -90,6 +92,7 @@ export function PlayerScreen({
           setError('');
           setCurrentTitle(titleFromPath(state.value));
           setNext(null);
+          upNext = undefined;
           setPosition(0);
           setDuration(0);
           position$.current = duration$.current = 0;
@@ -98,6 +101,11 @@ export function PlayerScreen({
           break;
         case 'up-next':
           setNext(state.value);
+          if (state.value && state.value.path !== upNext)
+            announce(
+              `Next episode in 10 seconds. ${titleFromPath(state.value.path)}. Play now or cancel.`,
+            );
+          upNext = state.value?.path;
           break;
         case 'returned':
           stopped = true;
@@ -241,13 +249,8 @@ export function PlayerScreen({
 
   const candidate = next?.path;
   useEffect(() => {
-    if (candidate) {
-      playNow.current?.focus();
-      announce(
-        `Next episode in 10 seconds. ${titleFromPath(candidate)}. Play now or cancel.`,
-      );
-    }
-  }, [candidate, announce]);
+    if (candidate) playNow.current?.focus();
+  }, [candidate]);
 
   const decide = useCallback(
     (play: boolean) => {
@@ -293,8 +296,8 @@ export function PlayerScreen({
             kind === 'audio' ? `Audio: ${label}` : `Subtitles: ${label}`,
           ),
         )
-        .catch(error => {
-          console.error(error);
+        .catch((reason: unknown) => {
+          console.error(reason);
           announce(
             `Could not change the ${kind === 'audio' ? 'audio track' : 'subtitles'}`,
           );

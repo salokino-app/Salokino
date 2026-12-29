@@ -52,7 +52,7 @@ function App() {
   const [text, setText] = useState('');
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
   const [revision, setRevision] = useState(0);
-  const refresh = () => setRevision(n => n + 1);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
   const closePlayer = useCallback((message = '') => {
     setNotice(message);
     setPlaying(null);
@@ -74,7 +74,7 @@ function App() {
         void sub.then(stop => stop()).catch(console.error);
       });
     };
-  }, []);
+  }, [refresh]);
 
   // A load from another controller (or the launch fixture) already owns a Rust session.
   useEffect(() => {

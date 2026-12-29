@@ -63,10 +63,10 @@ export function FilterBar({
   items: BrowseItem[];
   onChange: (value: Filters) => void;
 }) {
-  const genres = [...new Set(items.flatMap(item => item.genres))].sort();
+  const genres = [...new Set(items.flatMap(item => item.genres))].toSorted();
   const years = [
     ...new Set(items.flatMap(item => (item.year === null ? [] : [item.year]))),
-  ].sort((a, b) => b - a);
+  ].toSorted((a, b) => b - a);
   const sources = new Map(
     items.map(item => [String(item.sourceId), item.source]),
   );

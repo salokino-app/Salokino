@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import { cachedPoster, type BrowseItem } from '../api/browse';
 
 export function Artwork({ item }: { item: BrowseItem }) {
+  // Remounted when the poster changes, so the previous image is never shown.
+  return <Poster key={item.posterPath ?? ''} item={item} />;
+}
+
+function Poster({ item }: { item: BrowseItem }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;
-    setUrl('');
     if (item.posterPath) {
       cachedPoster(item.posterPath)
         .then(bytes => {

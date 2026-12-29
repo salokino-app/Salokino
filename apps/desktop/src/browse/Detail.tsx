@@ -26,7 +26,7 @@ export function Detail({
   const episodes = item.seriesId
     ? catalog
         .filter(e => e.seriesId === item.seriesId)
-        .sort(
+        .toSorted(
           (a, b) =>
             (a.season ?? 0) - (b.season ?? 0) ||
             (a.episode ?? 0) - (b.episode ?? 0) ||

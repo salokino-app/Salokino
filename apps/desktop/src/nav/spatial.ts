@@ -54,21 +54,19 @@ export function findNext<T extends { rect: Box }>(
     if (along <= 0) continue;
     const cross = anchor ?? (horizontal ? origin.y : origin.x);
     const across = Math.abs((horizontal ? point.y : point.x) - cross);
-    score: {
-      // Gap between the edges when the boxes do not touch, else the centre distance.
-      const edge = horizontal
-        ? sign > 0
-          ? candidate.rect.left - from.right
-          : from.left - candidate.rect.right
-        : sign > 0
-          ? candidate.rect.top - from.bottom
-          : from.top - candidate.rect.bottom;
-      const value = Math.max(edge, 0) || along;
-      const total = value + across * CROSS_WEIGHT;
-      if (total < bestScore) {
-        best = candidate;
-        bestScore = total;
-      }
+    // Gap between the edges when the boxes do not touch, else the centre distance.
+    const edge = horizontal
+      ? sign > 0
+        ? candidate.rect.left - from.right
+        : from.left - candidate.rect.right
+      : sign > 0
+        ? candidate.rect.top - from.bottom
+        : from.top - candidate.rect.bottom;
+    const value = Math.max(edge, 0) || along;
+    const total = value + across * CROSS_WEIGHT;
+    if (total < bestScore) {
+      best = candidate;
+      bestScore = total;
     }
   }
   return best;

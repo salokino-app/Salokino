@@ -225,6 +225,21 @@ function Flow() {
   );
 }
 
+function Late({ loaded }: { loaded: boolean }) {
+  return (
+    <NavScreen name="late">
+      <button type="button" data-nav-id="refresh">
+        Refresh
+      </button>
+      {loaded && (
+        <button type="button" data-nav-id="b" data-row="1">
+          B
+        </button>
+      )}
+    </NavScreen>
+  );
+}
+
 describe('focus restore on Back', () => {
   it('returns to the tile that was selected', async () => {
     render(<Flow />);
@@ -241,20 +256,6 @@ describe('focus restore on Back', () => {
   });
 
   it('waits for a tile that loads later', async () => {
-    function Late({ loaded }: { loaded: boolean }) {
-      return (
-        <NavScreen name="late">
-          <button type="button" data-nav-id="refresh">
-            Refresh
-          </button>
-          {loaded && (
-            <button type="button" data-nav-id="b" data-row="1">
-              B
-            </button>
-          )}
-        </NavScreen>
-      );
-    }
     const first = render(<Late loaded />);
     key('ArrowDown');
     expect(tile('B')).toHaveFocus();
@@ -320,6 +321,39 @@ describe('dialog focus', () => {
   });
 });
 
+function LateDefault({ loaded }: { loaded: boolean }) {
+  return (
+    <NavScreen name="home">
+      <button type="button" data-nav-id="menu">
+        Menu
+      </button>
+      {loaded && (
+        <button type="button" data-nav-id="video" data-nav-default data-row="1">
+          Video
+        </button>
+      )}
+    </NavScreen>
+  );
+}
+
+function LateThirdDefault({ loaded }: { loaded: boolean }) {
+  return (
+    <NavScreen name="home">
+      <button type="button" data-nav-id="menu">
+        Menu
+      </button>
+      <button type="button" data-nav-id="other" data-row="1">
+        Other
+      </button>
+      {loaded && (
+        <button type="button" data-nav-id="video" data-nav-default data-row="2">
+          Video
+        </button>
+      )}
+    </NavScreen>
+  );
+}
+
 describe('default focus', () => {
   it('focuses the item named by data-nav-default instead of the first', () => {
     render(
@@ -336,70 +370,36 @@ describe('default focus', () => {
   });
 
   it('moves to a default that loads after the first item got the focus', async () => {
-    const Home = ({ loaded }: { loaded: boolean }) => (
-      <NavScreen name="home">
-        <button type="button" data-nav-id="menu">
-          Menu
-        </button>
-        {loaded && (
-          <button
-            type="button"
-            data-nav-id="video"
-            data-nav-default
-            data-row="1"
-          >
-            Video
-          </button>
-        )}
-      </NavScreen>
-    );
-    const view = render(<Home loaded={false} />);
+    const view = render(<LateDefault loaded={false} />);
     expect(tile('Menu')).toHaveFocus();
-    view.rerender(<Home loaded />);
+    view.rerender(<LateDefault loaded />);
     await Promise.resolve();
     expect(tile('Video')).toHaveFocus();
   });
 
   it('does not steal the focus once the user moved', async () => {
-    const Home = ({ loaded }: { loaded: boolean }) => (
-      <NavScreen name="home">
-        <button type="button" data-nav-id="menu">
-          Menu
-        </button>
-        <button type="button" data-nav-id="other" data-row="1">
-          Other
-        </button>
-        {loaded && (
-          <button
-            type="button"
-            data-nav-id="video"
-            data-nav-default
-            data-row="2"
-          >
-            Video
-          </button>
-        )}
-      </NavScreen>
-    );
-    const view = render(<Home loaded={false} />);
+    const view = render(<LateThirdDefault loaded={false} />);
     key('ArrowDown');
-    view.rerender(<Home loaded />);
+    view.rerender(<LateThirdDefault loaded />);
     await Promise.resolve();
     expect(tile('Other')).toHaveFocus();
   });
 });
 
+function List({ items }: { items: string[] }) {
+  return (
+    <NavScreen name="list">
+      {items.map((label, i) => (
+        <button key={label} type="button" data-nav-id={label} data-row={i}>
+          {label}
+        </button>
+      ))}
+    </NavScreen>
+  );
+}
+
 describe('lost focus', () => {
   it('goes to the nearest surviving item, not the first', async () => {
-    const List = ({ items }: { items: string[] }) => (
-      <NavScreen name="list">
-        {items.map((label, i) => (
-          <button key={label} type="button" data-nav-id={label} data-row={i}>
-            {label}
-          </button>
-        ))}
-      </NavScreen>
-    );
     const view = render(<List items={['A', 'B', 'C', 'D']} />);
     key('ArrowDown');
     key('ArrowDown');

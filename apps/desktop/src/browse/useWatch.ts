@@ -27,13 +27,17 @@ export function useWatch() {
         if (id === request.current) setError(String(reason));
       });
   }, []);
+  // Invalidates any in-flight refresh, including when the screen unmounts.
+  const cancelRefresh = useCallback(() => {
+    ++request.current;
+  }, []);
   useEffect(() => {
     const changed = onWatchChanged(refresh);
     refresh();
     return () => {
-      ++request.current;
+      cancelRefresh();
       void changed.then(stop => stop()).catch(() => {});
     };
-  }, [refresh]);
+  }, [refresh, cancelRefresh]);
   return { state, error, refresh };
 }

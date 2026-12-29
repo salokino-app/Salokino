@@ -113,3 +113,7 @@ The desktop server is in `apps/desktop/src-tauri/src/remote`. Choices this contr
 - **Android phone:** Android 7 or later, on Wi-Fi.
 
 The TV appears as `<application> (<computer name>)`.
+
+## Android app (#53)
+
+The app keeps the token, the certificate fingerprint, the TLS name and the listed name of the TV in one Keystore-encrypted entry. Pinned HTTPS is done in Kotlin (`mobile/pairing`): the pinned certificate must be the one presented, within its dates and naming the TLS host, or nothing is sent. After a restart the app searches the network for the saved TLS name; a certificate that does not match the pin is reported without sending the token, and a revoked token is deleted.

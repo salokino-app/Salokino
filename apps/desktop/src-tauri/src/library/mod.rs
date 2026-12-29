@@ -5,6 +5,7 @@
 pub mod browse;
 pub mod credentials;
 mod filename;
+pub mod health;
 mod migrations;
 mod scan;
 pub mod smb_source;
@@ -12,7 +13,7 @@ mod tmdb;
 pub mod watch;
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -42,6 +43,9 @@ pub struct Library {
     scanning: Arc<Mutex<HashSet<i64>>>,
     pub(crate) profile: ActiveProfile,
     recognition: Option<Arc<Mutex<tmdb::Client>>>,
+    health: Arc<Mutex<HashMap<i64, health::SourceState>>>,
+    /// The last failure of a file being read from a share, with its path.
+    stream_failure: Arc<Mutex<Option<(String, crate::smb::Error)>>>,
 }
 
 /// Marks a source as being scanned until dropped, even if the scan panics.
@@ -63,12 +67,32 @@ impl Library {
             profile: ActiveProfile::default(),
             recognition: tmdb::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             scanning: Arc::new(Mutex::new(HashSet::new())),
+            health: Arc::default(),
+            stream_failure: Arc::default(),
         }
     }
 
     /// The sources being scanned; a poisoned lock is still usable.
     fn scanning(&self) -> MutexGuard<'_, HashSet<i64>> {
         self.scanning.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn health(&self) -> MutexGuard<'_, HashMap<i64, health::SourceState>> {
+        self.health.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn report_stream_failure(&self, path: String, error: crate::smb::Error) {
+        *self
+            .stream_failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some((path, error));
+    }
+
+    pub(crate) fn take_stream_failure(&self) -> Option<(String, crate::smb::Error)> {
+        self.stream_failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Opens the database, creating it and applying the migrations if needed.
@@ -277,6 +301,11 @@ fn start_scan<R: Runtime>(
         .unwrap_or_else(|_| Err("the scan stopped unexpectedly".into()));
         let succeeded = result.is_ok();
         drop(guard);
+        if succeeded {
+            library.set_source_state(&app, source_id, health::SourceState::Online);
+        } else {
+            health::check(&app, source_id, None);
+        }
         emit(match result {
             Ok(report) => ScanEvent {
                 source_id,

@@ -1,8 +1,11 @@
 //! Serializes mpv commands, session writes and the up-next decision.
 use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load, mpv_target};
-use crate::library::{
-    Library,
-    watch::{self, Session},
+use crate::{
+    library::{
+        Library,
+        watch::{self, Session},
+    },
+    smb::Error,
 };
 use libmpv2::Mpv;
 use std::{
@@ -40,10 +43,12 @@ impl Playback {
         if !may_load(is_playable(path), || lib.contains_file(path)) {
             return Err(format!("Not in the videos folder or the library: {path}"));
         }
-        if !crate::library::is_available(path) {
-            return Err("This file or its source is unavailable.".into());
+        if let Some(why) = lib.unplayable(app, path) {
+            return Err(why);
         }
         self.finish(app, lib, mpv)?;
+        // A failure of an earlier attempt says nothing about this one.
+        let _ = lib.take_stream_failure();
         let mut session = Session::begin(lib, path, from_start)?;
         // start is a time in seconds, applied on opening the file, before decoding.
         let start = format!("{:.3}", session.position as f64 / 1000.);
@@ -175,6 +180,35 @@ impl Playback {
         }
         Ok(())
     }
+    /// Stops and returns to the library when the file being played can no
+    /// longer be read from its share. Tells whether it did.
+    pub fn fail(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<bool, String> {
+        if !self.current() {
+            return Ok(false);
+        }
+        let Some((failed, error)) = lib.take_stream_failure() else {
+            return Ok(false);
+        };
+        let playing = self.session.as_ref().map(|s| mpv_target(&s.path));
+        if playing != Some(mpv_target(&failed)) {
+            return Ok(false);
+        }
+        let source = lib.source_of(&failed);
+        let message = match (error, &source) {
+            (Error::NotFound, Some((id, ..))) => {
+                lib.rescan(app, *id);
+                error.to_string()
+            }
+            (_, Some((id, name, _))) => {
+                lib.set_source_state(app, *id, error.into());
+                format!("Playback of \"{name}\" stopped. {error}")
+            }
+            (_, None) => error.to_string(),
+        };
+        self.return_to_library(app, lib, mpv, message)?;
+        Ok(true)
+    }
+
     fn return_to_library(
         &mut self,
         app: &AppHandle,

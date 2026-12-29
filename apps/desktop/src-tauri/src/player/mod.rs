@@ -119,9 +119,15 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     let library = Library::clone(&app.state::<Library>());
     let secrets = Secrets::clone(&app.state::<Secrets>());
+    let failures = library.clone();
     crate::smb::stream::register(
         &mpv,
-        Box::new(move |location| library.smb_login(&secrets, location)),
+        crate::smb::stream::Hooks {
+            login: Box::new(move |location| library.smb_login(&secrets, location)),
+            failed: Box::new(move |location, error| {
+                failures.report_stream_failure(location.file_url(), error);
+            }),
+        },
     )?;
     let mpv = Arc::new(mpv);
 
@@ -155,6 +161,13 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
             let player = app_handle.state::<Player>();
             let lib = app_handle.state::<Library>();
             let mut playback = player.1.lock().unwrap();
+            // A share that stops answering looks like the end of the file to
+            // mpv: handle it first, before progress or the next episode.
+            match playback.fail(&app_handle, &lib, &events) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(e) => eprintln!("stopping a failed playback: {e}"),
+            }
             let force_save = matches!(
                 event,
                 Some(Ok(

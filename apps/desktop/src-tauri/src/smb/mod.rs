@@ -112,6 +112,11 @@ impl Location {
         })
     }
 
+    /// The stored path of the file.
+    pub fn file_url(&self) -> String {
+        format!("{}/{}", self.source_url(), self.path)
+    }
+
     /// Reads a stored `smb://server[:port]/share[/path]`.
     pub fn parse(url: &str) -> Option<Self> {
         // Windows joins the source and file paths with a backslash.
@@ -146,7 +151,8 @@ pub struct Entry {
     pub modified: i64,
 }
 
-/// An authenticated connection to one share.
+/// An authenticated connection to one share. The client library panics when a
+/// connection is dropped outside the async runtime: keep it inside.
 pub struct Session {
     client: Client,
     location: Location,

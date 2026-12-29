@@ -27,6 +27,8 @@ pub fn run() {
             player::player_videos,
             player::player_snapshot,
             library::library_sources,
+            library::health::library_source_states,
+            library::health::library_retry_source,
             library::library_add_source,
             library::smb_source::library_add_smb_source,
             library::smb_source::library_discover_smb,
@@ -75,6 +77,7 @@ pub fn run() {
             if let Err(error) = player::attach(app.handle(), &window) {
                 eprintln!("libmpv could not be attached: {error}");
             }
+            library::health::monitor(app.handle().clone());
             events::start_uptime_ticker(app.handle().clone());
             Ok(())
         })

@@ -300,3 +300,37 @@ fn poster_timeout_preserves_text_and_retries_only_the_image() {
     let movie = list_media(&library, None).unwrap().pop().unwrap();
     assert_eq!(fs::read(movie.poster_path.unwrap()).unwrap(), b"poster");
 }
+
+#[test]
+fn malformed_answers_and_no_network_keep_the_library_browsable() {
+    let api = Api::start();
+    api.mount(
+        Mock::given(method("GET"))
+            .and(path("/3/search/movie"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string("<html>captive portal</html>"),
+            ),
+    );
+    let (_dir, library, id) = scanned(&["Arrival (2016).mkv"]);
+    assert!(recognise_source(&library, id, "US", &mut api.client()).is_err());
+
+    // Nothing listens on this port: no internet.
+    let mut offline = Client::with_base_urls(
+        Some("fixture-key"),
+        "http://127.0.0.1:9/3",
+        "http://127.0.0.1:9/t",
+    )
+    .unwrap();
+    assert!(recognise_source(&library, id, "US", &mut offline).is_err());
+
+    assert_eq!(
+        list_media(&library, None).unwrap()[0].title,
+        "Arrival (2016).mkv"
+    );
+    let cached: i64 = library
+        .open()
+        .unwrap()
+        .query_row("SELECT count(*) FROM tmdb_response", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(cached, 0);
+}

@@ -20,8 +20,16 @@ const SCHEME: &str = "salokino-smb";
 const CHUNK: usize = 64 * 1024;
 
 /// The login of the share `location`, or why it cannot be had.
-pub type Resolve =
+pub type Login =
     Box<dyn Fn(&Location) -> Result<Option<SourceCredential>, Error> + Send + Sync + 'static>;
+/// Told that a file could not be opened or read to the end.
+pub type Failed = Box<dyn Fn(&Location, Error) + Send + Sync + 'static>;
+
+/// What the protocol needs from the application.
+pub struct Hooks {
+    pub login: Login,
+    pub failed: Failed,
+}
 
 /// What to hand to `loadfile` for a stored library path; `None` when the path
 /// is not on a share.
@@ -41,7 +49,7 @@ struct Reader {
 }
 
 struct Cookie {
-    resolve: &'static Resolve,
+    hooks: &'static Hooks,
     location: Location,
     size: u64,
     reader: Mutex<Reader>,
@@ -49,8 +57,8 @@ struct Cookie {
     cancelled: watch::Sender<bool>,
 }
 
-async fn connect(resolve: &Resolve, location: &Location) -> Result<(Open, u64), Error> {
-    let login = resolve(location)?;
+async fn connect(hooks: &Hooks, location: &Location) -> Result<(Open, u64), Error> {
+    let login = (hooks.login)(location)?;
     let session = Session::connect(location, login.as_ref()).await?;
     let (file, size) = session.open_file(&location.path).await?;
     Ok((Open { session, file }, size))
@@ -61,17 +69,17 @@ async fn disconnect(open: Open) {
     open.session.close().await;
 }
 
-/// Registers the protocol on `mpv`. `resolve` is kept for the life of the
+/// Registers the protocol on `mpv`. `hooks` are kept for the life of the
 /// process, as is mpv.
-pub fn register(mpv: &Mpv, resolve: Resolve) -> Result<(), String> {
-    let resolve: &'static Resolve = Box::leak(Box::new(resolve));
+pub fn register(mpv: &Mpv, hooks: Hooks) -> Result<(), String> {
+    let hooks: &'static Hooks = Box::leak(Box::new(hooks));
     let scheme = std::ffi::CString::new(SCHEME).map_err(|e| e.to_string())?;
-    // SAFETY: `resolve` lives forever and is `Sync`; mpv copies the name.
+    // SAFETY: `hooks` live forever and are `Sync`; mpv copies the name.
     let status = unsafe {
         sys::mpv_stream_cb_add_ro(
             mpv.ctx.as_ptr(),
             scheme.as_ptr(),
-            std::ptr::from_ref(resolve).cast_mut().cast(),
+            std::ptr::from_ref(hooks).cast_mut().cast(),
             Some(open),
         )
     };
@@ -88,17 +96,16 @@ unsafe extern "C" fn open(
 ) -> c_int {
     catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: the pointer given to `register`, and mpv's C string.
-        let (resolve, uri) =
-            unsafe { (&*user_data.cast::<Resolve>(), CStr::from_ptr(uri).to_str()) };
+        let (hooks, uri) = unsafe { (&*user_data.cast::<Hooks>(), CStr::from_ptr(uri).to_str()) };
         let location = uri
             .ok()
             .and_then(|uri| uri.strip_prefix(SCHEME)?.strip_prefix("://"))
             .and_then(|rest| Location::parse(&format!("{URL_PREFIX}{rest}")))?;
-        let (open, size) = block_on(connect(resolve, &location))
-            .map_err(|error| eprintln!("opening a network file: {error}"))
+        let (open, size) = block_on(connect(hooks, &location))
+            .map_err(|error| (hooks.failed)(&location, error))
             .ok()?;
         let cookie = Box::new(Cookie {
-            resolve,
+            hooks,
             location,
             size,
             reader: Mutex::new(Reader {
@@ -124,32 +131,29 @@ unsafe extern "C" fn open(
 }
 
 /// Reads at the current position; after a failure, once more on a new session
-/// (ADR-020).
+/// (ADR-020). The caller bounds the whole, retry included.
 async fn read_at(cookie: &Cookie, reader: &mut Reader, buffer: &mut [u8]) -> Result<usize, Error> {
-    for retry in [false, true] {
+    let mut retried = false;
+    loop {
         let open = match reader.open.take() {
             Some(open) => open,
-            None => connect(cookie.resolve, &cookie.location).await?.0,
+            None => connect(cookie.hooks, &cookie.location).await?.0,
         };
-        let read = tokio::time::timeout(
-            READ_TIMEOUT,
-            open.file.read_block(buffer, reader.position, None, false),
-        )
-        .await;
-        match read {
-            Ok(Ok(count)) => {
+        match open
+            .file
+            .read_block(buffer, reader.position, None, false)
+            .await
+        {
+            Ok(count) => {
                 reader.open = Some(open);
                 reader.position += count as u64;
                 return Ok(count);
             }
-            // A deadline: the server is there but silent, so do not wait twice.
-            Err(_) => return Err(Error::Offline),
             // The failed handle is dropped, not reused.
-            Ok(Err(_)) if !retry => {}
-            Ok(Err(_)) => return Err(Error::Offline),
+            Err(_) if !retried => retried = true,
+            Err(_) => return Err(Error::Offline),
         }
     }
-    Err(Error::Offline)
 }
 
 unsafe extern "C" fn read(cookie: *mut c_void, buffer: *mut c_char, length: u64) -> i64 {
@@ -171,11 +175,13 @@ unsafe extern "C" fn read(cookie: *mut c_void, buffer: *mut c_char, length: u64)
         let mut cancelled = cookie.cancelled.subscribe();
         let count = block_on(async {
             tokio::select! {
-                _ = cancelled.wait_for(|cancelled| *cancelled) => Err(Error::Offline),
-                count = read_at(cookie, &mut reader, buffer) => count,
+                // Abandoned by mpv itself, so not a failure to report.
+                _ = cancelled.wait_for(|cancelled| *cancelled) => None,
+                count = tokio::time::timeout(READ_TIMEOUT, read_at(cookie, &mut reader, buffer)) =>
+                    Some(count.unwrap_or(Err(Error::Offline))),
             }
-        })
-        .map_err(|error| eprintln!("reading a network file: {error}"))
+        })?
+        .map_err(|error| (cookie.hooks.failed)(&cookie.location, error))
         .ok()?;
         i64::try_from(count).ok()
     }))
@@ -215,7 +221,8 @@ unsafe extern "C" fn close(cookie: *mut c_void) {
         if let Ok(mut reader) = cookie.reader.lock()
             && let Some(open) = reader.open.take()
         {
-            block_on(disconnect(open));
+            // Not waited for: a dead server must not hold mpv back.
+            tauri::async_runtime::spawn(disconnect(open));
         }
     }));
 }

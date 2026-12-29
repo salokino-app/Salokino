@@ -6,7 +6,10 @@
 
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{Receiver, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -189,9 +192,12 @@ fn scans_the_share_into_the_library() {
 fn tells_refused_missing_and_unreachable_apart() {
     let fixture = Fixture::new("errors");
     let connect = |location: Location, password: &str| {
-        tauri::async_runtime::block_on(Session::connect(&location, Some(&login(password))))
-            .map(|_| ())
-            .unwrap_err()
+        tauri::async_runtime::block_on(async {
+            Session::connect(&location, Some(&login(password)))
+                .await
+                .map(|_| ())
+                .unwrap_err()
+        })
     };
     assert_eq!(connect(fixture.location("demo"), "wrong"), Error::Refused);
     assert_eq!(
@@ -232,6 +238,29 @@ fn reads_at_any_position() {
     });
 }
 
+/// A headless mpv reading shares, and the failures it reports.
+fn player(app: &App) -> (Mpv, Receiver<Error>) {
+    let mpv = Mpv::with_initializer(|init| {
+        init.set_option("vo", "null")?;
+        init.set_option("ao", "null")?;
+        init.set_option("pause", "yes")
+    })
+    .unwrap();
+    let (library, secrets) = (app.library.clone(), app.secrets.clone());
+    let (sent, failures) = channel();
+    stream::register(
+        &mpv,
+        stream::Hooks {
+            login: Box::new(move |location| library.smb_login(&secrets, location)),
+            failed: Box::new(move |_, error| {
+                let _ = sent.send(error);
+            }),
+        },
+    )
+    .unwrap();
+    (mpv, failures)
+}
+
 /// Waits for an event of `mpv` that `wanted` accepts.
 fn wait(mpv: &Mpv, what: &str, mut wanted: impl FnMut(&Event) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -257,18 +286,7 @@ fn mpv_plays_and_seeks_a_file_of_the_share() {
     let id = insert(&conn, &app.secrets, "Demo", &location, Some(&password)).unwrap();
     scan(&mut conn, &app.secrets, id, &location, &mut |_| {}).unwrap();
 
-    let mpv = Mpv::with_initializer(|init| {
-        init.set_option("vo", "null")?;
-        init.set_option("ao", "null")?;
-        init.set_option("pause", "yes")
-    })
-    .unwrap();
-    let (library, secrets) = (app.library.clone(), app.secrets.clone());
-    stream::register(
-        &mpv,
-        Box::new(move |location| library.smb_login(&secrets, location)),
-    )
-    .unwrap();
+    let (mpv, failures) = player(&app);
     let url = stream::mpv_url(&format!(
         "{}/{}/Sub folder/Clip #2.mp4",
         location.source_url(),
@@ -285,6 +303,170 @@ fn mpv_plays_and_seeks_a_file_of_the_share() {
     wait(&mpv, "seek", |e| matches!(e, Event::PlaybackRestart));
     let position: f64 = mpv.get_property("time-pos").unwrap();
     assert!((position - 18.0).abs() < 0.5, "{position}");
+    assert!(failures.try_recv().is_err());
     mpv.command("stop", &[]).unwrap();
     mpv.command("quit", &[]).unwrap();
+}
+
+/// Runs `docker <action>` on the container of the server, named by
+/// `SALOKINO_SMB_CONTAINER`.
+fn docker(action: &str) {
+    let container = std::env::var("SALOKINO_SMB_CONTAINER").expect("set SALOKINO_SMB_CONTAINER");
+    let status = std::process::Command::new("docker")
+        .args([action, &container])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success(), "docker {action}");
+}
+
+/// Brings the server back even when the test fails.
+struct Restore(&'static str);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        docker(self.0);
+        std::thread::sleep(Duration::from_secs(3));
+    }
+}
+
+/// Plays a clip, breaks the server with `break_it`, seeks to what is not read
+/// yet and returns the failure reported and how long stopping then takes.
+fn break_during_playback(test: &str, break_it: &str, mend: &'static str) -> (Error, Duration) {
+    let fixture = Fixture::new(test);
+    fixture.clip("clip.mp4");
+    let app = app();
+    let conn = app.library.open().unwrap();
+    let location = fixture.location("demo");
+    let password = login("demo-password");
+    insert(&conn, &app.secrets, "Demo", &location, Some(&password)).unwrap();
+    let (mpv, failures) = player(&app);
+    let file = format!("{}/{}/clip.mp4", location.source_url(), fixture.folder);
+    mpv.command("loadfile", &[&stream::mpv_url(&file).unwrap()])
+        .unwrap();
+    wait(&mpv, "first frame", |e| matches!(e, Event::PlaybackRestart));
+
+    let _restore = Restore(mend);
+    docker(break_it);
+    let asked = Instant::now();
+    mpv.command("seek", &["20", "absolute"]).unwrap();
+    let error = failures.recv_timeout(Duration::from_secs(60)).unwrap();
+    println!("{test}: {error:?} after {:?}", asked.elapsed());
+    let stopping = Instant::now();
+    mpv.command("stop", &[]).unwrap();
+    let stopped = stopping.elapsed();
+    mpv.command("quit", &[]).unwrap();
+    (error, stopped)
+}
+
+// The tests below stop the server for everyone: run with `--test-threads=1`.
+
+#[test]
+#[ignore = "stops the Samba container"]
+fn outage_a_lost_server_ends_the_read_with_offline() {
+    let (error, stopped) = break_during_playback("lost", "stop", "start");
+    assert_eq!(error, Error::Offline);
+    assert!(stopped < Duration::from_secs(2), "{stopped:?}");
+}
+
+#[test]
+#[ignore = "pauses the Samba container"]
+fn outage_a_silent_server_ends_the_read_after_the_deadline() {
+    let (error, stopped) = break_during_playback("silent", "pause", "unpause");
+    assert_eq!(error, Error::Offline);
+    assert!(stopped < Duration::from_secs(2), "{stopped:?}");
+}
+
+#[test]
+#[ignore = "pauses the Samba container"]
+fn outage_stopping_does_not_wait_for_a_blocked_read_or_open() {
+    let fixture = Fixture::new("blocked");
+    fixture.clip("clip.mp4");
+    let app = app();
+    let conn = app.library.open().unwrap();
+    let location = fixture.location("demo");
+    let password = login("demo-password");
+    insert(&conn, &app.secrets, "Demo", &location, Some(&password)).unwrap();
+    let (mpv, _failures) = player(&app);
+    let url = stream::mpv_url(&format!(
+        "{}/{}/clip.mp4",
+        location.source_url(),
+        fixture.folder
+    ))
+    .unwrap();
+    mpv.command("loadfile", &[&url]).unwrap();
+    wait(&mpv, "first frame", |e| matches!(e, Event::PlaybackRestart));
+
+    let _restore = Restore("unpause");
+    docker("pause");
+    let timed = |what: &str, command: &str, args: &[&str]| {
+        let start = Instant::now();
+        mpv.command(command, args).unwrap();
+        println!("{what}: {:?}", start.elapsed());
+        assert!(start.elapsed() < Duration::from_secs(2), "{what}");
+    };
+    timed("seek into unread data", "seek", &["20", "absolute"]);
+    std::thread::sleep(Duration::from_secs(1));
+    let start = Instant::now();
+    let _: Result<f64, _> = mpv.get_property("time-pos");
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "reading a property"
+    );
+    timed("stop while reading", "stop", &[]);
+    timed("load from a silent server", "loadfile", &[&url]);
+    std::thread::sleep(Duration::from_secs(1));
+    timed("stop while opening", "stop", &[]);
+    mpv.command("quit", &[]).unwrap();
+}
+
+#[test]
+#[ignore = "stops the Samba container"]
+fn outage_the_state_follows_the_server() {
+    let fixture = Fixture::new("state");
+    let location = fixture.location("demo");
+    let state = |password: &str| {
+        // The session is dropped inside the runtime, as it has to be.
+        tauri::async_runtime::block_on(async {
+            Session::connect(&location, Some(&login(password)))
+                .await
+                .map(|_| ())
+        })
+    };
+    for (break_it, mend) in [("stop", "start"), ("pause", "unpause")] {
+        {
+            let _restore = Restore(mend);
+            docker(break_it);
+            let start = Instant::now();
+            assert_eq!(state("demo-password"), Err(Error::Offline));
+            println!("{break_it}: offline after {:?}", start.elapsed());
+            assert!(start.elapsed() < Duration::from_secs(12));
+        }
+        assert_eq!(state("demo-password"), Ok(()));
+    }
+}
+
+#[test]
+#[ignore = "needs a Samba server"]
+fn playing_tells_refused_missing_share_and_removed_file_apart() {
+    let fixture = Fixture::new("gone");
+    std::fs::write(fixture.local("a.mp4"), b"video").unwrap();
+    for (share, password, file, expected) in [
+        ("demo", "wrong", "a.mp4", Error::Refused),
+        ("absent", "demo-password", "a.mp4", Error::ShareNotFound),
+        ("demo", "demo-password", "moved.mp4", Error::NotFound),
+    ] {
+        let app = app();
+        let conn = app.library.open().unwrap();
+        let location = fixture.location(share);
+        let saved = login(password);
+        insert(&conn, &app.secrets, "Demo", &location, Some(&saved)).unwrap();
+        let (mpv, failures) = player(&app);
+        let path = format!("{}/{}/{file}", location.source_url(), fixture.folder);
+        mpv.command("loadfile", &[&stream::mpv_url(&path).unwrap()])
+            .unwrap();
+        let error = failures.recv_timeout(Duration::from_secs(30)).unwrap();
+        assert_eq!(error, expected, "{share} {file}");
+        mpv.command("quit", &[]).unwrap();
+    }
 }

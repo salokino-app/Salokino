@@ -81,6 +81,17 @@ Audio files (`aac`, `aif`, `aiff`, `flac`, `m4a`, `mp3`, `oga`, `ogg`, `opus`, `
 
 After a scan, the desktop app asks [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) for the release group of each tagged album, and the [Cover Art Archive](https://coverartarchive.org) for a front cover when the files carry none. No key or account is needed. Requests are limited to one per second, identify the app and this repository in the User-Agent, send only album and artist names, and are cached in the library database for offline use. A provider value never replaces a tag value. Set `SALOKINO_MUSIC_ENRICHMENT=off` in the environment that launches the app to send nothing.
 
+Choosing a track plays the list it is shown in from there; "Add to queue" appends one track. The queue lives in the desktop app and is not saved across restarts. It lists upcoming entries in playback order, as in the [remote API reference](docs/architecture/api-reference.md#manage-the-queue):
+
+* At the end of the queue playback stops. Previous still reaches the items already played.
+* Repeat "one" replays the current track when it ends; Next still moves on. Repeat "all" starts over with every item played.
+* Shuffle reorders the upcoming entries; turning it off restores their earlier order.
+* Previous restarts the current track once it has played for three seconds.
+* Entries whose file is missing, or that the profile may not play, are dropped when reached, with a message. So is a file that fails to open.
+* Switching profiles stops playback and empties the queue. Starting a video keeps the upcoming entries.
+
+Playback positions of tracks are not saved. Playlists are not implemented yet ([#76](https://github.com/salokino-app/Salokino/issues/76)).
+
 ### Product name
 
 The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.

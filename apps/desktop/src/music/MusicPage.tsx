@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Announcer } from '../Announcer';
-import type { Track } from '../api/music';
 import { TextField } from '../input/TextField';
 import { BACK_KEYS } from '../nav/spatial';
 import { AlbumGrid } from './AlbumGrid';
 import { albums, artists } from './groups';
+import { NowPlaying } from './NowPlaying';
 import { TrackList } from './TrackList';
 import { useTracks } from './useTracks';
 import './music.css';
@@ -16,20 +16,12 @@ export function MusicPage({ revision }: { revision: number }) {
   const [text, setText] = useState('');
   const [artist, setArtist] = useState<string | null>(null);
   const [albumId, setAlbumId] = useState<number | null>(null);
-  const [notice, setNotice] = useState({ id: 0, message: '' });
   const result = useTracks(text, revision);
   const tracks = result?.tracks ?? [];
   const allAlbums = albums(tracks);
   const album = allAlbums.find(a => a.id === albumId);
   const artistGroups = artists(tracks);
   const group = artistGroups.find(a => a.name === artist);
-  const announce = (message: string) =>
-    setNotice(previous => ({ id: previous.id + 1, message }));
-
-  function describe(track: Track) {
-    announce(`${track.title} by ${track.artist}, on ${track.album}.`);
-  }
-
   /** Back leaves the open album or artist before leaving the page. */
   function back() {
     if (albumId !== null) setAlbumId(null);
@@ -61,6 +53,7 @@ export function MusicPage({ revision }: { revision: number }) {
       }}
     >
       <h1>{heading}</h1>
+      <NowPlaying />
       {album || group ? (
         <button data-nav-id="music-back" onClick={back}>
           Back
@@ -95,11 +88,7 @@ export function MusicPage({ revision }: { revision: number }) {
       {album ? (
         <>
           <p>{[album.artist, album.year].filter(Boolean).join(' · ')}</p>
-          <TrackList
-            label={album.title}
-            tracks={album.tracks}
-            onSelect={describe}
-          />
+          <TrackList label={album.title} tracks={album.tracks} />
         </>
       ) : group ? (
         <AlbumGrid albums={group.albums} onOpen={a => setAlbumId(a.id)} />
@@ -122,7 +111,7 @@ export function MusicPage({ revision }: { revision: number }) {
           ))}
         </ul>
       ) : (
-        <TrackList label="Tracks" tracks={tracks} onSelect={describe} />
+        <TrackList label="Tracks" tracks={tracks} />
       )}
       <p className="music-attribution">
         Album years and artwork may come from MusicBrainz and the Cover Art
@@ -132,7 +121,6 @@ export function MusicPage({ revision }: { revision: number }) {
         id={result ? tracks.length : -1}
         message={result && !result.error ? count : ''}
       />
-      <Announcer {...notice} />
     </div>
   );
 }

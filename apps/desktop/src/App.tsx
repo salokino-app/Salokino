@@ -470,13 +470,7 @@ function App({
                             />
                           )}
                           {count === 0 && <p>No films or series found.</p>}
-                          <MusicResults
-                            text={text}
-                            revision={revision}
-                            onSelect={track =>
-                              setNotice(`${track.title} by ${track.artist}.`)
-                            }
-                          />
+                          <MusicResults text={text} revision={revision} />
                         </>
                       )}
                     </div>

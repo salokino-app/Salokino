@@ -21,3 +21,19 @@
   font-size: 0.85em;
   opacity: 0.85;
 }
+.queue-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+.queue-entry span {
+  flex: 1;
+}
+.browse .track-list li.track-row {
+  display: flex;
+  gap: 0.5rem;
+}
+.browse .track-list .track-row button + button {
+  width: auto;
+}

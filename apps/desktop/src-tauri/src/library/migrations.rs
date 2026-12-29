@@ -102,6 +102,73 @@ const MIGRATIONS: &[&str] = &[
         updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );
     ",
+    // Version 6: real profiles (#61, data-model-users.md). The playback
+    // profiles become profiles, the first of them the admin, and keep their
+    // progress and history.
+    "
+    CREATE TABLE profile (
+        id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name                        TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(name) > 0),
+        role                        TEXT NOT NULL CHECK (role IN ('admin', 'viewer')),
+        kind                        TEXT NOT NULL DEFAULT 'adult' CHECK (kind IN ('adult', 'child')),
+        avatar                      TEXT,
+        lock_pin_hash               TEXT,
+        theme_id                    TEXT,
+        ui_language                 TEXT,
+        preferred_audio_language    TEXT,
+        preferred_subtitle_language TEXT,
+        autoplay_next_episode       INTEGER NOT NULL DEFAULT 1 CHECK (autoplay_next_episode IN (0, 1)),
+        is_disabled                 INTEGER NOT NULL DEFAULT 0 CHECK (is_disabled IN (0, 1)),
+        created_at                  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at                  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        CHECK (kind = 'adult' OR role = 'viewer')
+    );
+    INSERT INTO profile (id, name, role, autoplay_next_episode)
+        SELECT id, 'Profile ' || id,
+               CASE WHEN id = (SELECT min(id) FROM playback_profile) THEN 'admin' ELSE 'viewer' END,
+               autoplay_next_episode
+        FROM playback_profile;
+
+    CREATE TABLE watch_progress_v6 (
+        profile_id INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind='video'),
+        media_id INTEGER NOT NULL REFERENCES playback_item(id) ON DELETE CASCADE,
+        position_ms INTEGER NOT NULL,
+        duration_ms INTEGER,
+        status TEXT NOT NULL CHECK (status IN ('in_progress','finished')),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(profile_id,media_kind,media_id)
+    );
+    INSERT INTO watch_progress_v6 SELECT * FROM watch_progress;
+    DROP TABLE watch_progress;
+    ALTER TABLE watch_progress_v6 RENAME TO watch_progress;
+    CREATE INDEX watch_progress_recent ON watch_progress(profile_id,updated_at DESC);
+
+    CREATE TABLE watch_history_v6 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind='video'),
+        media_id INTEGER NOT NULL REFERENCES playback_item(id) ON DELETE CASCADE,
+        device_id INTEGER,
+        started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        ended_at TEXT,
+        start_position_ms INTEGER NOT NULL,
+        end_position_ms INTEGER,
+        completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0,1))
+    );
+    INSERT INTO watch_history_v6 SELECT * FROM watch_history;
+    DROP TABLE watch_history;
+    ALTER TABLE watch_history_v6 RENAME TO watch_history;
+    CREATE INDEX watch_history_recent ON watch_history(profile_id,started_at DESC);
+    DROP TABLE playback_profile;
+
+    CREATE TABLE app_setting (
+        key                   TEXT PRIMARY KEY,
+        value                 TEXT NOT NULL,
+        updated_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -206,7 +273,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 5);
+        assert_eq!(version(conn), 6);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -227,7 +294,8 @@ mod tests {
             .unwrap();
         assert_eq!(found, 1);
         for table in [
-            "playback_profile",
+            "profile",
+            "app_setting",
             "playback_item",
             "watch_progress",
             "watch_history",
@@ -289,9 +357,52 @@ mod tests {
         migrate(&mut conn).unwrap();
         assert_final_schema(&conn);
         let profiles: i64 = conn
-            .query_row("SELECT count(*) FROM playback_profile", [], |r| r.get(0))
+            .query_row("SELECT count(*) FROM profile", [], |r| r.get(0))
             .unwrap();
         assert_eq!(profiles, 1);
+    }
+
+    #[test]
+    fn upgrading_playback_profiles_keeps_their_progress_and_history() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        for script in &MIGRATIONS[..5] {
+            conn.execute_batch(script).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 5).unwrap();
+        conn.execute_batch(
+            "INSERT INTO playback_profile VALUES (1, 0), (2, 1);
+             INSERT INTO playback_item (id, path) VALUES (7, '/a');
+             INSERT INTO watch_progress VALUES (2,'video',7,40000,NULL,'in_progress','x');
+             INSERT INTO watch_history (profile_id,media_kind,media_id,start_position_ms)
+             VALUES (2,'video',7,0);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let profiles: Vec<(String, String, bool)> = conn
+            .prepare("SELECT name, role, autoplay_next_episode FROM profile ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            profiles,
+            [
+                ("Profile 1".to_string(), "admin".to_string(), false),
+                ("Profile 2".to_string(), "viewer".to_string(), true)
+            ]
+        );
+        conn.execute("DELETE FROM profile WHERE id = 2", [])
+            .unwrap();
+        let remaining: i64 = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM watch_progress) + (SELECT count(*) FROM watch_history)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(remaining, 0);
     }
 
     #[test]

@@ -237,6 +237,8 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         // variable cannot make mpv open another path or a URL.
         if let Ok(path) = std::env::var("SALOKINO_SPIKE_FILE") {
             if is_playable(&path).unwrap_or(false) {
+                // Progress needs an owner, and nobody has picked one yet.
+                app.state::<Library>().select_remembered_profile()?;
                 app.state::<Player>().1.lock().unwrap().load(
                     app,
                     &app.state::<Library>(),
@@ -315,9 +317,15 @@ pub fn player_choose_next(app: AppHandle, session: i64, play: bool) -> Result<()
     with_playback(&app, |p, l, m| p.choose(&app, l, m, session, play))
 }
 
-/// Called by the trusted profile picker (#61) after it authorizes the switch.
-#[allow(dead_code)]
+/// Saves and stops playback, then makes `id` the active profile. The caller
+/// has checked that the profile may be selected.
 pub(crate) fn switch_active_profile(app: &AppHandle, id: i64) -> Result<(), String> {
+    let player = app.state::<Player>();
+    if player.0.lock().unwrap().is_none() {
+        // Without libmpv there is no playback to stop.
+        app.state::<Library>().profile.set(id);
+        return Ok(());
+    }
     with_playback(app, |p, l, m| p.switch_profile(app, l, m, id))
 }
 
@@ -452,7 +460,11 @@ pub fn player_stop(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn player_snapshot(app: AppHandle) -> Result<Vec<PlayerState>, String> {
     with_playback(&app, |p, l, mpv| {
-        let mut states = vec![PlayerState::Profile(l.active_profile())];
+        let mut states: Vec<_> = l
+            .active_profile()
+            .map(PlayerState::Profile)
+            .into_iter()
+            .collect();
         states.extend(p.snapshot());
         states.push(PlayerState::Pause(
             mpv.get_property("pause").map_err(|e| e.to_string())?,

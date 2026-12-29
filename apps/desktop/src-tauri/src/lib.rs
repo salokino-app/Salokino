@@ -2,6 +2,7 @@ mod commands;
 mod events;
 mod library;
 mod player;
+mod profiles;
 mod secrets;
 mod speech;
 
@@ -34,6 +35,11 @@ pub fn run() {
             player::player_set_audio_track,
             player::player_set_subtitle_track,
             speech::announce,
+            profiles::commands::profile_list,
+            profiles::commands::profile_select,
+            profiles::commands::profile_create,
+            profiles::commands::profile_update,
+            profiles::commands::profile_delete,
             secrets::commands::secrets_status,
             secrets::commands::vault_create,
             secrets::commands::vault_unlock,

@@ -6,16 +6,37 @@ use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet},
     path::Path,
-    sync::atomic::Ordering::SeqCst,
 };
 use tauri::{AppHandle, Emitter, State};
 
-pub fn default_profile() -> i64 {
-    1
-}
 impl Library {
-    pub fn active_profile(&self) -> i64 {
-        self.profile.load(SeqCst)
+    /// The profile personal data belongs to; `None` until one is selected.
+    pub fn active_profile(&self) -> Option<i64> {
+        self.profile.get()
+    }
+
+    /// For launch fixtures that play before the picker: the profile selected
+    /// last, else the first one.
+    pub fn select_remembered_profile(&self) -> Result<(), String> {
+        let conn = self.open()?;
+        let remembered = crate::profiles::last_active(&conn)?;
+        let id = match remembered {
+            Some(id) => id,
+            None => {
+                crate::profiles::list(&conn)?
+                    .into_iter()
+                    .find(|p| !p.is_disabled)
+                    .ok_or("Create a profile first.")?
+                    .id
+            }
+        };
+        self.profile.set(id);
+        Ok(())
+    }
+
+    fn require_profile(&self) -> Result<i64, String> {
+        self.active_profile()
+            .ok_or_else(|| "Choose a profile first.".into())
     }
 }
 
@@ -65,16 +86,11 @@ pub struct Session {
 
 impl Session {
     pub fn begin(lib: &Library, path: &str, from_start: bool) -> Result<Self, String> {
-        let profile = lib.active_profile();
+        let profile = lib.require_profile()?;
         let mut conn = lib.open()?;
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql)?;
-        tx.execute(
-            "INSERT OR IGNORE INTO playback_profile(id) VALUES (?)",
-            [profile],
-        )
-        .map_err(sql)?;
         let media = playback_item(&tx, path).map_err(sql)?;
         let previous = tx
             .query_row(
@@ -167,7 +183,7 @@ pub fn autoplay(lib: &Library, profile: i64) -> Result<bool, String> {
     Ok(lib
         .open()?
         .query_row(
-            "SELECT autoplay_next_episode FROM playback_profile WHERE id=?",
+            "SELECT autoplay_next_episode FROM profile WHERE id=?",
             [profile],
             |r| r.get(0),
         )
@@ -182,12 +198,12 @@ pub async fn library_set_autoplay(
     library: State<'_, Library>,
     enabled: bool,
 ) -> Result<(), String> {
-    let profile = library.active_profile();
+    let profile = library.require_profile()?;
     blocking(&library, move |lib| {
         lib.open()?
             .execute(
-                "INSERT INTO playback_profile(id,autoplay_next_episode) VALUES (?1,?2)
-        ON CONFLICT(id) DO UPDATE SET autoplay_next_episode=excluded.autoplay_next_episode",
+                "UPDATE profile SET autoplay_next_episode=?2,
+                 updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?1",
                 params![profile, enabled],
             )
             .map_err(sql)?;
@@ -378,7 +394,7 @@ pub fn autoplay_candidate(
     profile: i64,
     path: &str,
 ) -> Result<Option<String>, String> {
-    if profile != lib.active_profile() || !autoplay(lib, profile)? {
+    if Some(profile) != lib.active_profile() || !autoplay(lib, profile)? {
         return Ok(None);
     }
     let folders = video_folders(lib)?;
@@ -464,13 +480,24 @@ fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, String> {
 }
 #[tauri::command]
 pub async fn library_watch_state(library: State<'_, Library>) -> Result<WatchView, String> {
-    blocking(&library, |lib| watch_view(&lib, lib.active_profile())).await
+    blocking(&library, |lib| watch_view(&lib, lib.require_profile()?)).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    /// A library with profiles 1 and 2, the first one active.
+    fn library(db: std::path::PathBuf) -> Library {
+        let lib = Library::new(db);
+        let mut conn = lib.open().unwrap();
+        for name in ["Alex", "Sam"] {
+            crate::profiles::create(&mut conn, name, crate::profiles::Role::Viewer).unwrap();
+        }
+        lib.profile.set(1);
+        lib
+    }
 
     #[test]
     fn completion_boundaries() {
@@ -485,7 +512,7 @@ mod tests {
     fn sessions_survive_restart_and_belong_to_the_starting_profile() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("library.db");
-        let lib = Library::new(db.clone());
+        let lib = library(db.clone());
         let mut s = Session::begin(&lib, "movie", false).unwrap();
         s.sampled = true;
         s.position = 29_999;
@@ -495,16 +522,18 @@ mod tests {
         s.save(&lib, true).unwrap();
 
         let lib = Library::new(db);
+        assert!(Session::begin(&lib, "movie", false).is_err());
+        lib.profile.set(1);
         let mut replay = Session::begin(&lib, "movie", false).unwrap();
         assert_eq!(replay.position, 25_000);
         replay.duration = Some(1_000_000);
         replay.position = 900_000;
         replay.sampled = true;
-        lib.profile.store(2, SeqCst);
+        lib.profile.set(2);
         replay.save(&lib, true).unwrap();
         assert!(watch_view(&lib, 2).unwrap().progress.is_empty());
         assert_eq!(Session::begin(&lib, "movie", false).unwrap().position, 0);
-        lib.profile.store(1, SeqCst);
+        lib.profile.set(1);
         let mut replay = Session::begin(&lib, "movie", false).unwrap();
         assert_eq!(replay.position, 0);
         replay.sampled = true;
@@ -530,7 +559,7 @@ mod tests {
     #[test]
     fn next_episode_is_natural_profile_scoped_and_keeps_offline_candidates() {
         let dir = tempfile::tempdir().unwrap();
-        let lib = Library::new(dir.path().join("library.db"));
+        let lib = library(dir.path().join("library.db"));
         let conn = lib.open().unwrap();
         let root = dir.path().to_str().unwrap();
         conn.execute("INSERT INTO source(name,path) VALUES ('Series',?)", [root])
@@ -560,18 +589,12 @@ mod tests {
                 .contains("No next")
         );
         assert_eq!(autoplay_candidate(&lib, 2, &path(2)).unwrap(), None);
-        conn.execute(
-            "UPDATE playback_profile SET autoplay_next_episode=0 WHERE id=1",
-            [],
-        )
-        .unwrap();
+        conn.execute("UPDATE profile SET autoplay_next_episode=0 WHERE id=1", [])
+            .unwrap();
         assert_eq!(autoplay_candidate(&lib, 1, &path(2)).unwrap(), None);
         assert!(autoplay(&lib, 2).unwrap());
-        conn.execute(
-            "UPDATE playback_profile SET autoplay_next_episode=1 WHERE id=1",
-            [],
-        )
-        .unwrap();
+        conn.execute("UPDATE profile SET autoplay_next_episode=1 WHERE id=1", [])
+            .unwrap();
         fs::remove_file(path(10)).unwrap();
         assert!(
             autoplay_candidate(&lib, 1, &path(2))
@@ -590,7 +613,7 @@ mod tests {
     #[test]
     fn next_episode_follows_seasons_skips_specials_and_ignores_films() {
         let dir = tempfile::tempdir().unwrap();
-        let lib = Library::new(dir.path().join("library.db"));
+        let lib = library(dir.path().join("library.db"));
         let conn = lib.open().unwrap();
         let root = dir.path().to_str().unwrap();
         conn.execute("INSERT INTO source(name,path) VALUES ('TV',?)", [root])

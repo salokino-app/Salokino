@@ -23,7 +23,10 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::secrets::{OsKeyring, Secrets};
+use crate::{
+    profiles::ActiveProfile,
+    secrets::{OsKeyring, Secrets},
+};
 
 /// Event emitted while a source is being scanned.
 pub const LIBRARY_SCAN_EVENT: &str = "library-scan";
@@ -35,7 +38,7 @@ pub const LIBRARY_SCAN_EVENT: &str = "library-scan";
 pub struct Library {
     db_path: Arc<PathBuf>,
     scanning: Arc<Mutex<HashSet<i64>>>,
-    pub(crate) profile: Arc<std::sync::atomic::AtomicI64>,
+    pub(crate) profile: ActiveProfile,
     recognition: Option<Arc<Mutex<tmdb::Client>>>,
 }
 
@@ -55,7 +58,7 @@ impl Library {
     pub fn new(db_path: PathBuf) -> Self {
         Self {
             db_path: Arc::new(db_path),
-            profile: Arc::new(std::sync::atomic::AtomicI64::new(watch::default_profile())),
+            profile: ActiveProfile::default(),
             recognition: tmdb::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             scanning: Arc::new(Mutex::new(HashSet::new())),
         }
@@ -68,7 +71,7 @@ impl Library {
 
     /// Opens the database, creating it and applying the migrations if needed.
     /// Each caller gets its own connection; WAL lets readers run during a scan.
-    fn open(&self) -> Result<Connection, String> {
+    pub(crate) fn open(&self) -> Result<Connection, String> {
         let sql = |e: rusqlite::Error| e.to_string();
         let mut conn = Connection::open(self.db_path.as_path()).map_err(sql)?;
         conn.busy_timeout(Duration::from_secs(5)).map_err(sql)?;
@@ -114,7 +117,7 @@ fn contains_file_in(conn: &Connection, path: &str) -> bool {
 }
 
 /// Runs blocking work (SQLite, disk) off the main thread.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     library: &State<'_, Library>,
     work: impl FnOnce(Library) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {

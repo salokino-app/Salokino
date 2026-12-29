@@ -8,7 +8,6 @@ use libmpv2::Mpv;
 use std::{
     collections::VecDeque,
     path::Path,
-    sync::atomic::Ordering,
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter};
@@ -247,12 +246,12 @@ impl Playback {
         mpv: &Mpv,
         id: i64,
     ) -> Result<(), String> {
-        if lib.active_profile() == id {
+        if lib.active_profile() == Some(id) {
             return Ok(());
         }
         self.finish(app, lib, mpv)?;
         mpv.command("stop", &[]).map_err(|e| e.to_string())?;
-        lib.profile.store(id, Ordering::SeqCst);
+        lib.profile.set(id);
         self.publish(app, PlayerState::Profile(id));
         self.publish(app, PlayerState::Returned("Profile changed.".into()));
         let _ = app.emit("watch-changed", id);

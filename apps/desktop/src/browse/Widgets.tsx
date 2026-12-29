@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Announcer } from '../Announcer';
 import {
   extensionArtwork,
@@ -111,6 +117,18 @@ export function Widgets() {
   const announce = (message: string) =>
     setNotice(previous => ({ id: previous.id + 1, message }));
 
+  // An action usually replaces the buttons, the focused one included: the focus
+  // stays on the tile rather than falling back to another part of the screen.
+  const acted = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = acted.current;
+    if (id === null || document.activeElement !== document.body) return;
+    acted.current = null;
+    document
+      .querySelector<HTMLElement>(`[data-nav-id^="widget-${id}-"]`)
+      ?.focus();
+  });
+
   const refresh = useCallback(() => {
     extensionWidgets()
       .then(next => {
@@ -130,6 +148,7 @@ export function Widgets() {
   }, [refresh]);
 
   const act = (id: string, action: string) => {
+    acted.current = id;
     extensionWidgetAction(id, action)
       .then(next => {
         setWidgets(all => all.map(w => (w.id === id ? next : w)));

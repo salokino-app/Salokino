@@ -7,11 +7,13 @@
 .browse .track-list button {
   display: flex;
   gap: 1rem;
+  flex-wrap: wrap;
   width: 100%;
   text-align: left;
 }
+/* At large text the title takes a line of its own rather than one letter's. */
 .track-list strong {
-  flex: 1;
+  flex: 1 1 10em;
   overflow-wrap: anywhere;
 }
 .music-cover {
@@ -28,11 +30,20 @@
   align-items: center;
 }
 .queue-entry span {
-  flex: 1;
+  flex: 1 1 100%;
+}
+.browse .track-list .queue-entry button {
+  width: auto;
 }
 .browse .track-list li.track-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+.browse .track-list .track-row button:first-child {
+  flex: 1 1 20em;
+  width: auto;
+  min-width: 0;
 }
 .browse .track-list .track-row button + button {
   width: auto;
@@ -41,7 +52,8 @@
   position: relative;
   max-height: 40vh;
   overflow-y: auto;
-  font-size: 1.6rem;
+  /* Relative to the body text, so that it follows the text size. */
+  font-size: 1.2em;
   line-height: 1.5;
 }
 .lyrics p {

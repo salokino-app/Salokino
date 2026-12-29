@@ -1,5 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Announcer } from './Announcer';
+import { useRef, useState, type FormEvent } from "react";
+import { TextField } from "./input/TextField";
+import { Announcer } from "./Announcer";
+import { useModalDialog } from "./nav/useModalDialog";
 
 interface SourceForm {
   address: string;
@@ -10,31 +12,26 @@ interface SourceForm {
 
 type Errors = Partial<Record<keyof SourceForm, string>>;
 
-const EMPTY: SourceForm = { address: '', username: '', password: '', pin: '' };
+const EMPTY: SourceForm = { address: "", username: "", password: "", pin: "" };
 
 /** Validates the "add a network source" form. */
 export function validate(form: SourceForm): Errors {
   const errors: Errors = {};
   if (!/^smb:\/\/[^/\s]+\/\S+$/.test(form.address.trim())) {
-    errors.address = 'Enter an address such as smb://nas/films.';
+    errors.address = "Enter an address such as smb://nas/films.";
   }
   if (!/^\d{4}$/.test(form.pin)) {
-    errors.pin = 'The PIN must have 4 digits.';
+    errors.pin = "The PIN must have 4 digits.";
   }
   return errors;
 }
 
-const FIELDS: {
-  name: keyof SourceForm;
-  label: string;
-  type: string;
-  mode?: 'numeric';
-}[] = [
-  { name: 'address', label: 'Share address', type: 'text' },
-  { name: 'username', label: 'Username', type: 'text' },
-  { name: 'password', label: 'Password', type: 'password' },
-  { name: 'pin', label: 'Parental PIN', type: 'password', mode: 'numeric' },
-];
+const FIELDS = [
+  { name: "address", label: "Share address", kind: "text" },
+  { name: "username", label: "Username", kind: "text" },
+  { name: "password", label: "Password", kind: "password" },
+  { name: "pin", label: "Parental PIN", kind: "pin" },
+] as const;
 
 /**
  * Spike for #43: the interface patterns a screen reader must announce in
@@ -42,29 +39,33 @@ const FIELDS: {
  */
 export function A11ySpike() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const modal = useModalDialog(dialog);
   const [form, setForm] = useState<SourceForm>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
-  const [saved, setSaved] = useState('');
+  const [saved, setSaved] = useState("");
   // Bumped on each submit so the same message is announced again.
   const [attempt, setAttempt] = useState(0);
 
   const open = () => {
+    setSaved("");
     setForm(EMPTY);
     setErrors({});
-    dialog.current?.showModal();
+    modal.show();
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const found = validate(form);
     setErrors(found);
-    setAttempt(n => n + 1);
-    const first = FIELDS.find(field => found[field.name]);
+    setAttempt((n) => n + 1);
+    const first = FIELDS.find((field) => found[field.name]);
     if (first) {
       document.getElementById(`source-${first.name}`)?.focus();
       return;
     }
-    dialog.current?.close();
+    modal.close();
+    setForm(EMPTY);
     setSaved(`Source ${form.address.trim()} added.`);
   };
 
@@ -75,13 +76,15 @@ export function A11ySpike() {
       <h2 id="library-heading">Library</h2>
       <nav aria-label="Library sections">
         <ul className="a11y__menu">
-          {['Films', 'Series', 'Music', 'Podcasts'].map(label => (
+          {["Films", "Series", "Music", "Podcasts"].map((label) => (
             <li key={label}>
-              <button type="button">{label}</button>
+              <button type="button" data-nav-id={label} data-label={label}>
+                {label}
+              </button>
             </li>
           ))}
           <li>
-            <button type="button" onClick={open}>
+            <button type="button" data-nav-id="add-source" data-label="Add a network source" onClick={open}>
               Add a network source
             </button>
           </li>
@@ -89,11 +92,7 @@ export function A11ySpike() {
       </nav>
       <Announcer message={saved} id={attempt} className="a11y__status" />
 
-      <dialog
-        ref={dialog}
-        className="a11y__dialog"
-        aria-labelledby="source-title"
-      >
+      <dialog ref={dialog} className="a11y__dialog" aria-labelledby="source-title">
         <form onSubmit={submit} noValidate>
           <h2 id="source-title">Add a network source</h2>
           <Announcer
@@ -102,42 +101,42 @@ export function A11ySpike() {
             id={attempt}
             message={
               errorCount === 0
-                ? ''
+                ? ""
                 : errorCount === 1
-                  ? '1 field needs attention.'
+                  ? "1 field needs attention."
                   : `${errorCount} fields need attention.`
             }
           />
-          {FIELDS.map(field => {
-            const id = `source-${field.name}`;
-            const error = errors[field.name];
-            return (
-              <div className="a11y__field" key={field.name}>
-                <label htmlFor={id}>{field.label}</label>
-                <input
-                  id={id}
-                  type={field.type}
-                  inputMode={field.mode}
-                  value={form[field.name]}
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby={error ? `${id}-error` : undefined}
-                  onChange={event =>
-                    setForm({ ...form, [field.name]: event.target.value })
-                  }
-                />
-                {error && (
-                  <p id={`${id}-error`} className="a11y__error">
-                    {error}
-                  </p>
-                )}
-              </div>
-            );
-          })}
+          {FIELDS.map(({ name, label, kind }) => (
+            <TextField
+              key={name}
+              id={`source-${name}`}
+              label={label}
+              kind={kind}
+              value={form[name]}
+              error={errors[name]}
+              attempt={attempt}
+              onConfirm={
+                kind === "pin" ? () => submitButton.current?.focus() : undefined
+              }
+              onChange={(value) => {
+                setForm((previous) => ({ ...previous, [name]: value }));
+                if (errors[name])
+                  setErrors((previous) => {
+                    const next = { ...previous };
+                    delete next[name];
+                    return next;
+                  });
+              }}
+            />
+          ))}
           <div className="a11y__actions">
-            <button type="button" onClick={() => dialog.current?.close()}>
+            <button type="button" onClick={modal.close}>
               Cancel
             </button>
-            <button type="submit">Add source</button>
+            <button ref={submitButton} type="submit">
+              Add source
+            </button>
           </div>
         </form>
       </dialog>

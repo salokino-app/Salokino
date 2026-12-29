@@ -1,5 +1,6 @@
 mod commands;
 mod events;
+mod library;
 mod player;
 mod speech;
 
@@ -8,6 +9,7 @@ use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(player::Player::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
@@ -15,8 +17,18 @@ pub fn run() {
             player::player_toggle_pause,
             player::player_seek,
             player::player_stop,
+            player::player_choose_next,
+            library::watch::library_watch_state,
+            library::watch::library_set_autoplay,
             player::player_videos,
             player::player_snapshot,
+            library::library_sources,
+            library::library_add_source,
+            library::library_rescan_source,
+            library::library_remove_source,
+            library::library_media,
+            library::browse::library_browse,
+            library::library_poster,
             speech::announce,
         ])
         .setup(|app| {
@@ -33,6 +45,7 @@ pub fn run() {
             if let Err(error) = player::ensure_videos_dir() {
                 eprintln!("the videos folder could not be created: {error}");
             }
+            library::init(app.handle()).map_err(std::io::Error::other)?;
             if let Err(error) = player::attach(app.handle(), &window) {
                 eprintln!("libmpv could not be attached: {error}");
             }

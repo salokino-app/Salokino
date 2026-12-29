@@ -18,7 +18,7 @@ Run `pnpm test` to execute all three suites in order. The command stops at the f
 
 | Suite | Run individually | Example tests |
 | --- | --- | --- |
-| Rust | `cargo test --workspace` | [AppInfo serialization](apps/desktop/src-tauri/src/commands.rs), [mock metadata request](apps/desktop/src-tauri/tests/metadata.rs) |
+| Rust | `cargo test --workspace` | [AppInfo serialization](apps/desktop/src-tauri/src/commands.rs), [offline TMDB recognition](apps/desktop/src-tauri/src/library/tmdb/tests.rs) |
 | Desktop (Vitest) | `pnpm desktop:test` | [React component](apps/desktop/src/App.test.tsx) |
 | Mobile (Jest) | `pnpm --filter mobile-app test --runInBand` | [React Native component](apps/mobile/__tests__/App.test.tsx) |
 
@@ -47,7 +47,7 @@ The desktop app lives in `apps/desktop` (Tauri 2 + React, see [ADR-001](docs/adr
 
 ### Prerequisites
 
-* [rustup](https://rustup.rs) — `rust-toolchain.toml` selects a recent stable toolchain (Rust 1.92 or later).
+* [rustup](https://rustup.rs) — `rust-toolchain.toml` selects a recent stable toolchain (Rust 1.94 or later).
 * Node.js 24 and pnpm (`corepack enable`).
 * Ubuntu 24.04 LTS or later (Ubuntu 22.04's libmpv is too old: the app starts but cannot play): `sudo apt install build-essential libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libmpv-dev`.
 * Windows 11: [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload. WebView2 is preinstalled. Then, from the repository root, run `powershell -ExecutionPolicy Bypass -File scripts/setup-libmpv.ps1` to download libmpv.
@@ -73,7 +73,7 @@ Installers are written to `target/release/bundle/`: an AppImage on Linux and an 
 
 ### Optional configuration
 
-You can run, test, and package the desktop app without a `.env` file. The root [`.env.example`](.env.example) lists `TMDB_API_KEY` for optional movie and TV metadata enrichment. The current app does not read this key. If you need a real key while developing the integration, keep it in a local `.env` file, which Git ignores.
+Export `TMDB_API_KEY` in the environment that launches the desktop app to enable recognition after a library scan. The optional key is listed in [`.env.example`](.env.example). Without it, scans still index files and the app can browse previously cached metadata and posters.
 
 ### Product name
 

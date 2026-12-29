@@ -26,26 +26,43 @@ body {
   text-shadow: 0 1px 3px #000;
 }
 
-.videos__list {
+/* Focus ring readable from the sofa: 6 px white ring and an 8 px gap (#9, #31). */
+:focus-visible {
+  outline: 6px solid #fff;
+  outline-offset: 8px;
+}
+
+/* The focused tile also grows and its name turns bold (#9 wireframes). */
+[data-nav-id] {
+  transition: transform 120ms ease-out;
+}
+
+[data-nav-id]:focus-visible {
+  transform: scale(1.08);
+  font-weight: 700;
+}
+
+/* The bold name would be wider: an invisible bold copy keeps the tile width
+   the same, so the neighbours do not move. */
+[data-nav-id][data-label]::after {
+  content: attr(data-label);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nav-id] {
+    transition: none;
+  }
+}
+
+.app__screen {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  list-style: none;
-  padding: 0;
-}
-
-.videos button {
-  padding: 8px 14px;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  background: #2a2a2a;
-  color: inherit;
-  font: inherit;
-}
-
-.videos button:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
+  align-items: center;
+  flex-direction: column;
 }
 
 .app--player {
@@ -154,7 +171,7 @@ body {
 
 .a11y__menu {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   list-style: none;
   padding: 0;
 }
@@ -169,14 +186,10 @@ body {
   font: inherit;
 }
 
-.a11y button:focus-visible,
-.a11y input:focus-visible {
-  border-color: #ffd54a;
-  outline: none;
-}
-
 .a11y__dialog {
-  min-width: 420px;
+  box-sizing: border-box;
+  width: min(44rem, 96vw);
+  min-width: 0;
   border: none;
   border-radius: 10px;
   background: #1c1c1c;
@@ -185,13 +198,6 @@ body {
 
 .a11y__dialog::backdrop {
   background: rgb(0 0 0 / 60%);
-}
-
-.a11y__field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
 }
 
 .a11y__error {
@@ -203,4 +209,116 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.settings {
+  max-width: 800px;
+}
+
+.settings__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.settings__sources {
+  padding: 0;
+  list-style: none;
+}
+
+.settings__sources li {
+  margin-bottom: 12px;
+}
+
+.settings__error {
+  color: #ff8a80;
+}
+
+.settings button,
+.settings input,
+.app__screen > button {
+  padding: 6px 12px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #2a2a2a;
+  color: inherit;
+  font: inherit;
+}
+
+.settings button:focus-visible,
+.settings input:focus-visible,
+.app__screen > button:focus-visible {
+  border-color: #fff;
+  outline: none;
+}
+
+.text-entry {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 1rem;
+}
+
+.text-entry input,
+.entry-keys button {
+  min-width: 0;
+  padding: 0.6em;
+  border: 2px solid #68717b;
+  border-radius: 6px;
+  background: #292d32;
+  color: #fff;
+  font: inherit;
+}
+
+.text-entry__hint {
+  margin: 0;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.text-entry:not(:focus-within) .text-entry__hint {
+  visibility: hidden;
+}
+
+.text-entry input[aria-invalid="true"] {
+  border-color: #ff8a80;
+}
+
+.entry-keys {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  background: #191c20;
+}
+
+.entry-keys__row {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+}
+
+.entry-keys button:focus-visible {
+  position: relative;
+  outline-offset: 0;
+}
+
+.player__next {
+  position: absolute;
+  right: 3vw;
+  bottom: 20%;
+  padding: 1.5rem;
+  background: #171717;
+  border-radius: 8px;
+}
+
+.player__next button {
+  padding: 0.6em 1em;
+  margin-right: 0.5em;
+  font: inherit;
+}
+
+.player__next button:focus-visible {
+  outline: 3px solid #ffd54a;
 }

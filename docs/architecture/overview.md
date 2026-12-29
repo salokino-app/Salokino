@@ -32,6 +32,8 @@ All but the "Mobile App" are part of the desktop app.
 | File                                              | Contents                                                    |
 | ------------------------------------------------- | ----------------------------------------------------------- |
 | [Components](components.md)                       | Responsibilities, runtimes and ADR links.                   |
+| [How it works](implementation.md)                 | The delivered features and where their code is.             |
+| [Database schema](database.md)                    | Tables, fields and migrations as implemented.               |
 | [Repository layout](repository-layout.md)         | Folder roles, workspace boundaries and naming rules.        |
 | [Interfaces](interfaces.md)                       | Tauri commands, events and shared rules.                    |
 | [Remote control API](api-reference.md)            | HTTPS commands, WebSocket events and curl examples.         |

@@ -28,3 +28,8 @@ Whatever the format, the React frontend (ADR-001) applies a theme by setting CSS
 * Read natively by the React frontend and by Rust (`serde_json`), no extra parser.
 * Validated with a JSON Schema.
 * Themes are data only: unlike CSS themes, they cannot run code or load external resources.
+
+## Consequences
+
+* A theme cannot add a layout or a behaviour that the components do not already have.
+* Changing the format needs a new `schemaVersion`.

@@ -1,10 +1,19 @@
 # Salokino
 
-A media centre for Linux and Windows, with an Android remote-control app. The product name is recorded in [PD-002](docs/project_decision/002-product-name-and-graphic-charter.md).
+[![CI](https://github.com/salokino-app/Salokino/actions/workflows/ci.yml/badge.svg)](https://github.com/salokino-app/Salokino/actions/workflows/ci.yml)
 
-* [Documentation](docs/README.md) — the source of truth, migrated from the project wiki.
-* [User guide](docs/guides/user-guide.md) — using the media centre and the phone remote, with [troubleshooting](docs/guides/troubleshooting.md).
-* [Contributing](CONTRIBUTING.md) — how to pick an issue and follow the team conventions.
+A media centre for the television, on Linux and Windows, with an Android remote control. It plays films, series, music and podcasts from local folders and SMB shares, keeps separate profiles with parental control, and works without a mouse. Extensions add content sources, information and widgets. The product name is recorded in [PD-002](docs/project_decision/002-product-name-and-graphic-charter.md).
+
+| Home | A film | Settings |
+|---|---|---|
+| ![Home screen with rows of titles](docs/guides/images/home.png) | ![Page of a film](docs/guides/images/film-detail.png) | ![Light theme](docs/guides/images/light-theme.png) |
+
+The screenshots come from a Linux release build with a synthetic library.
+
+* [User guide](docs/guides/user-guide.md) and [troubleshooting](docs/guides/troubleshooting.md): using the media centre and the phone remote.
+* [Releases](https://github.com/salokino-app/Salokino/releases): installers ([install](#install)).
+* [Documentation](docs/README.md): architecture, decisions, operations and [delivery coverage](docs/coverage.md).
+* [Contributing](CONTRIBUTING.md): how to pick an issue and follow the team conventions.
 
 ## Quick start
 
@@ -198,7 +207,7 @@ Lyrics of the playing track come from a `.lrc` file with the same name next to i
 
 #### Podcasts
 
-An admin subscribes under Settings by entering the address of an RSS feed (`http` or `https`, without a login in the address), and refreshes or removes subscriptions there; every profile browses them on the Podcasts page, within its parental rules. The show, its picture and up to 500 episodes are saved, so listings stay browsable offline; playing an episode streams it from the publisher and needs the network. Refresh reads the feed again when the admin asks; there is no automatic refresh and no download. Episodes are matched by GUID, or by media address, so they are not duplicated, and ones that left the feed stay listed. Feeds over 5 MiB are refused. Playback positions are not saved.
+An admin subscribes under Settings by entering the address of an RSS feed (`http` or `https`, without a login in the address), and refreshes or removes subscriptions there; every profile browses them on the Podcasts page, within its parental rules. The show, its picture and up to 500 episodes are saved, so listings stay browsable offline; playing an episode streams it from the publisher and needs the network. Refresh reads the feed again when the admin asks; there is no automatic refresh. An episode can be downloaded to play offline. Episodes are matched by GUID, or by media address, so they are not duplicated, and ones that left the feed stay listed. Feeds over 5 MiB are refused. Playback positions are not saved.
 
 ### Product name
 
@@ -213,10 +222,7 @@ The Windows installer is not code-signed, so SmartScreen may warn: choose **More
 * Linux: `chmod +x Salokino_*.AppImage && ./Salokino_*.AppImage`. The AppImage needs glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40).
 * Windows: run `Salokino_*-setup.exe` and follow the installer.
 
-To test playback, drop video files in the `videos` folder, then click Refresh in the app. The app shows the folder path on screen:
-
-* Linux: next to the AppImage file, created on first launch.
-* Windows: in the install folder, next to `Salokino.exe` (`%LOCALAPPDATA%\Salokino\videos` by default), created by the installer.
+Then add a folder or an SMB share under **Settings** ([user guide](docs/guides/user-guide.md)). Updating, removal and application data are described in [Build, test and release](docs/operations/development.md#installation-update-and-removal).
 
 On Android 7.0 or newer, open the `.apk` from the release on the phone and allow your browser or file manager to install it. The APK is signed with the team key ([signing](apps/mobile/README.md#production-apk-signing)).
 
@@ -344,7 +350,7 @@ The `pnpm` and `adb` commands are the same in Bash and PowerShell.
 
 ### Test
 
-Run `pnpm --filter mobile-app test --runInBand` for the Jest component test and
+Run `pnpm --filter mobile-app test --runInBand` for the Jest tests and
 `pnpm --filter mobile-app exec tsc --noEmit` for TypeScript. Both run without a device.
 To build the debug APK on its own, run `./gradlew :app:assembleDebug` from
 `apps/mobile/android` (use `.\gradlew.bat :app:assembleDebug` in PowerShell).
@@ -377,11 +383,17 @@ maestro test -e SERVICE_URL=http://127.0.0.1:8080 apps/mobile/.maestro
 ```
 
 A flow reads the value as `${SERVICE_URL}`, for example in `inputText`. Plain HTTP works only in
-debug builds. The app does not connect to any service yet, so no flow uses this today.
+debug builds. No flow uses this today.
 
 ## AI usage
 
-The team remains responsible for all delivered content, and every member must be able to explain the code. AI-generated content follows the same testing, review, repository cleanliness, security and licensing rules as other contributions. See the [AI usage convention](docs/conventions/ai-usage.md).
+What the repository history shows, on the branches that make up this version:
+
+* **Tool:** Anthropic's Claude (the Sonnet and Opus models), through Claude Code. 124 of 297 non-merge commits carry a `Co-Authored-By: Claude` trailer.
+* **Used for:** application code (desktop, Android and extensions), tests, build and CI scripts, documentation including this README, the two theme definitions and the colour checks of the charter. The guide screenshots are captures of the running application, not generated pictures.
+* **Not recorded:** a commit without a trailer does not say whether AI helped. TODO (team): add the tools and uses of each member, including for the wireframes, logo proposals and earlier documents.
+
+The team remains responsible for all delivered content, and every member must be able to explain the code. AI-generated content follows the same testing, review, repository cleanliness, security and licensing rules as other contributions. See the [AI usage convention](docs/conventions/ai-usage.md). This work has not yet had a teammate's review.
 
 ## Licence
 

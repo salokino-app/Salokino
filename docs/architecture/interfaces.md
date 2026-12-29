@@ -13,7 +13,7 @@ React owns presentation state, such as focus and open panels. Rust owns the libr
 | Rust --> React | Command results   | Library data, current state, errors or a background job ID.                                                                         |
 | Rust --> React | Events            | Playback changes, scan/download progress and completion, source status, pairing status, extension updates and navigation requests.  |
 
-Commands carry structured data such as media IDs and seek positions. Long tasks return a job ID and report progress through events. Exact Tauri command names and payloads remain to be defined.
+Commands carry structured data such as media IDs and seek positions. Long tasks report progress through events: scans as `library-scan` per source, downloads as `downloads-changed`. The command list is the handler registration in [`lib.rs`](../../apps/desktop/src-tauri/src/lib.rs), and the typed wrappers in [`apps/desktop/src/api/`](../../apps/desktop/src/api/) give their payloads.
 
 [Architecture > Downloads](offline-downloads.md) carry job status and byte counts across this boundary.
 

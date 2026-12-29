@@ -2,7 +2,7 @@
 
 [<-- Overview](overview.md)
 
-These are logical components; their internal APIs remain to be defined.
+These are logical components; [How it works](implementation.md) gives the code of each.
 
 | Component                 | Language / runtime                          | Responsibility                                                                                       | References                                                                                                                                                                     |
 | ------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

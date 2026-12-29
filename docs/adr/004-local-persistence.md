@@ -25,3 +25,9 @@ The media center must retain metadata, profiles, progress, favorites, playlists,
 * A single file next to the app, nothing for the user to install (keeps ADR-012 and ADR-014 simple).
 * SQL and indexes for browsing, filtering and sorting large libraries, plus FTS5 for search.
 * Single-writer limit is acceptable for a single-user local app (WAL mode keeps reads working).
+
+## Consequences
+
+* One file holds the whole library and every profile; it is backed up by copying the application data folder.
+* Schema changes are append-only migrations, and an older application refuses a newer database ([Database schema](../architecture/database.md)).
+* SQLite cannot check generic media references, so triggers and Rust remove dependent rows.

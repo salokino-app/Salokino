@@ -23,6 +23,11 @@ Playback must go through a real playback library and never through the browser's
 * Fallback: if the spike fails, switch to B and revise ADR-001.
 * No confirmation is requested from the teacher.
 
+## Consequences
+
+* The two systems use different rendering paths (render API on Linux, `wid` on Windows).
+* The Windows path is still unvalidated, so this decision may be revised.
+
 ## Spike results (#41)
 
 The prototype is in `apps/desktop/src-tauri/src/player/`. The fixtures come from `scripts/make-video-fixtures.sh`: a synthetic test pattern and tone, so they carry no rights issues. To reproduce, generate the fixtures, run `pnpm desktop:dev` and click a fixture. Installed builds list the videos dropped in the `videos` folder next to the app (see the README). To start playback without clicking, set `SALOKINO_SPIKE_FILE=<path>`.

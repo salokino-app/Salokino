@@ -33,6 +33,12 @@ Network permission granularity:
 * **Proposed, pending team approval:** `network:*.<domain>` grants the subdomains of a domain of at least two labels. The Internet Archive (PD-001) redirects downloads to numbered servers that exact hostnames cannot list.
 * **Limits:** 5 s per call, 64 MiB of memory, 10 MiB of storage, and the extension is disabled after 3 consecutive failures, with the user informed and the media center still running. They are confirmed on Linux only; see the measurements.
 
+## Consequences
+
+* Extensions cannot draw their own interface or reach the file system.
+* The subdomain grant and the ABI are still to be approved by the team.
+* Limits are measured on Linux only.
+
 ## Measurements
 
 Measured with `crates/media-core/examples/measure_extensions.rs` in release mode, on one Linux container (4 virtual CPUs of an Intel Xeon at 2.60 GHz, 15 GiB of memory, Wasmtime 47), with a 96 KB Rust guest and a local HTTP server. Windows and the slowest target machine were not measured. Ranges cover three runs.

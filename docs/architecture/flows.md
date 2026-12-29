@@ -2,7 +2,7 @@
 
 [<-- Overview](overview.md)
 
-These diagrams show only the main steps. Return values and errors use the [Architecture > Interfaces](interfaces.md).
+These diagrams show only the main steps; details are in [How it works](implementation.md). Return values and errors use the [Architecture > Interfaces](interfaces.md).
 
 ## Play a file
 

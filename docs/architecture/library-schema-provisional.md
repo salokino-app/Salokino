@@ -1,5 +1,7 @@
 # Library schema (provisional)
 
+Replaced by [Database schema](database.md); kept as a record of the first tables.
+
 > Provisional. This schema supports local folder sources (#27) and video recognition (#28). Issue #12 owns the full library model and its migration from these tables.
 
 The database is `library.db` in the application data folder, opened with `rusqlite` (bundled SQLite) in WAL mode with foreign keys on ([ADR-004](../adr/004-local-persistence.md)).

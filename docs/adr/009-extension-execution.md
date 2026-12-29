@@ -20,3 +20,8 @@ The team must create its own extension format, API, loading, permissions, and li
 * Extensions run in isolated guest memory and can only call the host functions we expose, which gives us a permission system.
 * Wasmtime can limit execution and memory, which covers the resource-limit requirement.
 * Wasmtime is a Rust library, so it fits directly in the Rust core (ADR-001).
+
+## Consequences
+
+* Guests must be compiled to WebAssembly and follow a small hand-written ABI and JSON messages.
+* Wasmtime adds to the build time and binary size.

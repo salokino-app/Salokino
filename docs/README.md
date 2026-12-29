@@ -4,12 +4,13 @@ Project documentation is maintained in the repository's `docs/` directory, the s
 
 ## Planning and open work
 
+* [Delivery coverage](coverage.md): what each requirement and issue has as evidence, and what remains.
 * [Planning](planning.md): calendar, milestones, constraints and proposed epics.
 * [Open work](todo.md): decisions to review, details to define and backlog preparation.
 
 ## Decisions
 
-* [Architecture decisions](adr/README.md): 23 technical records covering the applications, media, networking, extensions and delivery.
+* [Architecture decisions](adr/README.md): 24 technical records covering the applications, media, networking, extensions and delivery.
 * [Project decisions](project_decision/README.md): six records covering delivered extensions, branding, themes, onboarding, language and the demo library.
 
 Each index lists the decision status and summary. ADRs use the `ADR` prefix; project decisions use `PD`.
@@ -17,6 +18,9 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 ## Architecture
 
 * [Overview](architecture/overview.md): components, interfaces and application flows.
+* [How it works](architecture/implementation.md): scanning, recognition, caches, playback, profiles, downloads, permissions, remote, Android, extensions and native dependencies.
+* [Database schema](architecture/database.md): tables, fields and migrations as implemented.
+* [Extension package](architecture/extension-package.md) and [host API](architecture/extension-api.md).
 * [Text size, motion and states](architecture/accessibility.md): accessibility preferences and how they were checked.
 * [Remote control API](architecture/api-reference.md) covers HTTPS commands, WebSocket events and curl examples.
 * [Pair a phone with a TV](architecture/api-pairing.md) covers discovery, certificate verification, device tokens and revocation.
@@ -26,6 +30,7 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 
 ## Operations
 
+* [Build, test and release](operations/development.md): bootstrap, tests, CI, releases, installation and update.
 * [Performance](operations/performance.md): how scanning, responsiveness and memory are measured, and the latest results.
 
 ## Legal

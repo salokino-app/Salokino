@@ -18,7 +18,7 @@ The brief requires desktop, extension, API, and mobile tests that run without ex
   * Vitest: native to Vite, which Tauri's frontend templates use; fast, with a Jest-compatible API.
   * Jest: the default in React Native, so one tool for the desktop frontend and the mobile app.
   * Both work with React Testing Library for components.
-* End-to-end: Tauri supports WebDriver testing through `tauri-driver` on Linux and Windows, but not on macOS (see the open point in ADR-001).
+* End-to-end: Tauri supports WebDriver testing through `tauri-driver` on Linux and Windows, the targets of ADR-001.
 
 **Mobile test options:** ADR-003 chose React Native.
 
@@ -27,7 +27,7 @@ The brief requires desktop, extension, API, and mobile tests that run without ex
 
 **Accessibility tools by target:** Orca on Linux, NVDA on Windows, VoiceOver on Apple platforms, and TalkBack/Accessibility Scanner on Android.
 
-* Orca always applies; the others depend on the open points in ADR-001 and ADR-003.
+* Orca, NVDA and TalkBack apply, following the targets of ADR-001 and ADR-003.
 * Automated checks with axe-core (for example `jest-axe` or `vitest-axe`) can complement manual screen-reader tests on the React frontend.
 
 **Static-analysis options by stack:** clang-format/clang-tidy, qmllint, rustfmt/Clippy, ESLint/Prettier, or native mobile lint tools.
@@ -69,3 +69,8 @@ show. The cost is a tool outside pnpm, installed and versioned separately, and n
 the app's internal state. Reconsider Detox if flows prove unreliable.
 
 The command and prerequisites are in the [README](../../README.md#end-to-end-tests).
+
+## Consequences
+
+* Tests mock the Tauri commands and native modules, so they do not replace runs of the installed applications.
+* The Maestro flow needs an emulator that CI does not provide, and has not been run.

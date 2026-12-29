@@ -34,6 +34,12 @@ Use **`smb` 0.12.1** for authenticated scanning and seekable reads on Linux and 
 
 Use **libmpv read-only stream callbacks** for authenticated SMB playback with the tested runtimes. Both report `direct_smb=false`. Rust owns the SMB session and hands libmpv an opaque `salokino-smb://` URL. The stream uses a read-only file handle, a byte cursor, positioned reads, the remote file size and explicit close. Credentials are supplied to the SMB client separately from the URL. [libmpv stream API](https://github.com/mpv-player/mpv/blob/master/include/mpv/stream_cb.h)
 
+## Consequences
+
+* The `smb` crate is a 0.x dependency pinned to 0.12.3, after a hang found in 0.12.1.
+* Guest shares cannot be added with this client; a user name is required.
+* Windows file servers and NAS devices are unverified.
+
 ## Client comparison
 
 | Candidate | Maintenance and API | Platform and distribution |

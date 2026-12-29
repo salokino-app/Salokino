@@ -38,3 +38,8 @@ Trigger: a "paste a link" field and an audio-file picker in the application, or 
 
 **Trigger: in-app "paste a link" field, plus the file picker for music.**
 * The Android share intent is not retained for now; it stays an optional extra.
+
+## Consequences
+
+* Web pages that only embed a player, such as YouTube, cannot be sent.
+* Uploaded songs use disk space for up to 24 hours and are not added to the library.

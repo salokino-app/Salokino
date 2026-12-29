@@ -6,6 +6,8 @@ This model covers the data owned by profiles and the application state stored by
 
 Everything below lives in the SQLite database ([ADR-004](../adr/004-local-persistence.md)), except the secrets listed in [Storage of secrets](#storage-of-secrets) ([ADR-008](../adr/008-credential-storage-and-cryptography.md)).
 
+This is the design model; the implemented tables are in [Database schema](database.md).
+
 ## Conventions
 
 - Identifiers are `INTEGER` primary keys, except extensions, which use their manifest identifier.

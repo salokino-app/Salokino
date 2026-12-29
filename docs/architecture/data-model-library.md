@@ -4,7 +4,7 @@
 
 This model covers the media library managed by the Rust core: sources, files, recognition results, films, series, episodes, music, podcasts, metadata and artwork caches, and search. Profiles, parental control, favourites, playlists, progress, history, paired devices, extensions, source credentials and application settings are defined in the users model ([Data model: users](data-model-users.md)); download jobs are described in [Offline downloads](offline-downloads.md).
 
-All tables below are stored in the same SQLite database as the users model ([ADR-004](../adr/004-local-persistence.md)). The examples follow the demo library ([PD-006](../project_decision/006-demo-library.md)); the manifest's setup kinds `series-episode`, `music-track` and `podcast-episode` map to the library kinds `episode`, `track` and `podcast_episode`. This document defines the schema and relationships; the full field dictionary is in [Data model: library fields](data-model-library-fields.md). It is not an implemented migration.
+All tables below are stored in the same SQLite database as the users model ([ADR-004](../adr/004-local-persistence.md)). The examples follow the demo library ([PD-006](../project_decision/006-demo-library.md)); the manifest's setup kinds `series-episode`, `music-track` and `podcast-episode` map to the library kinds `episode`, `track` and `podcast_episode`. This document defines the schema and relationships; the full field dictionary is in [Data model: library fields](data-model-library-fields.md). **This is the design model, not the implemented schema**: the application uses fewer, simpler tables, described in [Database schema](database.md).
 
 ## Conventions and model boundaries
 
@@ -459,7 +459,7 @@ Each role is a nullable `*_image_key` column on the referencing table. The same 
 | `library_search_document` | `(media_kind, age_rating, is_explicit)`               | Search-result filtering without joining every entity table.             |
 | `library_fts`             | FTS5 index on `title`, `subtitle`, `body`, `genres`   | Full-text search with `MATCH`.                                          |
 
-The API's `media_kind` filter selects the matching table, so the per-table sort and recently-added indexes support it; there is no cross-kind item table. The wireframe "Show" filters map onto these indexes as follows. **All** uses the normal browse index. **Unwatched** and **In progress** join the users-model `watch_progress` table on `(profile_id, media_kind, media_id)`, which is its primary key; `In progress` selects `status='in_progress'`, while the exact `Unwatched` boundary is a UI rule. **Downloaded** joins the download-job table once its schema is defined ([Offline downloads](offline-downloads.md)); that table should expose `(profile_id, media_kind, media_id, status)` so the same media reference works. Genre, source and parental filters join `media_genre`, `media_file_item`/`media_file` and `film`/`series` ratings respectively.
+The API's `media_kind` filter selects the matching table, so the per-table sort and recently-added indexes support it; there is no cross-kind item table. The wireframe "Show" filters map onto these indexes as follows. **All** uses the normal browse index. **Unwatched** and **In progress** join the users-model `watch_progress` table on `(profile_id, media_kind, media_id)`, which is its primary key; `In progress` selects `status='in_progress'`, while the exact `Unwatched` boundary is a UI rule. **Downloaded** lists the profile's completed `download_job` rows ([Offline downloads](offline-downloads.md)). Genre, source and parental filters join `media_genre`, `media_file_item`/`media_file` and `film`/`series` ratings respectively.
 
 ### FTS5
 
@@ -547,7 +547,6 @@ This works on the provisional schema (`media_file`, `media_metadata`), not yet o
 
 ## Open points
 
-- Download-job schema: how a job links to a profile, local copies, status, byte counts and cleanup are still open ([Offline downloads](offline-downloads.md), [#81](https://github.com/salokino-app/Salokino/issues/81)). The library model covers files on configured sources; the download model will manage local copies and the links from those copies to library items.
 - Admin authentication: first-admin setup, sessions and recovery may add actor columns or change `scan_run.triggered_by_profile_id` ([#62](https://github.com/salokino-app/Salokino/issues/62)).
 - Provider rate limits: TMDB and MusicBrainz quotas, backoff and retry budgets are handled by the metadata client and are still to be specified ([ADR-010](../adr/010-media-recognition-and-metadata.md), [#59](https://github.com/salokino-app/Salokino/issues/59)). The cache stores `last_error` and validators but does not enforce a quota.
 - Manual corrections beyond age rating: titles, matches and artwork can be corrected through the recognition flow ([#60](https://github.com/salokino-app/Salokino/issues/60)). This model has no general "admin edited" flag; only `age_rating_source` records an override.

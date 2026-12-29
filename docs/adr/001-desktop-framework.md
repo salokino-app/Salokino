@@ -29,3 +29,9 @@ Desktop target choices: Linux + Windows, or Linux + macOS.
 * NVDA is free for accessibility checks.
 * Trade-off: two web engines to test (WebKitGTK and WebView2), and libmpv DLLs must be bundled on Windows.
 * Linux + macOS was rejected: it needs Mac hardware or macOS runners, and Tauri's WebDriver testing does not support macOS.
+
+## Consequences
+
+* The interface runs in two engines (WebKitGTK and WebView2); only WebKitGTK has been run.
+* Native libraries (libmpv, Wasmtime) are reached from Rust, which adds C build dependencies on both systems.
+* Linux packages need the WebKitGTK 4.1 stack and, for the AppImage, glibc 2.39 or later.

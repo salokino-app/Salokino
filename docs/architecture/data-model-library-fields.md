@@ -4,6 +4,8 @@
 
 This reference lists every library table and field with its type, nullability, description and example. The relationships, scan lifecycle, caches, indexes, full-text search and migrations are in [Data model: library](data-model-library.md).
 
+This is the design model; the implemented tables are in [Database schema](database.md).
+
 ## Field dictionary
 
 ### `source`

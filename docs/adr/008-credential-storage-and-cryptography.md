@@ -44,3 +44,8 @@ Cryptography-library options:
 **Cryptography: pure-Rust RustCrypto crates (`argon2`, `chacha20poly1305`, …) with `rand`.**
 
 * Covers the same needs as libsodium (Argon2id hashing, encryption, secure random) without a native dependency to build and ship.
+
+## Consequences
+
+* Without a keyring the user must create and unlock a vault; a lost master password means entering the source logins again.
+* Windows Credential Manager and the Android Keystore have not been exercised on a device.

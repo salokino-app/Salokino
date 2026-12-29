@@ -25,3 +25,7 @@ The brief asks to display lyrics when available (§02-D, p. 4) without saying wh
 * Lyrics come from audio tags and `.lrc` files only; no external lyrics API.
 * The demo library includes a few freely licensed tracks with lyrics in tags or in `.lrc` files (PD-006).
 * C is an interesting bonus, not a priority.
+
+## Consequences
+
+* Tracks without tags or a `.lrc` file have no lyrics.

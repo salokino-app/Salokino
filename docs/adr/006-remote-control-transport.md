@@ -44,6 +44,12 @@ actix-web and warp also passed the probe. axum was preferred because its TLS lis
 
 This decision covers the framework only. The pairing flow (#14), the API catalogue (#15) and decision A remain unchanged.
 
+## Consequences
+
+* Every request needs the pinned certificate and a device token; a changed TV identity means pairing again.
+* Clients must refetch the state after a reconnection.
+* The TV listens on port 8443, which a firewall may block.
+
 ## Server framework comparison
 
 All three candidates passed the probe.

@@ -50,3 +50,8 @@ For every service, results and artwork are cached locally (ADR-004) for offline 
 | Filename recognition | A. Own rules with the `regex` crate | No dependency; behavior fully understood and tested with a corpus of sample filenames |
 | Audio tags | `lofty` (pure Rust) | Reads the same formats as TagLib without a native dependency, and much faster than loading each file in libmpv |
 | Podcast RSS | `rss` crate | Handles RSS variants out of the box, including the iTunes podcast fields |
+
+## Consequences
+
+* Recognition by name only covers the documented forms; other files stay unmatched until an admin corrects them.
+* TMDB needs the user's own API key, and provider terms are still to be read ([Obligations](../legal/obligations.md)).

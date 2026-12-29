@@ -20,7 +20,7 @@ Builds must cover the chosen desktop and mobile targets, lock dependencies, and 
 
 * React Native CLI: a plain React Native project with its `android/` and `ios/` folders committed; full control over native modules (needed for mDNS, keychain and certificate pinning).
 * Expo: managed tooling over React Native; native modules are added through config plugins or by generating the native folders (`expo prebuild`).
-* Native toolchain: Gradle and the Android SDK for Android, or Xcode on macOS for iOS, depending on the open point in ADR-003.
+* Native toolchain: Gradle and the Android SDK for Android, for Android only, as decided in ADR-003.
 
 **Bootstrap-script options:**
 
@@ -37,3 +37,8 @@ Builds must cover the chosen desktop and mobile targets, lock dependencies, and 
 | Bootstrap | Bash + PowerShell scripts | Each runs with nothing extra to install on its OS |
 
 * If the mobile app shares the pnpm workspace, Metro needs `node-linker=hoisted`.
+
+## Consequences
+
+* The root lockfiles (`Cargo.lock`, `pnpm-lock.yaml`) pin dependencies, and `scripts/licences.mjs` checks their licences.
+* Two bootstrap scripts must be kept equivalent.

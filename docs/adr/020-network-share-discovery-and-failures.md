@@ -27,3 +27,8 @@ Discovery:
 * A file moved during playback stops playback cleanly with a message and returns to the library; the incremental scan marks the file as missing.
 * Refused credentials are asked again with the on-screen keyboard (ADR-019).
 * For the demonstration, the share is simulated with a Samba server under Docker.
+
+## Consequences
+
+* A source can be offline while its titles stay listed, so playback must report it.
+* A folder that looks empty keeps its files in the library, so removing all files needs the source to be removed.

@@ -34,6 +34,12 @@ Classification source:
 * The PIN is hashed with Argon2id (ADR-008). It is used to leave the child profile, to change parental settings and to open a PIN-locked profile.
 * Proposed, to be confirmed by the team (#62): an admin's profile PIN also authenticates admin actions, for a session limited as described in [Users and permissions](../architecture/users-and-permissions.md#admin-authentication). The accounts and roles of that document are the profiles of this decision (#13).
 
+## Consequences
+
+* Unrated titles are hidden from children until an admin rates them.
+* The PIN session and profile checks are enforced in Rust, so each new command or route must call them.
+* The admin PIN session rules of the decision remain to be confirmed by the team.
+
 ## Notes
 
 * Everything must stay possible with the arrow keys, Enter and Back (§02-B).

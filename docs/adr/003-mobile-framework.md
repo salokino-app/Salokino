@@ -29,3 +29,9 @@ Mobile target choices: Android or iOS. For Flutter and React Native, only one ta
 * NsdManager provides mDNS discovery; TalkBack and Accessibility Scanner are free.
 * Trade-off: a wide range of devices and Android versions to test.
 * iOS was rejected: builds need macOS and Xcode, and installing on a real device needs Apple signing.
+
+## Consequences
+
+* The remote shares TypeScript with the desktop but needs Kotlin modules for discovery, pinned TLS, the QR scanner and uploads.
+* Building it needs two JDKs, the Android SDK and the NDK.
+* There is no iOS application.

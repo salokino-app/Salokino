@@ -4,7 +4,7 @@ Architecture decision records (ADRs) describe the technical choices for the desk
 
 Contexts refer to the project brief. Options are unranked; choices that depend on another ADR remain conditional.
 
-All 24 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits on Windows (ADR-018) and performance budgets (ADR-022) remain open. The mobile end-to-end tool (ADR-013) still need to be selected. See [Open work](../todo.md) for follow-up tasks.
+All 24 ADRs are accepted and each states its consequences. Video rendering on Windows (ADR-015), extension limits on Windows (ADR-018) and the performance budgets (ADR-022) remain open. See [Open work](../todo.md) for follow-up tasks.
 
 | ADR | Title | Status | Decision |
 |-----|-------|--------|----------|

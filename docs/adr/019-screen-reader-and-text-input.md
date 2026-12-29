@@ -31,6 +31,12 @@ Text input:
 * The on-screen keyboard is mandatory for search, the PIN and the SMB source form. A physical keyboard is accepted when plugged in.
 * A "type from the phone" field in the remote app, which sends the text to the API, is an enhancement.
 
+## Consequences
+
+* Every control must be reachable by focus and named; the interface runs with `role="application"`.
+* Announcements on Linux depend on speech-dispatcher.
+* NVDA and TalkBack have not been tried.
+
 ## Spike results (#43)
 
 The test screen is `apps/desktop/src/A11ySpike.tsx`. It runs over the libmpv video from ADR-015 and covers library buttons, a modal "add a network source" dialog, a form with a PIN, validation errors and playback announcements. To reproduce, start Orca (`orca --replace`), run `pnpm desktop:dev`, press F for fullscreen and use Tab, Enter, Space, the arrows and Escape. Stop Orca with `pkill -x orca`, because `orca --quit` does nothing with this version.

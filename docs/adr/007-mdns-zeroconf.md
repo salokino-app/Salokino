@@ -28,3 +28,8 @@ The desktop application advertises a service (`_salokino._tcp`, see PD-002) and 
 * The most reliable behavior on each OS, since it uses the responder the system already runs.
 * Only two desktop adapters are needed with the chosen targets (ADR-001): Avahi on Linux and the Windows DNS-SD APIs.
 * Mobile uses Android NsdManager (ADR-003).
+
+## Consequences
+
+* Discovery depends on Avahi on Linux and the DNS-SD service on Windows; without it the phone cannot list the TV.
+* The Windows adapter has been compiled but never run.

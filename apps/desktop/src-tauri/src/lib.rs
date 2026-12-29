@@ -4,6 +4,7 @@ mod events;
 mod library;
 mod player;
 mod profiles;
+mod remote;
 mod secrets;
 mod speech;
 
@@ -53,6 +54,11 @@ pub fn run() {
             library::credentials::vault_reset,
             library::credentials::source_set_credential,
             library::credentials::source_delete_credential,
+            remote::commands::remote_status,
+            remote::commands::remote_pairing_open,
+            remote::commands::remote_pairing_close,
+            remote::commands::remote_devices,
+            remote::commands::remote_device_revoke,
         ])
         .setup(|app| {
             // The window title comes from `productName` in tauri.conf.json,
@@ -72,6 +78,7 @@ pub fn run() {
             if let Err(error) = player::attach(app.handle(), &window) {
                 eprintln!("libmpv could not be attached: {error}");
             }
+            remote::start(app.handle());
             events::start_uptime_ticker(app.handle().clone());
             Ok(())
         })
@@ -80,6 +87,7 @@ pub fn run() {
 
     app.run(|handle, event| {
         if let RunEvent::ExitRequested { .. } = event {
+            remote::stop(handle);
             player::detach(handle);
         }
     });

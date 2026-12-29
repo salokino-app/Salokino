@@ -171,6 +171,19 @@ const MIGRATIONS: &[&str] = &[
     ",
     // Version 7: recovery of a forgotten admin PIN (#62).
     "ALTER TABLE profile ADD COLUMN recovery_code_hash TEXT;",
+    // Version 8: phones paired for remote control (#52). Only the hash of a
+    // device token is stored.
+    "
+    CREATE TABLE paired_device (
+        id           INTEGER PRIMARY KEY,
+        name         TEXT NOT NULL CHECK (length(name) > 0),
+        platform     TEXT NOT NULL,
+        token_hash   TEXT NOT NULL UNIQUE,
+        paired_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        last_seen_at TEXT,
+        revoked_at   TEXT
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -275,7 +288,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 7);
+        assert_eq!(version(conn), 8);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

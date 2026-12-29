@@ -160,6 +160,10 @@ mod tests {
             .unwrap();
         let app = mock_builder()
             .manage(library.clone())
+            .manage(crate::remote::Remote {
+                api: crate::remote::server::Api::new(library.clone()),
+                server: Err("not started".into()),
+            })
             .manage(Auth::default())
             .manage(Secrets::new(
                 Arc::new(MemoryKeyring::default()),
@@ -181,6 +185,9 @@ mod tests {
                 auth_set_pin,
                 auth_sign_in,
                 auth_sign_out,
+                crate::remote::commands::remote_pairing_open,
+                crate::remote::commands::remote_devices,
+                crate::remote::commands::remote_device_revoke,
             ])
             .build(mock_context(noop_assets()))
             .unwrap();
@@ -209,6 +216,9 @@ mod tests {
             ("auth_set_pin", json!({"profileId": 2, "pin": "1111"})),
             ("library_remove_source", json!({"sourceId": 1})),
             ("profile_delete", json!({"id": 2})),
+            ("remote_pairing_open", json!({})),
+            ("remote_devices", json!({})),
+            ("remote_device_revoke", json!({"id": 1})),
         ];
         let refused = |who: &str| {
             for (cmd, body) in &calls {

@@ -337,7 +337,7 @@ export function RemoteScreen({
 
       {/* Stays mounted, so an upload keeps its progress on other tabs. */}
       <View
-        key={profile}
+        key={`share-${profile}`}
         style={tab === 'share' ? remote.group : remote.hidden}
       >
         <ShareScreen call={call} upload={upload} connected={connected} />

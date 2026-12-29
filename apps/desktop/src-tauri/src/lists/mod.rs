@@ -271,7 +271,7 @@ pub fn add_entry(
 ) -> Result<(), String> {
     owned(conn, profile, playlist)?;
     if !media.media_kind.playable() {
-        return Err("Only films, episodes and tracks go in a playlist.".into());
+        return Err("Only films, episodes, tracks and podcast episodes go in a playlist.".into());
     }
     ensure_visible(conn, profile, media)?;
     conn.execute(

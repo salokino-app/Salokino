@@ -113,20 +113,18 @@ impl Queue {
 
     /// Replaces the queue with a list of items, ready to start at `start`: the
     /// items before it can be reached with `previous`.
-    pub fn replace(
-        &mut self,
-        media_kind: MediaKind,
-        ids: &[i64],
-        start: usize,
-    ) -> Result<(), EditError> {
-        if ids.len() > MAX_ENTRIES {
+    pub fn replace(&mut self, items: &[(MediaKind, i64)], start: usize) -> Result<(), EditError> {
+        if items.len() > MAX_ENTRIES {
             return Err(EditError::Full);
         }
-        if start >= ids.len() {
+        if start >= items.len() {
             return Err(EditError::InvalidPosition);
         }
         self.clear();
-        let mut entries: Vec<Entry> = ids.iter().map(|&id| self.entry(media_kind, id)).collect();
+        let mut entries: Vec<Entry> = items
+            .iter()
+            .map(|&(kind, id)| self.entry(kind, id))
+            .collect();
         if self.shuffle {
             self.unshuffled = entries.iter().map(|e| e.entry_id.clone()).collect();
             let first = entries.remove(start);
@@ -356,8 +354,9 @@ mod tests {
     #[test]
     fn starts_inside_a_list_and_restores_the_order_after_shuffle() {
         let ids: Vec<i64> = (1..=30).collect();
+        let tracks: Vec<_> = ids.iter().map(|&id| (MediaKind::Track, id)).collect();
         let mut q = Queue::default();
-        q.replace(MediaKind::Track, &ids, 2).unwrap();
+        q.replace(&tracks, 2).unwrap();
         assert_eq!(next(&mut q, false), Some(3));
         q.set_shuffle(true);
         assert_ne!(upcoming(&q), ids[3..]);
@@ -366,7 +365,7 @@ mod tests {
         assert_eq!(upcoming(&q), (4..=30).chain([99]).collect::<Vec<_>>());
 
         q.set_shuffle(true);
-        q.replace(MediaKind::Track, &ids, 4).unwrap();
+        q.replace(&tracks, 4).unwrap();
         assert_eq!(next(&mut q, false), Some(5));
         assert_eq!(upcoming(&q).len(), 29);
     }

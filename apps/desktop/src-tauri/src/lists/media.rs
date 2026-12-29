@@ -2,22 +2,30 @@
 //! profile may know about each one.
 //!
 //! Films and episodes are `media_file` rows until the film and episode tables
-//! of #12 exist; a series is known by its TMDB id; tracks are `track` rows.
+//! of #12 exist; a series is known by its TMDB id; music and podcasts have
+//! their own tables. Seasons have none yet.
 
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::parental::{Access, Content};
+use crate::{
+    library::podcasts,
+    parental::{Access, Content},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum MediaKind {
     Film,
     Series,
     Episode,
+    Artist,
+    Album,
     Track,
+    Podcast,
+    PodcastEpisode,
 }
 
 impl MediaKind {
@@ -26,19 +34,35 @@ impl MediaKind {
             Self::Film => "film",
             Self::Series => "series",
             Self::Episode => "episode",
+            Self::Artist => "artist",
+            Self::Album => "album",
             Self::Track => "track",
+            Self::Podcast => "podcast",
+            Self::PodcastEpisode => "podcast_episode",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        [Self::Film, Self::Series, Self::Episode, Self::Track]
-            .into_iter()
-            .find(|kind| kind.as_str() == value)
+        [
+            Self::Film,
+            Self::Series,
+            Self::Episode,
+            Self::Artist,
+            Self::Album,
+            Self::Track,
+            Self::Podcast,
+            Self::PodcastEpisode,
+        ]
+        .into_iter()
+        .find(|kind| kind.as_str() == value)
     }
 
     /// Kinds that can be played, and so be put in a playlist.
     pub fn playable(self) -> bool {
-        self != Self::Series
+        matches!(
+            self,
+            Self::Film | Self::Episode | Self::Track | Self::PodcastEpisode
+        )
     }
 }
 
@@ -68,7 +92,7 @@ pub struct Item {
     pub media: MediaRef,
     pub status: Status,
     pub title: Option<String>,
-    /// The file to play; none for a series.
+    /// The file to play, for a film, an episode or a track.
     pub path: Option<String>,
 }
 
@@ -178,12 +202,95 @@ fn track(conn: &Connection, id: i64) -> rusqlite::Result<Option<Found>> {
     .optional()
 }
 
+/// An album or an artist is there while it has tracks, and is explicit when
+/// none of them is clean.
+fn group(
+    conn: &Connection,
+    title: &str,
+    condition: &str,
+    id: i64,
+) -> rusqlite::Result<Option<Found>> {
+    let Some(title) = conn.query_row(title, [id], |r| r.get(0)).optional()? else {
+        return Ok(None);
+    };
+    let tracks: Vec<(String, String, bool)> = conn
+        .prepare(&format!(
+            "SELECT s.path, m.path, t.is_explicit OR a.is_explicit FROM track t
+             JOIN album a ON a.id = t.album_id JOIN media_file m ON m.id = t.file_id
+             JOIN source s ON s.id = m.source_id WHERE {condition}"
+        ))?
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    Ok((!tracks.is_empty()).then(|| Found {
+        title,
+        path: None,
+        reachable: tracks
+            .iter()
+            .any(|(root, file, _)| Path::new(root).join(file).is_file()),
+        content: Content::Audio {
+            explicit: tracks.iter().all(|(.., explicit)| *explicit),
+        },
+    }))
+}
+
+fn podcast(conn: &Connection, id: i64) -> rusqlite::Result<Option<Found>> {
+    conn.query_row(
+        "SELECT title, is_explicit FROM podcast WHERE id = ?1",
+        [id],
+        |r| {
+            Ok(Found {
+                title: r.get(0)?,
+                path: None,
+                // Its listing is kept in the database.
+                reachable: true,
+                content: Content::Audio {
+                    explicit: r.get(1)?,
+                },
+            })
+        },
+    )
+    .optional()
+}
+
+fn podcast_episode(conn: &Connection, id: i64) -> rusqlite::Result<Option<Found>> {
+    conn.query_row(
+        "SELECT e.title, e.is_explicit OR p.is_explicit, e.enclosure_url
+         FROM podcast_episode e JOIN podcast p ON p.id = e.podcast_id WHERE e.id = ?1",
+        [id],
+        |r| {
+            Ok(Found {
+                title: r.get(0)?,
+                path: None,
+                reachable: podcasts::web_url(&r.get::<_, String>(2)?).is_some(),
+                content: Content::Audio {
+                    explicit: r.get(1)?,
+                },
+            })
+        },
+    )
+    .optional()
+}
+
 /// What `access` may know about `media` right now.
 pub fn resolve(conn: &Connection, access: Access, media: MediaRef) -> rusqlite::Result<Item> {
     let found = match media.media_kind {
         MediaKind::Film | MediaKind::Episode => file(conn, media.media_id)?,
         MediaKind::Series => series(conn, media.media_id)?,
+        MediaKind::Artist => group(
+            conn,
+            "SELECT name FROM artist WHERE id = ?1",
+            "a.artist_id = ?1 OR t.artist_id = ?1",
+            media.media_id,
+        )?,
+        MediaKind::Album => group(
+            conn,
+            "SELECT title FROM album WHERE id = ?1",
+            "a.id = ?1",
+            media.media_id,
+        )?,
         MediaKind::Track => track(conn, media.media_id)?,
+        MediaKind::Podcast => podcast(conn, media.media_id)?,
+        MediaKind::PodcastEpisode => podcast_episode(conn, media.media_id)?,
     };
     let (status, title, path) = match found {
         None => (Status::Missing, None, None),

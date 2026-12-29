@@ -112,6 +112,7 @@ pub struct Track {
     pub album_id: i64,
     pub album: String,
     pub album_artist: String,
+    pub album_artist_id: i64,
     pub year: Option<i32>,
     pub disc: u32,
     pub number: Option<u32>,
@@ -123,7 +124,8 @@ pub struct Track {
 
 const TRACKS: &str = "SELECT t.id, s.path, m.path, t.title, coalesce(ta.name, aa.name), a.id,
         a.title, aa.name, a.year, t.disc_number, t.track_number, t.duration_ms,
-        t.is_explicit OR a.is_explicit, coalesce(t.cover_image_key, a.cover_image_key)
+        t.is_explicit OR a.is_explicit, coalesce(t.cover_image_key, a.cover_image_key),
+        aa.id
     FROM track t JOIN media_file m ON m.id = t.file_id JOIN source s ON s.id = m.source_id
     JOIN album a ON a.id = t.album_id JOIN artist aa ON aa.id = a.artist_id
     LEFT JOIN artist ta ON ta.id = t.artist_id";
@@ -145,6 +147,7 @@ fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Track> {
         duration_ms: r.get(11)?,
         explicit: r.get(12)?,
         cover_key: r.get(13)?,
+        album_artist_id: r.get(14)?,
     })
 }
 

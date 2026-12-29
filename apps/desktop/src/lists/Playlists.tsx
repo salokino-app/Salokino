@@ -12,11 +12,24 @@ import {
   type Playlist,
   type PlaylistEntry,
 } from '../api/lists';
+import { queuePlayPlaylist, type Selection } from '../api/queue';
 import { focusElement } from '../nav/focus';
 import { BACK_KEYS } from '../nav/spatial';
 import { FormDialog } from '../settings/FormDialog';
 import { itemName, MediaRow } from './MediaRow';
 import { useNotice } from './useNotice';
+
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+function describe({ queued, skipped, videos }: Selection) {
+  const parts = [`Playing ${count(queued, 'entry', 'entries')}.`];
+  if (skipped)
+    parts.push(`${skipped} skipped: missing, restricted or unavailable.`);
+  if (videos)
+    parts.push(`${count(videos, 'video', 'videos')} not added to the queue.`);
+  return parts.join(' ');
+}
 
 type Dialog =
   | { type: 'new' }
@@ -185,8 +198,18 @@ function Entries({
       <button data-nav-id="close-playlist" onClick={onClose} autoFocus>
         Back to playlists
       </button>
+      <button
+        data-nav-id="play-playlist"
+        onClick={() =>
+          void queuePlayPlaylist(playlist.id)
+            .then(selection => announce(describe(selection)))
+            .catch(fail)
+        }
+      >
+        Play music and podcasts
+      </button>
       {entries?.length === 0 && (
-        <p>Empty. Add films and episodes from their page.</p>
+        <p>Empty. Add films, episodes, tracks and podcast episodes.</p>
       )}
       <ul className="media-list">
         {entries?.map((entry, index) => (

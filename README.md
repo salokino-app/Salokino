@@ -90,7 +90,7 @@ Choosing a track plays the list it is shown in from there; "Add to queue" append
 * Entries whose file is missing, or that the profile may not play, are dropped when reached, with a message. So is a file that fails to open.
 * Switching profiles stops playback and empties the queue. Starting a video keeps the upcoming entries.
 
-Playback positions of tracks are not saved. Playlists are not implemented yet ([#76](https://github.com/salokino-app/Salokino/issues/76)).
+Playback positions of tracks are not saved. Tracks, albums, artists, podcasts and episodes can be marked as favourites, and tracks and episodes added to playlists; My list plays them through the queue. "Play music and podcasts" queues a whole playlist and says how many entries were left out.
 
 Lyrics of the playing track come from a `.lrc` file with the same name next to it, or else from its tags (`USLT`, Vorbis `LYRICS`, MP4 lyrics); the file wins when it holds any text. No lyrics service is used. Lines with `[mm:ss.xx]` times follow playback, including after seeking (`[offset:]` is applied); other text is shown as is. Files over 256 KiB are ignored.
 

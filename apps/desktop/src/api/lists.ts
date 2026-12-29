@@ -2,7 +2,15 @@ import { invoke } from '@tauri-apps/api/core';
 import type { BrowseItem } from './browse';
 
 export interface MediaRef {
-  mediaKind: 'film' | 'series' | 'episode' | 'track';
+  mediaKind:
+    | 'film'
+    | 'series'
+    | 'episode'
+    | 'artist'
+    | 'album'
+    | 'track'
+    | 'podcast'
+    | 'podcast_episode';
   mediaId: number;
 }
 
@@ -35,6 +43,10 @@ export const titleRef = (item: BrowseItem): MediaRef =>
 
 export const sameMedia = (a: MediaRef, b: MediaRef) =>
   a.mediaKind === b.mediaKind && a.mediaId === b.mediaId;
+
+/** Music and podcasts, which play through the queue. */
+export const isAudio = ({ mediaKind }: MediaRef) =>
+  !['film', 'series', 'episode'].includes(mediaKind);
 
 export const favouritesList = () => invoke<ListItem[]>('favourites_list');
 export const favouriteSet = (media: MediaRef, favourite: boolean) =>

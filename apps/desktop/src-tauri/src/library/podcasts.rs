@@ -416,7 +416,7 @@ pub fn episode(conn: &Connection, id: i64) -> Result<Option<Episode>, String> {
 }
 
 /// Episodes visible to `profile`, newest first.
-fn episodes(conn: &Connection, profile: i64, podcast: i64) -> Result<Vec<Episode>, String> {
+pub fn episodes(conn: &Connection, profile: i64, podcast: i64) -> Result<Vec<Episode>, String> {
     let found: Vec<Episode> = conn
         .prepare(&format!(
             "{EPISODES} WHERE p.id = ?1 ORDER BY e.published_at DESC NULLS LAST, e.id"

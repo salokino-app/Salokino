@@ -6,7 +6,11 @@ import {
   type Episode,
   type Podcast,
 } from '../api/podcasts';
+import type { MediaRef } from '../api/lists';
 import { queueAdd, queuePlayItems } from '../api/queue';
+import { AddToPlaylist } from '../lists/AddToPlaylist';
+import { FavouriteButton } from '../lists/FavouriteButton';
+import { useFavourites } from '../lists/useFavourites';
 import { Cover } from '../music/Cover';
 import { NowPlaying } from '../music/NowPlaying';
 import { BACK_KEYS } from '../nav/spatial';
@@ -20,6 +24,8 @@ export function PodcastsPage() {
   const [notice, setNotice] = useState({ id: 0, message: '' });
   const announce = (message: string) =>
     setNotice(n => ({ id: n.id + 1, message }));
+  const favourites = useFavourites();
+  const [adding, setAdding] = useState<{ media: MediaRef; title: string }>();
   const show = shows?.find(s => s.id === open);
 
   useEffect(() => {
@@ -68,7 +74,13 @@ export function PodcastsPage() {
   return (
     <div
       onKeyDown={event => {
-        if (show && BACK_KEYS.includes(event.key) && !event.repeat) {
+        const inDialog = (event.target as HTMLElement).closest('dialog');
+        if (
+          show &&
+          !inDialog &&
+          BACK_KEYS.includes(event.key) &&
+          !event.repeat
+        ) {
           event.preventDefault();
           close();
         }
@@ -78,9 +90,16 @@ export function PodcastsPage() {
       <NowPlaying />
       {show ? (
         <>
-          <button data-nav-id="podcast-back" onClick={close}>
-            Back
-          </button>
+          <div className="filters">
+            <button data-nav-id="podcast-back" onClick={close}>
+              Back
+            </button>
+            <FavouriteButton
+              favourites={favourites}
+              media={{ mediaKind: 'podcast', mediaId: show.id }}
+              name={show.title}
+            />
+          </div>
           <p>
             {[show.author, show.explicit && 'Explicit']
               .filter(Boolean)
@@ -125,6 +144,29 @@ export function PodcastsPage() {
                 >
                   Add to queue
                 </button>
+                <FavouriteButton
+                  favourites={favourites}
+                  media={{
+                    mediaKind: 'podcast_episode',
+                    mediaId: episode.id,
+                  }}
+                  name={episode.title}
+                />
+                <button
+                  data-nav-id={'playlist-episode-' + episode.id}
+                  aria-label={`Add ${episode.title} to a playlist`}
+                  onClick={() =>
+                    setAdding({
+                      media: {
+                        mediaKind: 'podcast_episode',
+                        mediaId: episode.id,
+                      },
+                      title: episode.title,
+                    })
+                  }
+                >
+                  Add to a playlist
+                </button>
               </li>
             ))}
           </ul>
@@ -152,7 +194,16 @@ export function PodcastsPage() {
           </div>
         </>
       )}
+      {adding && (
+        <AddToPlaylist
+          {...adding}
+          onClose={() => setAdding(undefined)}
+          onAdded={favourites.announce}
+          onFail={favourites.fail}
+        />
+      )}
       <Announcer {...notice} />
+      <Announcer {...favourites.notice} />
     </div>
   );
 }

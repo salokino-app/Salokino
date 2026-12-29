@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Announcer } from '../Announcer';
 import { TextField } from '../input/TextField';
+import { FavouriteButton } from '../lists/FavouriteButton';
+import { useFavourites } from '../lists/useFavourites';
 import { BACK_KEYS } from '../nav/spatial';
 import { AlbumGrid } from './AlbumGrid';
 import { albums, artists } from './groups';
@@ -22,6 +24,7 @@ export function MusicPage({ revision }: { revision: number }) {
   const album = allAlbums.find(a => a.id === albumId);
   const artistGroups = artists(tracks);
   const group = artistGroups.find(a => a.name === artist);
+  const favourites = useFavourites();
   /** Back leaves the open album or artist before leaving the page. */
   function back() {
     if (albumId !== null) setAlbumId(null);
@@ -45,6 +48,7 @@ export function MusicPage({ revision }: { revision: number }) {
           BACK_KEYS.includes(event.key) &&
           (album || group) &&
           !erasing &&
+          !target.closest('dialog') &&
           !event.repeat
         ) {
           event.preventDefault();
@@ -55,9 +59,20 @@ export function MusicPage({ revision }: { revision: number }) {
       <h1>{heading}</h1>
       <NowPlaying />
       {album || group ? (
-        <button data-nav-id="music-back" onClick={back}>
-          Back
-        </button>
+        <div className="filters">
+          <button data-nav-id="music-back" onClick={back}>
+            Back
+          </button>
+          <FavouriteButton
+            favourites={favourites}
+            media={
+              album
+                ? { mediaKind: 'album', mediaId: album.id }
+                : { mediaKind: 'artist', mediaId: group!.id }
+            }
+            name={heading}
+          />
+        </div>
       ) : (
         <>
           <div className="filters" role="group" aria-label="Music view">
@@ -117,6 +132,7 @@ export function MusicPage({ revision }: { revision: number }) {
         Album years and artwork may come from MusicBrainz and the Cover Art
         Archive.
       </p>
+      <Announcer {...favourites.notice} />
       <Announcer
         id={result ? tracks.length : -1}
         message={result && !result.error ? count : ''}

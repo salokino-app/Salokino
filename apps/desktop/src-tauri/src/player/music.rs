@@ -11,6 +11,7 @@ use super::queue::{Entry, MediaKind, Repeat, Snapshot};
 use super::{PlayerState, playback::Playback, with_playback};
 use crate::{
     library::{Library, music, podcasts},
+    lists::{self, media},
     parental::Access,
 };
 
@@ -266,11 +267,120 @@ pub fn queue_play_items(
     with_playback(&app, |p, lib, mpv| {
         let first = *media_ids.get(start).ok_or("Nothing to play.")?;
         check_visible(lib, media_kind, first)?;
-        p.queue
-            .replace(media_kind, &media_ids, start)
-            .map_err(|e| e.to_string())?;
+        let items: Vec<_> = media_ids.iter().map(|&id| (media_kind, id)).collect();
+        p.queue.replace(&items, start).map_err(|e| e.to_string())?;
         p.queue_next(&app, lib, mpv, false)
     })
+}
+
+/// What playing a list queued, and what it left out.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Selection {
+    #[serde(skip)]
+    items: Vec<(MediaKind, i64)>,
+    queued: usize,
+    /// Missing, restricted or unreachable entries.
+    skipped: usize,
+    /// Films and episodes, which play from their page and not from the queue.
+    videos: usize,
+}
+
+impl Selection {
+    fn push(&mut self, kind: MediaKind, id: i64) {
+        self.items.push((kind, id));
+        self.queued += 1;
+    }
+}
+
+fn playlist_items(lib: &Library, playlist: i64) -> Result<Selection, String> {
+    let profile = lib.active_profile().ok_or("Choose a profile first.")?;
+    let mut selection = Selection::default();
+    for entry in lists::entries(&lib.open()?, profile, playlist)? {
+        let kind = match entry.item.media.media_kind {
+            media::MediaKind::Track => MediaKind::Track,
+            media::MediaKind::PodcastEpisode => MediaKind::PodcastEpisode,
+            _ => {
+                selection.videos += 1;
+                continue;
+            }
+        };
+        if entry.item.status == media::Status::Available {
+            selection.push(kind, entry.item.media.media_id);
+        } else {
+            selection.skipped += 1;
+        }
+    }
+    Ok(selection)
+}
+
+/// The playable items behind a track, album, artist, podcast or episode.
+fn media_items(lib: &Library, media: media::MediaRef) -> Result<Selection, String> {
+    use media::MediaKind as Kind;
+    let profile = lib.active_profile().ok_or("Choose a profile first.")?;
+    let conn = lib.open()?;
+    let mut selection = Selection::default();
+    let id = media.media_id;
+    match media.media_kind {
+        Kind::Track => {
+            check_visible(lib, MediaKind::Track, id)?;
+            selection.push(MediaKind::Track, id);
+        }
+        Kind::PodcastEpisode => {
+            check_visible(lib, MediaKind::PodcastEpisode, id)?;
+            selection.push(MediaKind::PodcastEpisode, id);
+        }
+        Kind::Album | Kind::Artist => {
+            for track in music::list(&conn, profile, "")? {
+                let found = if media.media_kind == Kind::Album {
+                    track.album_id == id
+                } else {
+                    track.album_artist_id == id
+                };
+                if found && track.available {
+                    selection.push(MediaKind::Track, track.id);
+                } else if found {
+                    selection.skipped += 1;
+                }
+            }
+        }
+        Kind::Podcast => {
+            for episode in podcasts::episodes(&conn, profile, id)? {
+                if episode.available {
+                    selection.push(MediaKind::PodcastEpisode, episode.id);
+                } else {
+                    selection.skipped += 1;
+                }
+            }
+        }
+        Kind::Film | Kind::Series | Kind::Episode => return Err("Videos are not queued.".into()),
+    }
+    Ok(selection)
+}
+
+/// Replaces the queue with `selection` and plays it from its first item.
+fn play(app: &AppHandle, selection: Selection) -> Result<Selection, String> {
+    if selection.items.is_empty() {
+        return Err("Nothing in this list can be played from the queue.".into());
+    }
+    with_playback(app, |p, lib, mpv| {
+        p.queue
+            .replace(&selection.items, 0)
+            .map_err(|e| e.to_string())?;
+        p.queue_next(app, lib, mpv, false)?;
+        Ok(selection)
+    })
+}
+
+#[tauri::command]
+pub fn queue_play_playlist(app: AppHandle, playlist_id: i64) -> Result<Selection, String> {
+    let selection = playlist_items(&app.state::<Library>(), playlist_id)?;
+    play(&app, selection)
+}
+
+#[tauri::command]
+pub fn queue_play_media(app: AppHandle, media: media::MediaRef) -> Result<Selection, String> {
+    let selection = media_items(&app.state::<Library>(), media)?;
+    play(&app, selection)
 }
 
 #[tauri::command]
@@ -357,6 +467,86 @@ pub fn queue_set_repeat(app: AppHandle, repeat: Repeat) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::{parental::audio_tests::audio_library, player::queue::Queue};
+
+    fn media(media_kind: media::MediaKind, media_id: i64) -> media::MediaRef {
+        media::MediaRef {
+            media_kind,
+            media_id,
+        }
+    }
+
+    #[test]
+    fn favourites_and_playlists_follow_parental_rules_and_deletions() {
+        use media::{MediaKind as Kind, Status};
+        let dir = tempfile::tempdir().unwrap();
+        let lib = audio_library(dir.path());
+        let conn = lib.open().unwrap();
+        let playlist = lists::create_playlist(&conn, 1, "Mix").unwrap();
+        let kinds = [
+            (Kind::Track, 1),
+            (Kind::Track, 2),
+            (Kind::PodcastEpisode, 1),
+            (Kind::PodcastEpisode, 3),
+        ];
+        lib.profile.set(1);
+        for (kind, id) in kinds {
+            lists::add_entry(&conn, 1, playlist, media(kind, id)).unwrap();
+        }
+        for (kind, id) in
+            kinds
+                .into_iter()
+                .chain([(Kind::Album, 2), (Kind::Artist, 2), (Kind::Podcast, 2)])
+        {
+            lists::set_favourite(&conn, 1, media(kind, id), true).unwrap();
+        }
+        assert!(lists::add_entry(&conn, 1, playlist, media(Kind::Album, 1)).is_err());
+        assert_eq!(playlist_items(&lib, playlist).unwrap().queued, 4);
+        assert_eq!(
+            media_items(&lib, media(Kind::Podcast, 1)).unwrap().queued,
+            2
+        );
+
+        // The same rows, seen by the child.
+        conn.execute("UPDATE playlist SET profile_id = 2", [])
+            .unwrap();
+        conn.execute("UPDATE favorite SET profile_id = 2", [])
+            .unwrap();
+        assert!(playlist_items(&lib, playlist).is_err());
+        lib.profile.set(2);
+        let selection = playlist_items(&lib, playlist).unwrap();
+        assert_eq!(
+            selection.items,
+            [(MediaKind::Track, 1), (MediaKind::PodcastEpisode, 1)]
+        );
+        assert_eq!(selection.skipped, 2);
+        for item in lists::favourites(&conn, 2).unwrap() {
+            let clean = matches!(
+                (item.media.media_kind, item.media.media_id),
+                (Kind::Track | Kind::PodcastEpisode, 1)
+            );
+            assert_eq!(item.status == Status::Available, clean, "{item:?}");
+            assert_eq!(item.title.is_some(), clean);
+        }
+        assert!(media_items(&lib, media(Kind::Track, 2)).is_err());
+        assert_eq!(media_items(&lib, media(Kind::Album, 2)).unwrap().queued, 0);
+        assert_eq!(media_items(&lib, media(Kind::Artist, 2)).unwrap().queued, 0);
+        assert_eq!(
+            media_items(&lib, media(Kind::Podcast, 2)).unwrap().queued,
+            0
+        );
+
+        // Deleting the items takes their references with them.
+        conn.execute_batch("DELETE FROM media_file; DELETE FROM podcast;")
+            .unwrap();
+        let left: i64 = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM favorite) + (SELECT count(*) FROM playlist_entry)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
 
     /// The gate of every queue command, with ids forged by the caller.
     #[test]

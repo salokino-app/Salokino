@@ -361,6 +361,27 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM metadata_cache WHERE entity_kind = 'podcast' AND entity_id = old.id;
     END;
     ",
+    // Version 14: favourites and playlist entries leave with the music or
+    // podcast item they point to (data-model-users.md).
+    "
+    CREATE TRIGGER track_lists_delete AFTER DELETE ON track BEGIN
+        DELETE FROM favorite WHERE media_kind = 'track' AND media_id = old.id;
+        DELETE FROM playlist_entry WHERE media_kind = 'track' AND media_id = old.id;
+    END;
+    CREATE TRIGGER album_lists_delete AFTER DELETE ON album BEGIN
+        DELETE FROM favorite WHERE media_kind = 'album' AND media_id = old.id;
+    END;
+    CREATE TRIGGER artist_lists_delete AFTER DELETE ON artist BEGIN
+        DELETE FROM favorite WHERE media_kind = 'artist' AND media_id = old.id;
+    END;
+    CREATE TRIGGER podcast_lists_delete AFTER DELETE ON podcast BEGIN
+        DELETE FROM favorite WHERE media_kind = 'podcast' AND media_id = old.id;
+    END;
+    CREATE TRIGGER podcast_episode_lists_delete AFTER DELETE ON podcast_episode BEGIN
+        DELETE FROM favorite WHERE media_kind = 'podcast_episode' AND media_id = old.id;
+        DELETE FROM playlist_entry WHERE media_kind = 'podcast_episode' AND media_id = old.id;
+    END;
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -465,7 +486,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 13);
+        assert_eq!(version(conn), 14);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

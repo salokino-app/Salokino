@@ -3,6 +3,19 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import * as api from '../api/lists';
 import { NavScreen } from '../nav/NavScreen';
 import { MyList } from './MyList';
+import { queuePlayPlaylist } from '../api/queue';
+
+vi.mock('../api/queue', () => ({
+  queueState: vi.fn(async () => null),
+  queuePlayMedia: vi.fn(async () => {}),
+  queuePlayPlaylist: vi.fn(async () => ({ queued: 1, skipped: 1, videos: 2 })),
+  onQueueChanged: vi.fn(async () => () => {}),
+  onQueueNotice: vi.fn(async () => () => {}),
+}));
+vi.mock('../api/player', () => ({
+  onPlayerState: vi.fn(async () => () => {}),
+  playerSnapshot: vi.fn(async () => []),
+}));
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => {}) }));
 
@@ -88,4 +101,21 @@ it('reorders a playlist, plays an entry and goes back to the playlists', async (
     await screen.findByRole('button', { name: 'New playlist' }),
   ).toBeInTheDocument();
   expect(onBack).not.toHaveBeenCalled();
+});
+
+it('plays a playlist through the queue and says what was left out', async () => {
+  setup();
+  fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Evening, 2 entries' }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Play music and podcasts' }),
+  );
+  expect(
+    await screen.findByText(
+      'Playing 1 entry. 1 skipped: missing, restricted or unavailable. 2 videos not added to the queue.',
+    ),
+  ).toBeInTheDocument();
+  expect(queuePlayPlaylist).toHaveBeenCalledWith(1);
 });

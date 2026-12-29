@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
+import type { MediaRef } from './lists';
+
 export type MediaKind = 'track' | 'podcast_episode';
 export type Repeat = 'off' | 'one' | 'all';
 
@@ -26,6 +28,20 @@ export const queuePlayItems = (
   mediaIds: number[],
   start: number,
 ) => invoke<void>('queue_play_items', { mediaKind, mediaIds, start });
+export interface Selection {
+  queued: number;
+  /** Missing, restricted or unreachable entries. */
+  skipped: number;
+  /** Films and episodes, which are not queued. */
+  videos: number;
+}
+
+export const queuePlayPlaylist = (playlistId: number) =>
+  invoke<Selection>('queue_play_playlist', { playlistId });
+export const queuePlayMedia = (media: MediaRef) =>
+  invoke<Selection>('queue_play_media', {
+    media: { mediaKind: media.mediaKind, mediaId: media.mediaId },
+  });
 export const queueAdd = (mediaKind: MediaKind, mediaId: number) =>
   invoke<void>('queue_add', { mediaKind, mediaId });
 export const queueStart = () => invoke<void>('queue_start');

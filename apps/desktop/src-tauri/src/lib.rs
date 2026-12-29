@@ -23,6 +23,8 @@ pub fn run() {
             player::music::queue_state,
             player::music::queue_play_items,
             player::music::queue_add,
+            player::music::queue_play_playlist,
+            player::music::queue_play_media,
             player::music::queue_start,
             player::music::queue_next_item,
             player::music::queue_previous_item,

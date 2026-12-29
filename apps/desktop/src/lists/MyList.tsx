@@ -4,6 +4,7 @@ import {
   favouriteSet,
   favouritesList,
   fileRef,
+  isAudio,
   sameMedia,
   titleRef,
   watchlistList,
@@ -11,8 +12,12 @@ import {
   type ListItem,
   type MediaRef,
 } from '../api/lists';
+import { queuePlayMedia } from '../api/queue';
+import { NowPlaying } from '../music/NowPlaying';
+import { Announcer } from '../Announcer';
 import { Playlists } from './Playlists';
 import { TitleList } from './TitleList';
+import { useNotice } from './useNotice';
 import './lists.css';
 
 const sections = ['Watchlist', 'Favourites', 'Playlists'] as const;
@@ -33,8 +38,13 @@ export function MyList({
 }) {
   const [section, setSection] =
     useState<(typeof sections)[number]>('Watchlist');
+  const { notice, announce, fail } = useNotice();
   const play = (item: ListItem) => {
-    if (item.path) onPlay({ path: item.path, title: item.title ?? '' });
+    if (isAudio(item))
+      void queuePlayMedia(item)
+        .then(() => announce(`Playing ${item.title}.`))
+        .catch(fail);
+    else if (item.path) onPlay({ path: item.path, title: item.title ?? '' });
   };
   const open = (item: ListItem) => {
     const found = catalog.find(
@@ -58,6 +68,8 @@ export function MyList({
           </button>
         ))}
       </div>
+      <NowPlaying />
+      <Announcer {...notice} />
       {section === 'Playlists' ? (
         <Playlists onPlay={play} />
       ) : (

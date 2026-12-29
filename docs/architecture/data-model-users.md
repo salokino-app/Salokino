@@ -432,15 +432,15 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - Rust has one rule, `parental::Access`: films, series and episodes need an age level up to `max_age_rating`, so unrated ones are hidden; music and podcasts are hidden when flagged explicit and `allow_explicit` is off; a file outside the library is unrated. Browsing, search, posters, the video list, progress, "Continue watching", playback and the next episode ask it, and it is read again for every request.
 - Leaving the active child profile needs the parental PIN. After a restart the same applies when the profile selected last is a child, so quitting does not leave child mode. Wrong parental PINs have the same limit as other PINs.
 - A forgotten parental PIN can be replaced by an admin from an adult profile, not from the child profile itself.
-- Queues, downloads, the remote API, extensions and podcasts apply the rule as they land.
+- Music and podcast listings, lyrics, cached cover art and the queue apply it too: a cached picture is served only when a track or a podcast using it is visible. Downloads, the remote API and extensions apply the rule as they land.
 
 ### Implemented favourites and playlists (#76)
 
 - Schema version 9 creates `favorite`, `playlist` and `playlist_entry` (`lists` module). Every call takes the acting profile; another profile's playlist does not exist for it.
-- Until the film and episode tables exist, `film` and `episode` identifiers are `media_file` identifiers and a `series` identifier is its TMDB id. A trigger removes the references to a deleted file, whose identifier could be reused.
+- Until the film and episode tables exist, `film` and `episode` identifiers are `media_file` identifiers and a `series` identifier is its TMDB id. Music and podcast identifiers are those of their tables (schema versions 12 and 13). Triggers remove the references to a deleted file (whose identifier could be reused), and, since schema version 14, to a deleted track, album, artist, podcast or episode. Seasons have no identifier yet.
 - A favourite is kept once; a playlist may hold the same item several times. Playlist names have 1 to 60 characters and are unique per profile without regard to case.
 - A listed item is available, unavailable (file or source not reachable), missing (no longer resolves) or restricted. A restricted item has no title or path, and nothing restricted or missing can be added.
-- Favourite albums, artists and podcasts, and playing a whole playlist, come with their library tables and the queue.
+- An artist or an album is explicit when all its tracks are, so one with a clean track stays listed. Playing a playlist queues its available tracks and podcast episodes and reports how many entries were skipped; films and episodes are not queued.
 
 ### Implemented watchlist (#103)
 

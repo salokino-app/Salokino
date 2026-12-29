@@ -4,6 +4,7 @@ export interface Album {
   id: number;
   title: string;
   artist: string;
+  artistId: number;
   year: number | null;
   coverKey: string | null;
   explicit: boolean;
@@ -20,6 +21,7 @@ export function albums(tracks: Track[]): Album[] {
         id: track.albumId,
         title: track.album,
         artist: track.albumArtist,
+        artistId: track.albumArtistId,
         year: track.year,
         coverKey: track.coverKey,
         explicit: false,
@@ -38,5 +40,9 @@ export function artists(tracks: Track[]) {
   const found = new Map<string, Album[]>();
   for (const album of albums(tracks))
     found.set(album.artist, [...(found.get(album.artist) ?? []), album]);
-  return [...found].map(([name, list]) => ({ name, albums: list }));
+  return [...found].map(([name, list]) => ({
+    name,
+    id: list[0].artistId,
+    albums: list,
+  }));
 }

@@ -8,6 +8,7 @@ export interface Track {
   albumId: number;
   album: string;
   albumArtist: string;
+  albumArtistId: number;
   year: number | null;
   disc: number;
   number: number | null;

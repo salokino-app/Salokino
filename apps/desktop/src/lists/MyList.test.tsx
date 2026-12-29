@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as api from '../api/lists';
 import { NavScreen } from '../nav/NavScreen';
@@ -88,9 +88,11 @@ it('reorders a playlist, plays an entry and goes back to the playlists', async (
     await screen.findByText('Sintel moved to position 2 of 2.'),
   ).toBeInTheDocument();
   expect(api.playlistMoveEntry).toHaveBeenCalledWith(1, 1, 1);
-  expect(
-    screen.getByRole('button', { name: 'Move Sintel down' }),
-  ).toHaveFocus();
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Move Sintel down' }),
+    ).toHaveFocus(),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Spring' }));
   expect(onPlay).toHaveBeenCalledWith({
     path: '/films/Spring.mp4',

@@ -12,6 +12,7 @@ import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
 import { MusicPage } from './music/MusicPage';
 import { MusicResults } from './music/MusicResults';
+import { EmptyHome } from './browse/EmptyHome';
 import { PodcastsPage } from './podcasts/PodcastsPage';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
@@ -346,14 +347,9 @@ function App({
                   <header className="preview">
                     {preview && <Artwork item={preview} />}
                     <div>
-                      <h1>
-                        {preview?.title ??
-                          (catalog
-                            ? 'Your library is empty'
-                            : 'Loading library…')}
-                      </h1>
                       {preview ? (
                         <>
+                          <h1>{preview.title}</h1>
                           <p>
                             {[preview.year, ...preview.genres]
                               .filter(Boolean)
@@ -361,17 +357,16 @@ function App({
                           </p>
                           <p>{preview.summary}</p>
                         </>
+                      ) : catalog ? (
+                        <EmptyHome
+                          onAddSource={
+                            !catalog.error && profile?.role !== 'viewer'
+                              ? () => setSettings(true)
+                              : undefined
+                          }
+                        />
                       ) : (
-                        catalog &&
-                        !catalog.error &&
-                        profile?.role !== 'viewer' && (
-                          <button
-                            data-nav-id="add-source"
-                            onClick={() => setSettings(true)}
-                          >
-                            Add a source
-                          </button>
-                        )
+                        <h1>Loading library…</h1>
                       )}
                     </div>
                   </header>

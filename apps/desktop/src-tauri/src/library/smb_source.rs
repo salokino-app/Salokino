@@ -145,8 +145,7 @@ fn insert(
     Ok(id)
 }
 
-/// Adds an SMB share as a source and scans it in the background. Without a
-/// user name the share is opened as a guest.
+/// Adds an SMB share as a source and scans it in the background.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn library_add_smb_source<R: Runtime>(
@@ -167,13 +166,17 @@ pub async fn library_add_smb_source<R: Runtime>(
         library.authorize(&auth, Permission::ManageSources)?;
         let location = Location::share(&server, &share)?;
         let username = username.trim().to_owned();
-        let login = (!username.is_empty()).then(|| SourceCredential {
+        // The client library cannot complete a guest sign-in (ADR-005).
+        if username.is_empty() {
+            return Err("Enter a user name: guest access is not supported yet.".into());
+        }
+        let login = SourceCredential {
             username,
             password,
             domain: None,
-        });
+        };
         let conn = library.open()?;
-        let id = insert(&conn, &secrets, &name, &location, login.as_ref())?;
+        let id = insert(&conn, &secrets, &name, &location, Some(&login))?;
         start_scan(&app, &library, id, region)?;
         source_info(&library, &conn, id)
     })

@@ -66,4 +66,4 @@ The test share held a nested byte fixture and a 24-second H.264 MP4 generated fr
 * The application uses `smb` 0.12.3. In 0.12.1, the version of the spike, a directory listing can wait forever for a wakeup that was lost; 0.12.3 fixes it.
 * A connection or listing that fails for no identified reason is retried once: the client occasionally fails to verify the signature of an answer from a healthy server.
 * The tests against Samba are ignored by default. Start the fixture of `scripts/demo-library/samba` (it comes with [#49](https://github.com/salokino-app/Salokino/issues/49)) on an empty folder, then run `SALOKINO_SMB_SERVER=127.0.0.1:1445 SALOKINO_SMB_DIR=<that folder> cargo test --lib smb_source -- --ignored`. ffmpeg is needed.
-* Guest access, domain accounts, Windows file servers, NAS devices and playback in the Windows build are unverified.
+* Guest access is refused when adding a share: smb 0.12.3 rejects the guest sign-in of Samba ("session setup succeeded before SSPI authentication completed"). Domain accounts, Windows file servers, NAS devices and playback in the Windows build are unverified.

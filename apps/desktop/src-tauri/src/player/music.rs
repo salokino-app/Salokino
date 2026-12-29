@@ -9,7 +9,7 @@ use tokio::sync::watch;
 
 use super::queue::{Entry, MediaKind, Repeat, Snapshot};
 use super::{PlayerState, playback::Playback, with_playback};
-use crate::library::{Library, music, watch as parental};
+use crate::library::{Library, music, podcasts, watch as parental};
 
 /// Emitted after every queue change; the interface reads `queue_state`.
 pub const QUEUE_CHANGED_EVENT: &str = "queue-changed";
@@ -55,6 +55,13 @@ fn item(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> Result<Option<
                 allowed: parental::parental_control_allows_playback(profile, &location),
                 location,
             }
+        }),
+        MediaKind::PodcastEpisode => podcasts::episode(&conn, id)?.map(|episode| Item {
+            title: episode.title,
+            subtitle: episode.podcast,
+            available: episode.available,
+            allowed: parental::parental_control_allows_playback(profile, &episode.url),
+            location: episode.url,
         }),
     })
 }
@@ -106,7 +113,7 @@ impl Playback {
             .ok_or("This item is unavailable.")?;
         if self.has_video() {
             self.finish(app, lib, mpv)?;
-            self.publish(app, PlayerState::Returned("Playing music.".into()));
+            self.publish(app, PlayerState::Returned("Playing audio.".into()));
         }
         // Music never draws over the interface, even with embedded artwork.
         mpv.set_property("vid", "no").map_err(|e| e.to_string())?;

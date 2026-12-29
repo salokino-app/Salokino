@@ -36,6 +36,8 @@ rand = "0.10"
 zeroize = { version = "1", features = ["serde"] }
 lofty = "0.26.0"
 sha2 = "0.11.3"
+rss = { version = "2.1.2", default-features = false }
+chrono = { version = "0.4.46", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

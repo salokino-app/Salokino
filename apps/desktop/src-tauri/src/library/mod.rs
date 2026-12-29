@@ -8,6 +8,7 @@ mod filename;
 pub mod images;
 mod migrations;
 pub mod music;
+pub mod podcasts;
 mod scan;
 mod tmdb;
 pub mod watch;

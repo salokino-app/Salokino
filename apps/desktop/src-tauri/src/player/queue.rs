@@ -16,6 +16,7 @@ pub const MAX_ENTRIES: usize = 5000;
 #[serde(rename_all = "snake_case")]
 pub enum MediaKind {
     Track,
+    PodcastEpisode,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

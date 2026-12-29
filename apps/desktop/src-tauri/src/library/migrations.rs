@@ -250,6 +250,43 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM metadata_cache WHERE entity_kind = 'album' AND entity_id = old.id;
     END;
     ",
+    // Version 8: podcast subscriptions (#80).
+    "
+    CREATE TABLE podcast (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        title           TEXT NOT NULL,
+        sort_title      TEXT NOT NULL,
+        feed_url        TEXT NOT NULL UNIQUE,
+        author          TEXT,
+        language        TEXT,
+        overview        TEXT,
+        is_explicit     INTEGER NOT NULL DEFAULT 0 CHECK (is_explicit IN (0, 1)),
+        cover_image_key TEXT REFERENCES image_cache(cache_key) ON DELETE SET NULL,
+        last_fetched_at TEXT,
+        last_error      TEXT,
+        added_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE TABLE podcast_episode (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        podcast_id     INTEGER NOT NULL REFERENCES podcast(id) ON DELETE CASCADE,
+        guid           TEXT NOT NULL,
+        title          TEXT NOT NULL,
+        sort_title     TEXT NOT NULL,
+        overview       TEXT,
+        published_at   TEXT,
+        duration_ms    INTEGER,
+        enclosure_url  TEXT NOT NULL,
+        episode_number INTEGER,
+        is_explicit    INTEGER NOT NULL DEFAULT 0 CHECK (is_explicit IN (0, 1)),
+        added_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (podcast_id, guid)
+    );
+    CREATE TRIGGER podcast_cache_delete AFTER DELETE ON podcast BEGIN
+        DELETE FROM metadata_cache WHERE entity_kind = 'podcast' AND entity_id = old.id;
+    END;
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -354,7 +391,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 7);
+        assert_eq!(version(conn), 8);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

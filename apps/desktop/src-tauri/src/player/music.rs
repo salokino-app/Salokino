@@ -305,8 +305,11 @@ pub fn queue_state(
     view(&library, feed.0.borrow().clone())
 }
 
+// The commands that publish run off the main thread: an event emitted there
+// overtakes those the player thread has queued, leaving a stale queue shown.
+
 /// Replaces the queue with `media_ids` and plays the one at `start`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_play_items(
     app: AppHandle,
     media_kind: MediaKind,
@@ -420,19 +423,19 @@ fn play(app: &AppHandle, selection: Selection) -> Result<Selection, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_play_playlist(app: AppHandle, playlist_id: i64) -> Result<Selection, String> {
     let selection = playlist_items(&app.state::<Library>(), playlist_id)?;
     play(&app, selection)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_play_media(app: AppHandle, media: media::MediaRef) -> Result<Selection, String> {
     let selection = media_items(&app.state::<Library>(), media)?;
     play(&app, selection)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_add(app: AppHandle, media_kind: MediaKind, media_id: i64) -> Result<(), String> {
     with_playback(&app, |p, lib, _| {
         check_visible(lib, media_kind, media_id)?;
@@ -458,7 +461,7 @@ pub(crate) fn start(app: &AppHandle) -> Result<bool, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_start(app: AppHandle) -> Result<(), String> {
     if start(&app)? {
         Ok(())
@@ -467,12 +470,12 @@ pub fn queue_start(app: AppHandle) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_next_item(app: AppHandle) -> Result<(), String> {
     with_playback(&app, |p, lib, mpv| p.queue_next(&app, lib, mpv, false))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_previous_item(app: AppHandle) -> Result<(), String> {
     with_playback(&app, |p, lib, mpv| p.queue_previous(&app, lib, mpv))
 }
@@ -488,7 +491,7 @@ fn edit(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_move(app: AppHandle, entry_id: String, position: usize) -> Result<(), String> {
     edit(&app, |p| {
         p.queue
@@ -497,14 +500,14 @@ pub fn queue_move(app: AppHandle, entry_id: String, position: usize) -> Result<(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_remove(app: AppHandle, entry_id: String) -> Result<(), String> {
     edit(&app, |p| {
         p.queue.remove(&entry_id).map_err(|e| e.to_string())
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_set_shuffle(app: AppHandle, shuffle: bool) -> Result<(), String> {
     edit(&app, |p| {
         p.queue.set_shuffle(shuffle);
@@ -512,7 +515,7 @@ pub fn queue_set_shuffle(app: AppHandle, shuffle: bool) -> Result<(), String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn queue_set_repeat(app: AppHandle, repeat: Repeat) -> Result<(), String> {
     edit(&app, |p| {
         p.queue.set_repeat(repeat);

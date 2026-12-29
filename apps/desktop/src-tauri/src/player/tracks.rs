@@ -64,6 +64,9 @@ pub struct RawTrack {
     pub lang: Option<String>,
     pub title: Option<String>,
     pub selected: bool,
+    /// Container flags: audio description, and subtitles for the hard of hearing.
+    pub visual_impaired: bool,
+    pub hearing_impaired: bool,
 }
 
 /// Builds the ready state from mpv's `track-list`. Video tracks are ignored.
@@ -122,7 +125,23 @@ fn label(track: &RawTrack, fallback: &str) -> String {
         .title
         .as_deref()
         .filter(|t| !t.is_empty() && Some(*t) != track.lang.as_deref());
-    if let Some(marker) = title.and_then(marker_of) {
+    if track.kind == "audio" && (track.visual_impaired || title.is_some_and(describes_audio)) {
+        // A title that only says "audio description" adds nothing to the marker.
+        let base = match (language, title.filter(|t| !describes_audio(t))) {
+            (Some(language), Some(title)) if !language.eq_ignore_ascii_case(title) => {
+                format!("{language} - {title}")
+            }
+            (Some(language), _) => language,
+            (None, Some(title)) => title.to_owned(),
+            (None, None) => format!("{fallback} {}", track.id),
+        };
+        return format!("{base} (audio description)");
+    }
+    let flag = (track.kind == "sub" && track.hearing_impaired).then_some("SDH");
+    if let Some(marker) = title
+        .and_then(marker_of)
+        .or(flag.filter(|_| title.is_none()))
+    {
         let base = language.unwrap_or_else(|| format!("{fallback} {}", track.id));
         return format!("{base} ({marker})");
     }
@@ -134,6 +153,24 @@ fn label(track: &RawTrack, fallback: &str) -> String {
         (None, Some(title)) => title.to_owned(),
         (None, None) => format!("{fallback} {}", track.id),
     }
+}
+
+/// Whether a track title announces an audio description, for files whose
+/// container does not flag it.
+fn describes_audio(title: &str) -> bool {
+    let lower = title.to_lowercase();
+    [
+        "audio description",
+        "audio-description",
+        "audiodescription",
+        "descriptive audio",
+        "visual impaired",
+        "visually impaired",
+    ]
+    .iter()
+    .any(|words| lower.contains(words))
+        // Upper case only: "ad" is a word of several languages.
+        || title.split(|c: char| !c.is_alphanumeric()).any(|word| word == "AD")
 }
 
 /// The marker a title stands for, if it is only that.
@@ -378,7 +415,46 @@ mod tests {
             lang: lang.map(Into::into),
             title: title.map(Into::into),
             selected,
+            ..RawTrack::default()
         }
+    }
+
+    #[test]
+    fn marks_audio_description_from_the_flag_or_the_title() {
+        let audio = |lang, title, visual_impaired| {
+            let track = RawTrack {
+                visual_impaired,
+                ..raw("audio", 2, lang, title, false)
+            };
+            label(&track, "Audio")
+        };
+        assert_eq!(audio(Some("en"), None, true), "English (audio description)");
+        assert_eq!(
+            audio(Some("fr"), Some("Audiodescription"), false),
+            "French (audio description)"
+        );
+        assert_eq!(
+            audio(Some("en"), Some("Stereo AD"), false),
+            "English (audio description)"
+        );
+        assert_eq!(audio(None, None, true), "Audio 2 (audio description)");
+        assert_eq!(
+            audio(None, Some("Descriptive audio"), false),
+            "Audio 2 (audio description)"
+        );
+        assert_eq!(
+            audio(Some("en"), Some("Ad lib mix"), false),
+            "English - Ad lib mix"
+        );
+    }
+
+    #[test]
+    fn marks_subtitles_for_the_hard_of_hearing_from_the_flag() {
+        let track = RawTrack {
+            hearing_impaired: true,
+            ..raw("sub", 1, Some("en"), None, false)
+        };
+        assert_eq!(label(&track, "Subtitles"), "English (SDH)");
     }
 
     #[test]

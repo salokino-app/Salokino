@@ -5,6 +5,7 @@
 #[cfg(target_os = "linux")]
 mod linux;
 mod playback;
+mod subtitles;
 mod tracks;
 
 use std::{
@@ -18,6 +19,7 @@ use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::Serialize;
+pub use subtitles::SubtitleStyle;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tracks::{LoadState, RawTrack, TrackKind, TrackStatus, Tracks};
 
@@ -327,14 +329,18 @@ fn read_tracks(mpv: &Mpv) -> Tracks {
     let raw: Vec<RawTrack> = (0..count)
         .filter_map(|i| {
             let field = |name: &str| mpv.get_property::<String>(&format!("track-list/{i}/{name}"));
+            let flag = |name: &str| {
+                mpv.get_property::<bool>(&format!("track-list/{i}/{name}"))
+                    .unwrap_or(false)
+            };
             Some(RawTrack {
                 kind: field("type").ok()?,
                 id: field("id").ok()?.parse().ok()?,
                 lang: field("lang").ok(),
                 title: field("title").ok(),
-                selected: mpv
-                    .get_property::<bool>(&format!("track-list/{i}/selected"))
-                    .unwrap_or(false),
+                selected: flag("selected"),
+                visual_impaired: flag("visual-impaired"),
+                hearing_impaired: flag("hearing-impaired"),
             })
         })
         .collect();
@@ -419,6 +425,57 @@ pub fn player_set_subtitle_track(
     };
     let id = tracks::resolve(&list, TrackKind::Subtitle, &track_id)?;
     with_mpv(&player, |mpv| mpv.set_property("sid", id))
+}
+
+/// The subtitle appearance of the profile and the offset of the current file.
+#[derive(Debug, Serialize)]
+pub struct SubtitleSettings {
+    #[serde(flatten)]
+    style: SubtitleStyle,
+    delay_ms: i64,
+}
+
+fn subtitle_settings(mpv: &Mpv, library: &Library) -> Result<SubtitleSettings, String> {
+    let delay: f64 = mpv.get_property("sub-delay").unwrap_or(0.0);
+    Ok(SubtitleSettings {
+        style: library.subtitle_style(library.active_profile())?,
+        delay_ms: (delay * 1000.0).round() as i64,
+    })
+}
+
+#[tauri::command]
+pub fn player_subtitle_settings(app: AppHandle) -> Result<SubtitleSettings, String> {
+    with_playback(&app, |_, library, mpv| subtitle_settings(mpv, library))
+}
+
+/// Saves the style for the active profile and applies it without reloading.
+#[tauri::command]
+pub fn player_set_subtitle_style(
+    app: AppHandle,
+    style: SubtitleStyle,
+) -> Result<SubtitleSettings, String> {
+    with_playback(&app, |_, library, mpv| {
+        library.save_subtitle_style(library.active_profile(), style)?;
+        style.apply(mpv)?;
+        subtitle_settings(mpv, library)
+    })
+}
+
+/// Shows subtitles later (positive) or earlier (negative) in the current file.
+#[tauri::command]
+pub fn player_set_subtitle_delay(
+    app: AppHandle,
+    delay_ms: i64,
+) -> Result<SubtitleSettings, String> {
+    if delay_ms.abs() > subtitles::MAX_DELAY_MS {
+        return Err("the subtitle offset is limited to one minute".into());
+    }
+    current_tracks_checked(&app.state::<Player>())?;
+    with_playback(&app, |_, library, mpv| {
+        mpv.set_property("sub-delay", delay_ms as f64 / 1000.0)
+            .map_err(|e| e.to_string())?;
+        subtitle_settings(mpv, library)
+    })
 }
 
 /// The tracks, refused while no file is loaded (`invalid_state` in the API).

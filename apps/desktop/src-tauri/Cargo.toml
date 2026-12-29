@@ -39,3 +39,4 @@ reqwest = { version = "0.13", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 wiremock = "0.6"
 tempfile = "3.27.0"
+png = "0.18.1"

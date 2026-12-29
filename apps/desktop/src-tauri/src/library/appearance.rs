@@ -4,7 +4,10 @@ use rusqlite::{OptionalExtension, params};
 use tauri::State;
 
 use super::{Library, blocking};
-use crate::theme::{BUNDLED, Selection, select};
+use crate::{
+    player::SubtitleStyle,
+    theme::{BUNDLED, Selection, select},
+};
 
 /// `app_setting` key of the theme of profiles without a preference.
 const DEFAULT_KEY: &str = "ui.default_theme";
@@ -15,6 +18,42 @@ pub struct ThemeView {
     preference: Option<String>,
     #[serde(flatten)]
     selection: Selection,
+}
+
+impl Library {
+    /// The subtitle appearance of a profile; the default until one is saved.
+    pub(crate) fn subtitle_style(&self, profile: i64) -> Result<SubtitleStyle, String> {
+        let saved: Option<String> = self
+            .open()?
+            .query_row(
+                "SELECT subtitle_style FROM playback_profile WHERE id = ?1",
+                [profile],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .flatten();
+        // A value written by another version falls back to the default.
+        Ok(saved
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default())
+    }
+
+    pub(crate) fn save_subtitle_style(
+        &self,
+        profile: i64,
+        style: SubtitleStyle,
+    ) -> Result<(), String> {
+        let json = serde_json::to_string(&style).map_err(|e| e.to_string())?;
+        self.open()?
+            .execute(
+                "INSERT INTO playback_profile (id, subtitle_style) VALUES (?1, ?2)
+                 ON CONFLICT (id) DO UPDATE SET subtitle_style = excluded.subtitle_style",
+                params![profile, json],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 fn view(library: &Library, profile: i64) -> Result<ThemeView, String> {
@@ -113,5 +152,23 @@ mod tests {
         set(&restarted, 1, Some("dark")).unwrap();
         assert_eq!(current(view(&restarted, 1).unwrap()), "dark");
         assert_eq!(current(set(&restarted, 1, None).unwrap()), "light");
+    }
+
+    #[test]
+    fn keeps_the_subtitle_style_of_each_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let style: SubtitleStyle =
+            serde_json::from_str(r#"{"size":"large","color":"cyan","background":"black"}"#)
+                .unwrap();
+        Library::new(db.clone())
+            .save_subtitle_style(1, style)
+            .unwrap();
+        let restarted = Library::new(db);
+        assert_eq!(restarted.subtitle_style(1).unwrap(), style);
+        assert_eq!(
+            restarted.subtitle_style(2).unwrap(),
+            SubtitleStyle::default()
+        );
     }
 }

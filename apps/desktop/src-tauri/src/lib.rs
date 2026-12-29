@@ -35,6 +35,9 @@ pub fn run() {
             player::player_tracks,
             player::player_set_audio_track,
             player::player_set_subtitle_track,
+            player::player_subtitle_settings,
+            player::player_set_subtitle_style,
+            player::player_set_subtitle_delay,
             speech::announce,
         ])
         .setup(|app| {

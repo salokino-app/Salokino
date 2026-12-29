@@ -1,0 +1,12 @@
+name: salokino-samba
+services:
+  samba:
+    build: .
+    init: true
+    ports:
+      - '127.0.0.1:${SALOKINO_SMB_PORT:-1445}:445'
+    volumes:
+      - type: bind
+        source: ${SALOKINO_DEMO_DIR:?set SALOKINO_DEMO_DIR to the demo library folder}
+        target: /share
+        read_only: true

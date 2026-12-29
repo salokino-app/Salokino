@@ -5,7 +5,9 @@
 pub mod browse;
 pub mod credentials;
 mod filename;
+pub mod images;
 mod migrations;
+pub mod music;
 mod scan;
 mod tmdb;
 pub mod watch;
@@ -40,6 +42,7 @@ pub struct Library {
     scanning: Arc<Mutex<HashSet<i64>>>,
     pub(crate) profile: ActiveProfile,
     recognition: Option<Arc<Mutex<tmdb::Client>>>,
+    music: Option<Arc<Mutex<music::enrich::Client>>>,
 }
 
 /// Marks a source as being scanned until dropped, even if the scan panics.
@@ -60,6 +63,7 @@ impl Library {
             db_path: Arc::new(db_path),
             profile: ActiveProfile::default(),
             recognition: tmdb::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
+            music: music::enrich::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             scanning: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -237,7 +241,7 @@ fn start_scan(
         });
         let result = catch_unwind(AssertUnwindSafe(|| {
             library.open().and_then(|mut conn| {
-                scan::scan_source(&mut conn, source_id, &mut |scanned| {
+                let report = scan::scan_source(&mut conn, source_id, &mut |scanned| {
                     emit(ScanEvent {
                         source_id,
                         state: "progress",
@@ -245,7 +249,9 @@ fn start_scan(
                         report: None,
                         message: None,
                     });
-                })
+                })?;
+                music::index_source(&library, source_id)?;
+                Ok(report)
             })
         }))
         .unwrap_or_else(|_| Err("the scan stopped unexpectedly".into()));
@@ -284,6 +290,16 @@ fn start_scan(
                         "metadata error"
                     }
                 );
+            }
+            let _ = app.emit("library-metadata", source_id);
+        }
+        if succeeded && let Some(worker) = &library.music {
+            let mut client = worker.lock().unwrap_or_else(PoisonError::into_inner);
+            let result = library
+                .open()
+                .and_then(|conn| client.run(&conn, &images::dir(&library)));
+            if let Err(error) = result {
+                eprintln!("music enrichment interrupted for source {source_id}: {error}");
             }
             let _ = app.emit("library-metadata", source_id);
         }

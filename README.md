@@ -3,6 +3,7 @@
 A media centre for Linux and Windows, with an Android remote-control app. The product name is recorded in [PD-002](docs/project_decision/002-product-name-and-graphic-charter.md).
 
 * [Documentation](docs/README.md) — the source of truth, migrated from the project wiki.
+* [User guide](docs/guides/user-guide.md) — using the media centre and the phone remote, with [troubleshooting](docs/guides/troubleshooting.md).
 * [Contributing](CONTRIBUTING.md) — how to pick an issue and follow the team conventions.
 
 ## Quick start

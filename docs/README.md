@@ -35,6 +35,8 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 
 ## Guides
 
+* [User guide](guides/user-guide.md): desktop app and Android remote, with screenshots.
+* [Troubleshooting and FAQ](guides/troubleshooting.md): offline sources, credentials, providers, pairing, extensions.
 * [Write an extension](guides/extension-development.md): a complete example, from a clean checkout to an installed package.
 
 ## Design

@@ -3,6 +3,7 @@
 ## Unreleased
 
 * Fixed: the About text of the Android app no longer says that remote control is not available.
+* A user guide and a troubleshooting page cover the desktop app and the Android remote ([#98](https://github.com/salokino-app/salokino/issues/98)).
 * Fixed: on a system set to the C or POSIX locale, adding or rescanning a source did nothing.
 * Fixed: an episode started by autoplay now lists its audio and subtitle tracks and loads its subtitle files.
 * A guide and a tutorial extension show how to write, package and install an extension ([#99](https://github.com/salokino-app/salokino/issues/99)).

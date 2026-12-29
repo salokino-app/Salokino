@@ -4,6 +4,7 @@ import { DiscoveryScreen } from './discovery/DiscoveryScreen';
 import type { Tv } from './discovery/tv';
 import { PairedScreen } from './pairing/PairedScreen';
 import { PairingScreen } from './pairing/PairingScreen';
+import { RemoteScreen } from './remote/RemoteScreen';
 import { deletePairing, loadPairing, type Pairing } from './secureStorage';
 import { strings } from './strings';
 import { Button } from './ui/Button';
@@ -27,6 +28,12 @@ export default function App() {
     setPairing(null);
   };
 
+  const forget = () => {
+    deletePairing()
+      .then(forgotten)
+      .catch((reason: Error) => setError(reason.message));
+  };
+
   let content;
   if (error)
     content = (
@@ -34,36 +41,20 @@ export default function App() {
         <Text accessibilityRole="alert" style={styles.text}>
           {error}
         </Text>
-        <Button
-          title={strings.forgetTv}
-          onPress={() =>
-            void deletePairing()
-              .then(forgotten)
-              .catch((reason: Error) => setError(reason.message))
-          }
-        />
+        <Button title={strings.forgetTv} onPress={forget} />
       </View>
     );
   else if (pairing === undefined) content = null;
   else if (pairing)
     content = (
       <PairedScreen pairing={pairing} onForgotten={forgotten}>
-        {() => (
-          <View style={styles.content}>
-            <Text accessibilityRole="header" style={styles.heading}>
-              {pairing.tvName}
-            </Text>
-            <Text style={styles.text}>{strings.connected}</Text>
-            <Button
-              title={strings.forgetTv}
-              secondary
-              onPress={() =>
-                void deletePairing()
-                  .then(forgotten)
-                  .catch((reason: Error) => setError(reason.message))
-              }
-            />
-          </View>
+        {(found, lost) => (
+          <RemoteScreen
+            tv={found}
+            pairing={pairing}
+            onLost={lost}
+            onForget={forget}
+          />
         )}
       </PairedScreen>
     );

@@ -1,0 +1,352 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  Vibration,
+  View,
+} from 'react-native';
+import type { Endpoint } from '../pairing/tls';
+import { tls } from '../pairing/tls';
+import type { Pairing } from '../secureStorage';
+import { strings } from '../strings';
+import { colors, styles, TOUCH } from '../ui/theme';
+import { follow } from './live';
+import { time, type Track, type TvState } from './state';
+
+const VIBRATION_MS = 15;
+const VOLUME_STEP = 5;
+/** How often a held arrow repeats. Enter and Back never do. */
+export const REPEAT_MS = 200;
+
+/** A button of the remote: at least 48 dp, named, with a haptic tick. */
+function Key({
+  label,
+  text = label,
+  onPress,
+  disabled,
+  selected,
+  repeats,
+}: {
+  label: string;
+  text?: string;
+  onPress: () => void;
+  disabled?: boolean;
+  /** Set for the choices of a list. */
+  selected?: boolean;
+  repeats?: boolean;
+}) {
+  const repeat = useRef<ReturnType<typeof setInterval>>(undefined);
+  const stop = () => clearInterval(repeat.current);
+  useEffect(() => () => clearInterval(repeat.current), []);
+  const press = () => {
+    Vibration.vibrate(VIBRATION_MS);
+    onPress();
+  };
+  return (
+    <Pressable
+      accessibilityRole={selected === undefined ? 'button' : 'radio'}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, checked: selected }}
+      disabled={disabled}
+      onPress={press}
+      onLongPress={
+        repeats
+          ? () => {
+              press();
+              repeat.current = setInterval(press, REPEAT_MS);
+            }
+          : undefined
+      }
+      onPressOut={stop}
+      style={[
+        styles.button,
+        styles.secondary,
+        remote.key,
+        disabled && styles.disabled,
+      ]}
+    >
+      <Text style={[styles.buttonText, styles.secondaryText]}>
+        {selected ? `✓ ${text}` : text}
+      </Text>
+    </Pressable>
+  );
+}
+
+function TrackList({
+  title,
+  tracks,
+  selected,
+  off,
+  onSelect,
+}: {
+  title: string;
+  tracks: Track[];
+  selected: string | null;
+  /** Offers to turn the list off. */
+  off?: boolean;
+  onSelect: (id: string | null) => void;
+}) {
+  const choices: { id: string | null; label: string }[] = off
+    ? [{ id: null, label: strings.off }, ...tracks]
+    : tracks;
+  return (
+    <View accessibilityRole="radiogroup" style={remote.group}>
+      <Text accessibilityRole="header" style={styles.text}>
+        {title}
+      </Text>
+      {choices.map(track => (
+        <Key
+          key={track.id ?? 'off'}
+          label={`${title}: ${track.label}`}
+          text={track.label}
+          selected={track.id === selected}
+          onPress={() => onSelect(track.id)}
+        />
+      ))}
+    </View>
+  );
+}
+
+export function RemoteScreen({
+  tv,
+  pairing,
+  onLost,
+  onForget,
+}: {
+  tv: Endpoint;
+  pairing: Pairing;
+  /** The connection cannot be restored here: search for the TV again. */
+  onLost: () => void;
+  onForget: () => void;
+}) {
+  const [state, setState] = useState<TvState | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [error, setError] = useState('');
+  const lost = useRef(onLost);
+  useEffect(() => {
+    lost.current = onLost;
+  }, [onLost]);
+
+  useEffect(
+    () =>
+      follow(tv, pairing, {
+        onState: next => {
+          setState(next);
+          setConnected(true);
+        },
+        onReconnecting: () => setConnected(false),
+        onLost: () => lost.current(),
+      }),
+    [tv, pairing],
+  );
+
+  const send = useCallback(
+    async (method: string, path: string, body?: object) => {
+      setError('');
+      try {
+        const response = await tls.request(
+          tv,
+          pairing.certificateFingerprint,
+          method,
+          '/api/v1' + path,
+          pairing.deviceToken,
+          body ? JSON.stringify(body) : null,
+        );
+        if (response.status === 401) lost.current();
+        else if (response.status >= 400) {
+          setError(
+            JSON.parse(response.body)?.error?.message ?? strings.commandFailed,
+          );
+        }
+      } catch {
+        setError(strings.commandFailed);
+      }
+    },
+    [tv, pairing],
+  );
+
+  const playback = state?.playback;
+  const progress = state?.progress;
+  const loaded = !!playback && playback.state !== 'idle';
+  const duration = progress?.duration_ms ?? null;
+  const position = progress?.position_ms ?? 0;
+  const seek = (delta: number) =>
+    send('PUT', '/playback/position', {
+      position_ms: Math.round(
+        Math.min(Math.max(position + delta, 0), duration ?? position + delta),
+      ),
+    });
+  const volume = (delta: number) =>
+    send('PUT', '/volume', {
+      volume: Math.min(Math.max((playback?.volume ?? 0) + delta, 0), 100),
+    });
+  const arrow = (key: 'up' | 'down' | 'left' | 'right', symbol: string) => (
+    <Key
+      label={strings.keys[key]}
+      text={symbol}
+      repeats
+      disabled={!connected}
+      onPress={() => void send('POST', '/navigation', { key })}
+    />
+  );
+  const press = (key: 'enter' | 'back') => (
+    <Key
+      label={strings.keys[key]}
+      disabled={!connected}
+      onPress={() => void send('POST', '/navigation', { key })}
+    />
+  );
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text accessibilityRole="header" style={styles.heading}>
+        {pairing.tvName}
+      </Text>
+      <Text accessibilityLiveRegion="polite" style={styles.muted}>
+        {connected ? strings.connected : strings.reconnecting}
+      </Text>
+      {error !== '' && (
+        <Text accessibilityRole="alert" style={styles.text}>
+          {error}
+        </Text>
+      )}
+
+      <View style={styles.card}>
+        <Text accessibilityLiveRegion="polite" style={styles.text}>
+          {state?.media?.title ?? strings.nothingPlaying}
+        </Text>
+        {loaded && (
+          <>
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>
+              {strings.playbackState[playback.state]}
+            </Text>
+            <View
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel={strings.progress}
+              accessibilityValue={{
+                text: duration
+                  ? strings.positionOf(time(position), time(duration))
+                  : time(position),
+              }}
+            >
+              {duration !== null && (
+                <View style={remote.bar}>
+                  <View
+                    style={[
+                      remote.filled,
+                      {
+                        width: `${Math.min(100, (100 * position) / duration)}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              )}
+              <Text style={styles.muted}>
+                {time(position)}
+                {duration !== null && ` / ${time(duration)}`}
+              </Text>
+            </View>
+          </>
+        )}
+      </View>
+
+      <View style={remote.row}>
+        <Key
+          label={strings.back10}
+          text="−10 s"
+          disabled={!connected || !loaded}
+          onPress={() => void seek(-10_000)}
+        />
+        <Key
+          label={playback?.state === 'playing' ? strings.pause : strings.play}
+          disabled={!connected || !loaded}
+          onPress={() =>
+            void send(
+              'POST',
+              playback?.state === 'playing'
+                ? '/playback/pause'
+                : '/playback/play',
+            )
+          }
+        />
+        <Key
+          label={strings.forward10}
+          text="+10 s"
+          disabled={!connected || !loaded}
+          onPress={() => void seek(10_000)}
+        />
+      </View>
+      <View style={remote.row}>
+        <Key
+          label={strings.volumeDown}
+          text="−"
+          disabled={!connected}
+          onPress={() => void volume(-VOLUME_STEP)}
+        />
+        <Text accessibilityLiveRegion="polite" style={styles.text}>
+          {strings.volume(playback?.volume)}
+        </Text>
+        <Key
+          label={strings.volumeUp}
+          text="+"
+          disabled={!connected}
+          onPress={() => void volume(VOLUME_STEP)}
+        />
+      </View>
+
+      <View style={remote.row}>{arrow('up', '▲')}</View>
+      <View style={remote.row}>
+        {arrow('left', '◀')}
+        {press('enter')}
+        {arrow('right', '▶')}
+      </View>
+      <View style={remote.row}>{arrow('down', '▼')}</View>
+      <View style={remote.row}>{press('back')}</View>
+
+      {state?.tracks.status === 'ready' && (
+        <>
+          {state.tracks.audio_tracks.length > 0 && (
+            <TrackList
+              title={strings.audio}
+              tracks={state.tracks.audio_tracks}
+              selected={state.tracks.audio_track_id}
+              onSelect={id =>
+                void send('PUT', '/playback/audio-track', { track_id: id })
+              }
+            />
+          )}
+          {state.tracks.subtitle_tracks.length > 0 && (
+            <TrackList
+              title={strings.subtitles}
+              tracks={state.tracks.subtitle_tracks}
+              selected={state.tracks.subtitle_track_id}
+              off
+              onSelect={id =>
+                void send('PUT', '/playback/subtitle-track', { track_id: id })
+              }
+            />
+          )}
+        </>
+      )}
+
+      <Key label={strings.forgetTv} onPress={onForget} />
+    </ScrollView>
+  );
+}
+
+const remote = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+  },
+  group: { gap: 8 },
+  key: { minWidth: TOUCH * 1.5 },
+  bar: { height: 4, backgroundColor: colors.background, marginVertical: 8 },
+  filled: { height: 4, backgroundColor: colors.accent },
+});

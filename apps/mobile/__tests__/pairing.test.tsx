@@ -11,6 +11,7 @@ jest.mock('../src/discovery/nsd', () => ({ discover: jest.fn() }));
 jest.mock('../src/pairing/tls', () => ({
   ...jest.requireActual('../src/pairing/tls'),
   tls: { probe: jest.fn(), request: jest.fn(), scanQr: jest.fn() },
+  openEvents: jest.fn(() => () => {}),
 }));
 
 const fingerprint = 'ab'.repeat(32);
@@ -91,7 +92,7 @@ test('pairs from the QR code, pinned to its fingerprint, and saves it', async ()
     expect.objectContaining({ platform: 'android', qr_secret: secret }),
   );
   expect(await loadPairing()).toEqual(stored);
-  expect(screen.getByText('Connected.')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Up' })).toBeOnTheScreen();
 });
 
 test('types the code after comparing the fingerprint, and recovers', async () => {

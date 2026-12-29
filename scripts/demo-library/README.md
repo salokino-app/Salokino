@@ -1,8 +1,91 @@
 # Demo library manifest
 
-[`manifest.json`](manifest.json) is the input for [demo setup (#49)](https://github.com/salokino-app/Salokino/issues/49). [PD-006](../../docs/project_decision/006-demo-library.md) records how the media were selected.
+[`manifest.json`](manifest.json) is the input for the [demo setup scripts](#set-up-the-demo-library). [PD-006](../../docs/project_decision/006-demo-library.md) records how the media were selected.
 
 The 70 primary downloads total 2,093,253,431 bytes (about 2.09 GB).
+
+## Set up the demo library
+
+Run one command from the repository root.
+
+| Shell | Command |
+| --- | --- |
+| Bash (Ubuntu) | `scripts/demo-setup.sh` |
+| PowerShell (Windows 11) | `powershell -ExecutionPolicy Bypass -File scripts/demo-setup.ps1` |
+
+The library goes to `salokino-demo` in your videos folder; pass another folder as the last argument.
+Both scripts need curl; the Bash script also needs Python 3. ffmpeg builds the Deadline fixture and
+the test files. Without it the Deadline film is reported as failed and no test files are generated.
+
+| Option (Bash / PowerShell) | Effect |
+| --- | --- |
+| `--offline` / `-Offline` | No download: small synthetic media under the same names (needs ffmpeg). |
+| `--verify` / `-Verify` | Changes nothing: checks the installed files and the media counts. |
+| `--no-tests` / `-NoTests` | Skips the generated files in `tests/`. |
+
+Each download is checked against its byte count and SHA-256 before it is installed. Running the
+command again keeps what is already there and fetches what is missing. Interrupted, wrong or failed
+downloads are never installed; they are listed at the end with their URL, and the exit status is 1.
+The scripts delete nothing and never overwrite a file they did not write: such a file at an install
+path is reported, so move it away and run again.
+
+The last lines give the media counts. A complete library has:
+
+| Kind | Count |
+| --- | --- |
+| `film` | 10/10 |
+| `series-episode` | 3/3 |
+| `music-track` | 50/50 |
+| `podcast-episode` | 3/3 |
+
+To test the scripts without internet access, run `python3 scripts/demo-library/test-setup.py`
+(Bash) or `python3 scripts/demo-library/test-setup.py pwsh` (PowerShell). It needs ffmpeg and curl.
+
+## Malformed and ambiguous names
+
+With ffmpeg, `tests/names/` receives one short synthetic video for each line of
+[`odd-names.tsv`](odd-names.tsv). The expected results follow the file-name rules of the library
+scanner, which is not part of the `main` branch yet. Any TMDB match comes on top of these rules.
+
+| File | Expected recognition | Correction |
+| --- | --- | --- |
+| `Big.Buck.Bunny.2008.1080p.mp4` | Unidentified (the year has no parentheses) | Assign *Big Buck Bunny* (2008). |
+| `VID_20240101_123456.mp4` | Unidentified | None: a camera file. |
+| `1920x1080 demo.mp4` | Unidentified; the resolution is not read as season and episode | None. |
+| `Sintel (2010 (2).mp4` | Unidentified (unbalanced parentheses) | Assign *Sintel* (2010). |
+| `(2020).mp4` | Unidentified (no title) | Assign *Coffee Run* (2020). |
+| `Spring (2019) (copy).mp4` | Film *Spring* (2019) | None; a copy of a film. |
+| `Caminandes - 1x02 - again.mp4` | *Caminandes*, season 1, episode 2 | None; a second file for one episode. |
+| `Caminandes S01E04-E05.mp4` | *Caminandes*, season 1, episode 4 only | The second episode number is not read. |
+
+## Network share failures
+
+[`samba/`](samba/) runs a Samba server with Docker that shares an installed library read-only, to
+exercise the failure cases of [ADR-020](../../docs/adr/020-network-share-discovery-and-failures.md).
+The app cannot open network shares yet.
+
+Share `demo`, user `demo`, password `demo-password`, SMB2 or later, on `127.0.0.1` port 1445
+(change it with `SALOKINO_SMB_PORT`). This is a throwaway account for local tests.
+
+Set `SALOKINO_DEMO_DIR` to the library folder, then start the server from
+`scripts/demo-library/samba`:
+
+```sh
+export SALOKINO_DEMO_DIR="$HOME/Videos/salokino-demo"   # PowerShell: $env:SALOKINO_DEMO_DIR = "$HOME\Videos\salokino-demo"
+docker compose up -d --build
+```
+
+The commands below work in Bash and PowerShell.
+
+| Scenario | Command | Expected failure | Restore |
+| --- | --- | --- | --- |
+| Server hangs | `docker compose pause samba` | No answer: the connection or read times out. | `docker compose unpause samba` |
+| Disconnect | `docker compose stop samba` | Connection refused or lost: source offline. | `docker compose start samba` |
+| Refused credentials | `docker compose exec samba sh -c "printf 'other\nother\n' \| smbpasswd -s demo"` | `STATUS_LOGON_FAILURE` with the password above. | `docker compose up -d --force-recreate` |
+| Removed share | `docker compose exec samba sh -c "sed -i 's/^\[demo\]/[gone]/' /etc/samba/smb.conf && smbcontrol all reload-config && smbcontrol smbd close-share demo"` | `STATUS_BAD_NETWORK_NAME` | `docker compose up -d --force-recreate` |
+| Moved file | Rename a file in the library folder. | The file is missing at the next read or scan. | Rename it back. |
+
+`docker compose down` removes the server. The image is built from `ubuntu:24.04`.
 
 ## Manifest version 1
 

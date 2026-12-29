@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* One Bash or PowerShell command installs the licensed demo library, with checksum verification. ([#49](https://github.com/salokino-app/Salokino/issues/49))
+
 ## Maintaining release notes
 
 * In the pull request that introduces a user-facing change, add a short entry under **Unreleased**. Describe what changed for users and link to the pull request or issue.

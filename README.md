@@ -38,11 +38,24 @@ Keep the checkout on a local disk. Cloud-synced folders such as Google Drive, On
 | Prerequisites | The bootstrap script checks tool versions and native packages and installs missing prerequisites unless skipped. Android tools are included by default; `--skip-android` (`-SkipAndroid`) skips them. | Bootstrap output, `Prerequisites` duration |
 | Dependency setup | `pnpm install --frozen-lockfile` and `cargo fetch --locked`. | Bootstrap output, `JavaScript dependencies` and `Rust dependencies` durations |
 | Build | The Rust/Tauri backend and desktop frontend are compiled. | `package` job in [desktop.yml](.github/workflows/desktop.yml) |
-| Demo download | The licensed demo library is downloaded outside version control. | [#49](https://github.com/salokino-app/Salokino/issues/49) |
+| Demo download | The licensed demo library is downloaded outside version control: [set up the demo library](#demo-library). | Demo script output |
 | Launch | The desktop app or the mobile app starts against Metro. | Manual, with the commands below |
 | Tests | Root or individual suites run. | `pnpm test` or the individual commands below |
 
 [PD-004](docs/project_decision/004-contributor-onboarding-15-minutes.md) defines a 15-minute hands-on target for prerequisites, demo download, launch and tests; compile time is counted separately, and the target is not yet validated end to end.
+
+## Demo library
+
+One command downloads about 2.1 GB of freely licensed films, series, music and podcasts, checks
+each file and writes it to `salokino-demo` in your videos folder:
+
+```sh
+scripts/demo-setup.sh                                            # Bash
+powershell -ExecutionPolicy Bypass -File scripts/demo-setup.ps1  # PowerShell
+```
+
+See the [demo library guide](scripts/demo-library/README.md) for requirements, offline and verify
+options, test files and the network-share failure fixture.
 
 ## Run all tests
 

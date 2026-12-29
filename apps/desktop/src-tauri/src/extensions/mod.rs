@@ -5,6 +5,7 @@
 pub mod adapters;
 pub mod commands;
 mod events;
+mod series;
 mod view;
 
 use std::{
@@ -27,6 +28,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{library::Library, player::Current};
 use adapters::{AppPlayer, Playback, Player, Profiles};
+pub use series::SeriesAnswer;
 pub use view::{CatalogItem, Installed, Preview, Source, Widget};
 
 /// Emitted when an extension is installed, changed or stopped; the payload is a

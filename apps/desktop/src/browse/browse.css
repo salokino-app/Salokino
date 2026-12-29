@@ -238,3 +238,9 @@
 .source-items img {
   max-width: 12em;
 }
+.series-information p {
+  max-width: 70ch;
+}
+.series-information img {
+  max-width: 10em;
+}

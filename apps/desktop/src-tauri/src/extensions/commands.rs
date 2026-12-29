@@ -5,7 +5,9 @@ use media_core::extensions::{Attribution, SourcePage};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Runtime, State};
 
-use super::{CHANGED_EVENT, CatalogItem, Extensions, Installed, Preview, Source, Widget};
+use super::{
+    CHANGED_EVENT, CatalogItem, Extensions, Installed, Preview, SeriesAnswer, Source, Widget,
+};
 use crate::{
     auth::{Auth, Permission},
     library::Library,
@@ -233,6 +235,16 @@ pub async fn extension_source_play(
 /// What an item of a source is called in progress and history.
 fn remote_key(id: &str, item: &str) -> String {
     format!("extension:{id}/{item}")
+}
+
+#[tauri::command]
+pub async fn extension_series_info(
+    library: State<'_, Library>,
+    extensions: State<'_, Extensions>,
+    path: String,
+) -> Result<SeriesAnswer, String> {
+    require_profile(&library)?;
+    run(&extensions, move |e| e.series_info(&path)).await
 }
 
 #[tauri::command]

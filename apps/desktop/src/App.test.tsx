@@ -51,6 +51,7 @@ vi.mock('./api/theme', () => ({
 vi.mock('./api/extensions', () => ({
   extensionWidgets: vi.fn(async () => []),
   extensionSources: vi.fn(async () => []),
+  extensionSeriesInfo: vi.fn(async () => ({ info: null, error: null })),
   onExtensionsChanged: vi.fn(async () => () => {}),
   onWidgetsChanged: vi.fn(async () => () => {}),
 }));

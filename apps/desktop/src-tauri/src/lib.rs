@@ -58,6 +58,7 @@ pub fn run() {
             extensions::commands::extension_widgets,
             extensions::commands::extension_widget_action,
             extensions::commands::extension_artwork,
+            extensions::commands::extension_series_info,
             extensions::commands::extension_sources,
             extensions::commands::extension_source_list,
             extensions::commands::extension_source_play,

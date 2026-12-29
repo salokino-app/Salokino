@@ -217,6 +217,16 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (extension_id, permission, scope)
     );
     ",
+    // Version 12: answers of the information provider (#91), kept apart from
+    // the library's metadata. `payload` is empty when nothing matched.
+    "
+    CREATE TABLE extension_series (
+        series_key   TEXT PRIMARY KEY,
+        extension_id TEXT NOT NULL REFERENCES installed_extension(id) ON DELETE CASCADE,
+        payload      TEXT,
+        fetched_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -321,7 +331,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 11);
+        assert_eq!(version(conn), 12);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

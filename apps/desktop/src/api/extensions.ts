@@ -115,3 +115,21 @@ export const extensionSourcePlay = (id: string, item: string) =>
     id,
     item,
   });
+
+export interface SeriesInfo {
+  extension: string;
+  title: string;
+  summary: string | null;
+  artworkUrl: string | null;
+  cast: string[];
+  episodeTitle: string | null;
+  episodeSummary: string | null;
+  attribution: string;
+  attributionUrl: string | null;
+}
+
+export const extensionSeriesInfo = (path: string) =>
+  invoke<{ info: SeriesInfo | null; error: string | null }>(
+    'extension_series_info',
+    { path },
+  );

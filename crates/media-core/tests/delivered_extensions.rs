@@ -269,3 +269,97 @@ mod internet_archive {
         );
     }
 }
+
+mod tvmaze {
+    use super::*;
+    use wiremock::matchers::query_param;
+
+    const ID: &str = "org.salokino.tvmaze";
+    const HOSTS: [&str; 1] = ["api.tvmaze.com"];
+
+    fn synthetic_show() -> serde_json::Value {
+        json!({
+            "id": 7,
+            "url": "https://www.tvmaze.com/shows/7/synthetic",
+            "name": "Synthetic Show",
+            "premiered": "2013-05-01",
+            "summary": "<p>A <b>synthetic</b> series &amp; more.</p>",
+            "image": {"medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1.jpg"},
+            "_embedded": {
+                "cast": [{"person": {"name": "A. Actor"}, "character": {"name": "Hero"}}],
+                "episodes": [
+                    {"season": 1, "number": 1, "name": "Pilot", "summary": null,
+                     "airdate": "2013-05-01"},
+                    {"season": 1, "number": null, "name": "Special"},
+                ],
+            },
+        })
+    }
+
+    async fn search(host: &Host, query: &str, response: ResponseTemplate) {
+        Mock::given(method("GET"))
+            .and(path("/singlesearch/shows"))
+            .and(query_param("q", query))
+            .respond_with(response)
+            .mount(&host.server)
+            .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn matches_a_series_with_its_cast_episodes_and_credit() {
+        let host = install(ID, None, &HOSTS).await;
+        search(
+            &host,
+            "synthetic show",
+            ResponseTemplate::new(200).set_body_json(synthetic_show()),
+        )
+        .await;
+        let series = host
+            .runtime
+            .metadata_series(ID, "synthetic show", None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(series.title, "Synthetic Show");
+        assert_eq!(series.year, Some(2013));
+        assert_eq!(
+            series.summary.as_deref(),
+            Some("A synthetic series & more.")
+        );
+        assert_eq!(series.cast[0].character.as_deref(), Some("Hero"));
+        assert_eq!(series.episodes.len(), 1);
+        assert!(series.attribution.text.contains("CC BY-SA"));
+        assert_eq!(
+            series.attribution.url.as_deref(),
+            Some("https://www.tvmaze.com/shows/7/synthetic")
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn no_match_wrong_match_failure_and_denial() {
+        let host = install(ID, None, &HOSTS).await;
+        search(&host, "nothing", ResponseTemplate::new(404)).await;
+        search(
+            &host,
+            "other",
+            ResponseTemplate::new(200).set_body_json(synthetic_show()),
+        )
+        .await;
+        search(&host, "down", ResponseTemplate::new(500)).await;
+        for title in ["nothing", "other"] {
+            assert_eq!(
+                host.runtime.metadata_series(ID, title, None).unwrap(),
+                None,
+                "{title}"
+            );
+        }
+        assert_eq!(
+            error_code(host.runtime.metadata_series(ID, "down", None)),
+            ErrorCode::Unavailable
+        );
+        let denied = install(ID, Some(&[]), &HOSTS).await;
+        assert_eq!(
+            error_code(denied.runtime.metadata_series(ID, "nothing", None)),
+            ErrorCode::PermissionDenied
+        );
+    }
+}

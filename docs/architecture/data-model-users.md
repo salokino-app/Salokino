@@ -435,6 +435,10 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - A forgotten parental PIN can be replaced by an admin from an adult profile, not from the child profile itself.
 - Queues, downloads, the remote API, extensions and podcasts apply the rule as they land.
 
+### Implemented series information (#91)
+
+`extension_series` caches an information provider's answers: `series_key` (the title, lower case), `extension_id` (deleted with the extension), `payload` (the series as JSON; empty when nothing matched) and `fetched_at`.
+
 ## Indexes
 
 | Table            | Index                              | Used for                                    |

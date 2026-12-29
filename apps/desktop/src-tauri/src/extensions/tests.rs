@@ -339,3 +339,103 @@ fn playback_commands_reach_only_the_owner_session() {
     assert!(playback.stop(ADMIN, Some("4")).is_err());
     assert!(playback.stop(2, None).is_err());
 }
+
+/// A provider whose answer is `response`, whatever it is asked.
+fn provider(response: &str) -> Vec<u8> {
+    let data = response.replace('"', "\\\"");
+    wat::parse_str(format!(
+        r#"(module
+          (memory (export "memory") 2)
+          (data (i32.const 1024) "{data}")
+          (func (export "salokino_abi_version") (result i32) (i32.const 1))
+          (func (export "salokino_alloc") (param i32) (result i32) (i32.const 65536))
+          (func (export "salokino_call") (param $ptr i32) (param $len i32) (result i64)
+            (select (i64.const {}) (i64.const {})
+              (i32.eq (i32.load8_u (i32.add (local.get $ptr) (i32.const 7))) (i32.const 109))))
+          (data (i32.const 2048) "{}"))"#,
+        (1024u64 << 32) | response.len() as u64,
+        (2048u64 << 32) | r#"{"ok":null}"#.len() as u64,
+        r#"{"ok":null}"#.replace('"', "\\\""),
+    ))
+    .unwrap()
+}
+
+fn provider_package(version: &str, response: &str) -> Vec<u8> {
+    let manifest = json!({
+        "id": "org.example.series", "name": "Series", "version": version, "author": "A",
+        "description": "D", "type": "information-provider", "permissions": [], "entry": "a.wasm",
+    });
+    let module = provider(response);
+    let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in [
+        ("manifest.json", manifest.to_string().as_bytes()),
+        ("a.wasm", &module[..]),
+    ] {
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(bytes).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+#[test]
+fn series_information_is_cached_and_leaves_library_metadata_alone() {
+    let s = setup();
+    let films = s.dir.path().join("films");
+    fs::create_dir(&films).unwrap();
+    let episode = films.join("Caminandes.S01E02.mkv");
+    fs::write(&episode, "x").unwrap();
+    let conn = s.library.open().unwrap();
+    conn.execute(
+        "INSERT INTO source (name, path) VALUES ('a', ?1)",
+        [films.to_str()],
+    )
+    .unwrap();
+    conn.execute_batch(
+        "INSERT INTO media_file (source_id, path, kind, size_bytes, modified_at)
+         VALUES (1, 'Caminandes.S01E02.mkv', 'video', 1, 'x');
+         INSERT INTO media_metadata (file_id, tmdb_id, media_type, title, summary)
+         VALUES (1, 1, 'episode', 'Mine', 'My correction');",
+    )
+    .unwrap();
+    let path = episode.to_str().unwrap();
+    assert!(s.extensions.series_info(path).unwrap().info.is_none());
+
+    let answer = r#"{"ok":{"provider_id":"1","title":"Caminandes","summary":"Theirs","episodes":[{"season":1,"episode":2,"title":"Gran Dillama"}],"attribution":{"text":"Credit","url":"https://example.org/"}}}"#;
+    s.install(&provider_package("1.0.0", answer)).unwrap();
+    let info = s.extensions.series_info(path).unwrap().info.unwrap();
+    assert_eq!(info.summary.as_deref(), Some("Theirs"));
+    assert_eq!(info.episode_title.as_deref(), Some("Gran Dillama"));
+    let kept: (String, String) = conn
+        .query_row("SELECT title, summary FROM media_metadata", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(kept, ("Mine".into(), "My correction".into()));
+
+    // A failing provider keeps the earlier answer once it is stale.
+    let failing = r#"{"error":{"code":"unavailable","message":"down"}}"#;
+    s.install(&provider_package("2.0.0", failing)).unwrap();
+    conn.execute(
+        "UPDATE extension_series SET fetched_at = '2000-01-01T00:00:00Z'",
+        [],
+    )
+    .unwrap();
+    let stale = s.extensions.series_info(path).unwrap();
+    assert_eq!(stale.info.unwrap().summary.as_deref(), Some("Theirs"));
+    assert_eq!(
+        stale.error.unwrap(),
+        "The service of Series is unavailable."
+    );
+    assert!(
+        s.extensions
+            .series_info("/etc/Secret.S01E01.mkv")
+            .unwrap()
+            .info
+            .is_none()
+    );
+
+    s.extensions.uninstall("org.example.series").unwrap();
+    assert!(s.extensions.series_info(path).unwrap().info.is_none());
+}

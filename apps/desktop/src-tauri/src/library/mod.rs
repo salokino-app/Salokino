@@ -11,6 +11,7 @@ mod migrations;
 mod scan;
 mod tmdb;
 pub mod watch;
+pub(crate) use filename::{Name, parse as parse_name};
 
 use std::{
     collections::HashSet,

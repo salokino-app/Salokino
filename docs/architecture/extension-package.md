@@ -143,4 +143,4 @@ Use the extension’s display name for `{name}` and its newly installed version 
 | Uninstalled | An admin removes the extension. | `extensions.lifecycle.uninstalled` | Uninstalled {name}. |
 | Stopped after failure | The host disables the extension after consecutive failed calls reach the limit. | `extensions.lifecycle.stoppedAfterFailure` | {name} was disabled after repeated failures. You can keep using the media center. |
 
-The provisional limit is three consecutive failed calls, pending measurement. See [ADR-018](../adr/018-extension-system-design.md).
+The limit is three consecutive failed calls. See [ADR-018](../adr/018-extension-system-design.md).

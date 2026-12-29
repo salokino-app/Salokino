@@ -2,7 +2,7 @@
 
 [<-- Overview](overview.md)
 
-**Status:** Proposed; teammate approval pending through the [pull request review](../conventions/pull-requests.md).
+**Status:** Proposed; teammate approval pending through the [pull request review](../conventions/pull-requests.md). The host is the `extensions` module of `crates/media-core`; the application does not load extensions yet.
 
 This is the executable contract between the host and a guest module, ABI version 1. The [package format](extension-package.md) describes the ZIP around it. The [message schema](../../extensions/api/messages.schema.json) defines every request and result, and the [examples](../../extensions/api/examples/) are validated against it by the tests of `crates/media-core`.
 
@@ -46,7 +46,7 @@ Every call runs in a new instance, which is discarded afterwards. Nothing in gue
 | `playback.event` | Playback starts, pauses, resumes, stops or ends. | `playback.events` | `null` |
 | `timer.fired` | A timer set by the extension expires. | None | `null` |
 
-The lifecycle operations are optional: `unsupported` is a valid answer. They run for the profile of the admin who made the change.
+The lifecycle operations are optional: `unsupported` is a valid answer. They run for the active profile, that of the admin making the change.
 
 A provider only returns data. The host decides whether to use it, caches it, and never lets it replace a manual correction. `no match` (`null`) and errors leave existing metadata as it is.
 
@@ -100,7 +100,7 @@ Media and artwork URLs returned by a guest follow the same rules: the host fetch
 
 ## Timers
 
-A timer is the only way to run later. `timer.set` starts or replaces the timer `id` with a delay from 1 second to 24 hours; the host then sends `timer.fired` once. Timers belong to one extension and one profile and live in the host's memory. They are cancelled by profile selection, disabling, updating, uninstalling and quitting the application, so none survives a restart.
+A timer is the only way to run later. `timer.set` starts or replaces the timer `id` with a delay from 1 second to 24 hours; the host then sends `timer.fired` once. Timers belong to one extension and one profile and live in the host's memory. They are cancelled by profile selection, disabling, updating, changing settings, uninstalling and quitting the application, so none survives a restart.
 
 A timer grants nothing: what the guest does when it fires is checked like any other call. To stop only the playback that was running when the timer was set, keep its `session` (in the timer's `id` or in storage) and pass it to `playback.stop`.
 
@@ -130,7 +130,7 @@ A manifest may declare `settings`: each has a `key`, a `label`, a `type` (`boole
 | Timers | 8 | Per extension and profile. |
 | Failures | 3 | Consecutive failed calls. |
 
-The starting values come from [ADR-018](../adr/018-extension-system-design.md), where measurements are recorded.
+[ADR-018](../adr/018-extension-system-design.md) records the measurements behind these values.
 
 A call fails when the guest traps, exceeds its time or memory, or breaks the ABI (missing export, invalid address, response that does not match the schema). It does not fail because of an error response. A successful answer resets the failure count. At the limit the host disables the extension, cancels its timers and tells the user; the application keeps running. The host can also cancel a running call when the extension is disabled or removed.
 
@@ -201,6 +201,10 @@ cargo build --release --target wasm32-unknown-unknown
 ```
 
 Rename the `.wasm` file from `target/wasm32-unknown-unknown/release/` to the manifest's `entry` and zip it with `manifest.json`.
+
+## Testing a guest
+
+`media_core::extensions::Runtime` runs a guest without the application: implement the `Profiles`, `Library` and `Playback` traits with fakes, and provide a `Clock` to control timers. With the `test-support` feature, `Runtime::route_for_tests("api.tvmaze.com", address)` sends the requests for that host to a local mock server, after the usual grant checks. The feature must stay a development dependency.
 
 ## The delivered extensions
 

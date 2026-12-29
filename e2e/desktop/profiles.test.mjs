@@ -20,9 +20,10 @@ async function leaveKid(app, parental) {
   await app.press('Open');
 }
 
-async function myList(app) {
+/** The watchlist, read once `loaded` shows: it is fetched after the page. */
+async function myList(app, loaded) {
   await app.press('My list');
-  await app.see('Watchlist');
+  await app.see(loaded);
   return app.text();
 }
 
@@ -53,7 +54,7 @@ journey('profile restrictions', async ({ media, start, restart }) => {
   await app.press('Films');
   await app.see('Arrival');
   assert.doesNotMatch(await app.text(), /Paprika/);
-  assert.doesNotMatch(await myList(app), /Paprika/);
+  assert.doesNotMatch(await myList(app, 'Watchlist is empty.'), /Paprika/);
   await openFilm(app, 'Arrival');
   await app.press('Add to watchlist');
   await app.see('Remove from watchlist');
@@ -72,7 +73,6 @@ journey('profile restrictions', async ({ media, start, restart }) => {
   await app.type('Parental PIN', PARENTAL_PIN);
   await app.type('PIN', ADMIN_PIN);
   await app.press('Open');
-  const admin = await myList(app);
-  assert.match(admin, /Paprika/);
+  const admin = await myList(app, 'Paprika');
   assert.doesNotMatch(admin, /Arrival/);
 });

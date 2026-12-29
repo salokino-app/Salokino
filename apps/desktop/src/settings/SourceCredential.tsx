@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Announcer } from '../Announcer';
+import { libraryRetrySource } from '../api/health';
 import { sourceDeleteCredential, sourceSetCredential } from '../api/secrets';
 import type { Source } from '../api/library';
 import { FormDialog } from './FormDialog';
@@ -52,6 +53,7 @@ export function SourceCredential({
           onSubmit={async ([username, password, domain]) => {
             await sourceSetCredential(source.id, username, password, domain);
             done(`Login of ${source.name} replaced.`);
+            void libraryRetrySource(source.id).catch(console.error);
           }}
         />
       )}

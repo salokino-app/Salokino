@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* A source that cannot be reached is marked offline, login refused or share not found, with a Retry button; the library stays browsable, and playback that loses its share stops cleanly and returns to the library ([#59](https://github.com/salokino-app/Salokino/issues/59)).
 * SMB shares of a NAS, Windows computer or Samba server can be added as sources under Settings, typed in or picked from the servers found on the network, then scanned and played with seeking. The login is kept in the credential store ([#58](https://github.com/salokino-app/Salokino/issues/58)).
 * Profiles can be locked with a 4-digit PIN. Admins need it, and enter it again to reach the admin settings (sources, profiles, credential storage); a recovery code replaces a forgotten admin PIN ([#62](https://github.com/salokino-app/Salokino/issues/62)).
 * Household members have their own profile, chosen on a "Who's watching?" screen at launch and from the top bar; progress, history and the autoplay choice are separate for each. Existing playback data moves to "Profile 1", which you can rename under Settings ([#61](https://github.com/salokino-app/Salokino/issues/61)).

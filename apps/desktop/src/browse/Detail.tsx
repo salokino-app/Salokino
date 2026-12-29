@@ -1,11 +1,14 @@
 import type { BrowseItem } from '../api/browse';
+import type { SourceHealth } from '../api/health';
 import type { Progress } from '../api/watch';
 import { formatTime } from '../player/format';
 import { resumeSeconds } from './useWatch';
+import { SourceAlerts } from './SourceAlerts';
 import { Artwork } from './Tiles';
 
 export function Detail({
   item,
+  source,
   catalog,
   season,
   progress,
@@ -15,6 +18,7 @@ export function Detail({
   onBack,
 }: {
   item: BrowseItem;
+  source?: SourceHealth;
   catalog: BrowseItem[];
   season: number | null;
   progress: Map<string, Progress>;
@@ -89,6 +93,7 @@ export function Detail({
               {item.seriesId ? 'Play ' + name : 'Play'}
             </button>
           )}
+          {source && <SourceAlerts sources={[source]} />}
           {saved?.finished && <span>Watched</span>}
           {unavailable && <span>Source unavailable</span>}
           <button data-nav-id="back" onClick={onBack}>

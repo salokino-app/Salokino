@@ -10,6 +10,8 @@ import {
   type ScanEvent,
   type Source,
 } from '../api/library';
+import { STATE_LABEL } from '../api/health';
+import { useSourceStates } from '../browse/useSourceStates';
 import { SmbSource } from './SmbSource';
 import { SourceCredential } from './SourceCredential';
 
@@ -32,6 +34,7 @@ export function SourcesSettings() {
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
   const [error, setError] = useState('');
+  const health = useSourceStates();
   const [scans, setScans] = useState<Record<number, ScanEvent>>({});
 
   const refresh = useCallback(() => {
@@ -120,10 +123,14 @@ export function SourcesSettings() {
         {sources.map(source => {
           const scan = scans[source.id];
           const scanning = scan ? scan.state === 'progress' : source.scanning;
+          const state = health.get(source.id)?.state;
           return (
             <li key={source.id}>
               <strong>{source.name}</strong> {source.path} ({source.mediaCount}{' '}
               files)
+              {state && state !== 'online' && (
+                <span className="settings__error"> {STATE_LABEL[state]}</span>
+              )}
               <button
                 type="button"
                 disabled={scanning}

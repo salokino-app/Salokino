@@ -53,6 +53,12 @@ A rescan compares the folder with the `media_file` rows of the source: a new pat
 
 An SMB source stores `smb://server[:port]/share` as its path, never a user name or password; the login is a `source_credential` reference. Its files are listed over SMB2/3 with `/`-separated relative paths and go through the same add, update and remove rules as a folder. libmpv reads them through the `salokino-smb://` stream callbacks registered by `smb/stream.rs` ([ADR-005](../adr/005-network-media-source-protocol.md)). Subtitle files next to a video on a share are not loaded yet.
 
+## Source states (#59)
+
+`library/health.rs` keeps the state of each source in memory: `online`, `offline`, `refused` or `share-not-found`. They are checked at launch and after a scan; an offline source is tried again every 30 seconds and scanned when it is back. A refused login is only retried on request. `library_source_states`, `library_retry_source` and the `source-state` event carry them to the interface, without paths or logins. Playback from a source known to be unavailable is refused with its reason; a failure while reading from a share stops playback, keeps the position and returns to the library. A read is given 15 seconds, connecting 10. A file found to be moved or removed triggers a rescan of its source, which drops it from the library.
+
+The outage tests stop and pause the Samba container: add `SALOKINO_SMB_CONTAINER=<name>` to the variables of [ADR-005](../adr/005-network-media-source-protocol.md#implementation-58) and run `cargo test --lib smb_source -- --ignored --test-threads=1`.
+
 ## Profile playback (#74)
 
 One migration adds `watch_history` (one row per session) and `watch_progress` (latest position and status per profile and video). Times are UTC and positions are milliseconds. `playback_profile` holds the autoplay preference until #61 supplies the profile table. `playback_item` maps both indexed paths and loose videos to a stable integer. Its optional `file_id` references the scanner's row with cascading deletes. The temporary media kind is `video`.

@@ -105,6 +105,13 @@
   font-size: 0.85em;
   opacity: 0.85;
 }
+.poster-tile--dimmed .artwork {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.source-alert {
+  color: #ffd27f;
+}
 .artwork {
   display: grid;
   place-items: center;

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Announcer } from './Announcer';
 import { getAppInfo } from './api/app';
 import { onPlayerState, playerSnapshot } from './api/player';
+import { STATE_LABEL } from './api/health';
 import { onRecognition, type BrowseItem, type BrowseQuery } from './api/browse';
 import { onLibraryScan } from './api/library';
 import { Detail } from './browse/Detail';
 import { FilterBar, type Filters } from './browse/Filters';
 import { Artwork, seriesTiles, Tiles, type TileStatus } from './browse/Tiles';
+import { SourceAlerts } from './browse/SourceAlerts';
 import { useBrowse } from './browse/useBrowse';
+import { useSourceStates } from './browse/useSourceStates';
 import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
 import { NavScreen } from './nav/NavScreen';
@@ -55,6 +58,7 @@ function App({
   } | null>(null);
   const [notice, setNotice] = useState('');
   const watch = useWatch();
+  const sources = useSourceStates();
   const [previewId, setPreviewId] = useState<number>();
   const [text, setText] = useState('');
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
@@ -156,6 +160,9 @@ function App({
     const saved = related.flatMap(e => progress.get(e.path) ?? []);
     if (!series && saved[0]?.available === false)
       return { label: 'Source unavailable', disabled: true };
+    const state = sources.get(item.sourceId)?.state;
+    if (!series && state && state !== 'online')
+      return { label: STATE_LABEL[state], dimmed: true };
     if (saved.some(e => !e.finished)) return { label: 'Resume' };
     if (
       saved.length > 0 &&
@@ -297,6 +304,7 @@ function App({
         >
           {detail ? (
             <Detail
+              source={sources.get(detail.sourceId)}
               item={detail}
               catalog={items}
               season={season}
@@ -309,6 +317,7 @@ function App({
           ) : (
             <>
               {nav}
+              <SourceAlerts sources={[...sources.values()]} />
               {result?.error && (
                 <p role="alert">
                   Library error: {result.error}{' '}

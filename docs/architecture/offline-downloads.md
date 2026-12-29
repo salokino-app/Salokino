@@ -43,6 +43,8 @@ Code is in `apps/desktop/src-tauri/src/downloads`. Downloadable resources are fi
 - Parental rules are checked when a job is added, again when it starts, and at playback.
 - A profile plays its own complete copy in place of the original. Jobs interrupted by closing the app become `failed`; Retry starts them from the beginning.
 
-Not implemented: a "Downloaded" library filter, copying subtitle and lyrics sidecars, and pause/resume.
+The Films and Series "Downloaded" filter lists what `download_offline_videos` returns: the active profile's whole copies of titles it may still see.
+
+Not implemented: copying subtitle and lyrics sidecars, and pause/resume.
 
 Related decisions: [ADR-004](../adr/004-local-persistence.md), [ADR-005](../adr/005-network-media-source-protocol.md), [ADR-002](../adr/002-media-playback-engine.md).

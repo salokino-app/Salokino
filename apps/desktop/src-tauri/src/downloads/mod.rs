@@ -270,6 +270,23 @@ pub fn offline_copy(conn: &Connection, profile: i64, path: &str) -> Option<Strin
         .then_some(local)
 }
 
+/// The library paths of the videos `profile` can watch without their source:
+/// a whole copy of its own, for a title it may still see.
+pub fn offline_videos(conn: &Connection, profile: i64) -> Result<Vec<String>, String> {
+    let mut paths = Vec::new();
+    for job in list(conn, Some(profile))? {
+        // A restricted title is listed without its path.
+        if let Some(path) = job.path
+            && job.status == "complete"
+            && matches!(job.media_kind.as_str(), "film" | "episode")
+            && offline_copy(conn, profile, &path).is_some()
+        {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
+}
+
 impl Library {
     /// The active profile's complete copy of `path`.
     pub(crate) fn offline_copy(&self, path: &str) -> Option<String> {

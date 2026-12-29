@@ -65,7 +65,7 @@ The top bar holds **Home**, **Films**, **Series**, **Music**, **Podcasts**, **My
 
 ![Home screen: top bar, then a preview of the film The Quiet Atlas with its poster, year and summary.](images/home.png)
 
-**Films** and **Series** have filters: **Sort**, **Genre**, **Year**, **Show** (all, unwatched, watched, in progress) and **Source**. Enter opens a filter, the arrows pick a value. The **Downloaded** choice of Show lists nothing for now: find saved copies under Downloads.
+**Films** and **Series** have filters: **Sort**, **Genre**, **Year**, **Show** (all, unwatched, watched, in progress, downloaded) and **Source**. Enter opens a filter, the arrows pick a value. **Downloaded** keeps the titles with a finished copy of your profile.
 
 ![Films page with the filter buttons and a row of six posters, from The Quiet Atlas to Copper River.](images/films.png)
 

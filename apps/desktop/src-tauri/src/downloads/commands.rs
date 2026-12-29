@@ -72,6 +72,16 @@ pub async fn download_list(library: State<'_, Library>) -> Result<Overview, Stri
     .await
 }
 
+/// What the library's "Downloaded" filter shows for the active profile.
+#[tauri::command]
+pub async fn download_offline_videos(library: State<'_, Library>) -> Result<Vec<String>, String> {
+    let profile = active(&library)?;
+    blocking(&library, move |library| {
+        super::offline_videos(&library.open()?, profile)
+    })
+    .await
+}
+
 /// Every account's downloads and the settings, for the admin.
 #[tauri::command]
 pub async fn download_admin_list<R: Runtime>(

@@ -34,6 +34,9 @@ export interface Downloads {
 export const downloadAdd = (media: MediaRef) =>
   invoke<number>('download_add', { media });
 export const downloadList = () => invoke<Downloads>('download_list');
+/** Library paths of the videos with a copy the active profile may play. */
+export const downloadOfflineVideos = () =>
+  invoke<string[]>('download_offline_videos');
 export const downloadAdminList = () => invoke<Downloads>('download_admin_list');
 export const downloadSetSettings = (
   folder: string | null,

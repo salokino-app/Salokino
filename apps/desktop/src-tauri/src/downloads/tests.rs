@@ -338,6 +338,56 @@ fn parental_rules_apply_to_adding_and_listing() {
 }
 
 #[test]
+fn only_whole_allowed_copies_of_videos_count_as_downloaded() {
+    let rt = runtime();
+    let fx = Fixture::new(&rt);
+    let conn = fx.conn();
+    conn.execute(
+        "INSERT INTO source (name, path, kind) VALUES ('nas', 'smb://nas/demo', 'smb')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO media_file (source_id, path, kind, size_bytes, modified_at)
+         VALUES (?1, 'film.mkv', 'video', 3, 0)",
+        [conn.last_insert_rowid()],
+    )
+    .unwrap();
+    let item = MediaRef {
+        media_kind: MediaKind::Film,
+        media_id: conn.last_insert_rowid(),
+    };
+    let id = add(&conn, fx.viewer, item).unwrap();
+    assert!(offline_videos(&conn, fx.viewer).unwrap().is_empty());
+
+    // As the worker leaves a finished transfer.
+    let copy = fx.dir.path().join("copy.mkv");
+    std::fs::write(&copy, b"abc").unwrap();
+    conn.execute(
+        "UPDATE download_job SET status = 'complete', local_path = ?2,
+             done_bytes = 3, total_bytes = 3 WHERE id = ?1",
+        params![id, copy.to_str().unwrap()],
+    )
+    .unwrap();
+    let listed = offline_videos(&conn, fx.viewer).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].ends_with("film.mkv"));
+    assert!(offline_videos(&conn, fx.admin).unwrap().is_empty());
+
+    // The title is unrated: a kids profile may not see it any more.
+    let rules = Rules {
+        max_age_rating: 12,
+        allow_explicit: false,
+    };
+    crate::parental::set(&mut fx.conn(), fx.admin, fx.viewer, rules, Some("2580")).unwrap();
+    assert!(offline_videos(&conn, fx.viewer).unwrap().is_empty());
+    crate::parental::remove(&mut fx.conn(), fx.viewer).unwrap();
+
+    std::fs::remove_file(copy).unwrap();
+    assert!(offline_videos(&conn, fx.viewer).unwrap().is_empty());
+}
+
+#[test]
 fn folders_among_sources_and_odd_file_names_are_refused() {
     let rt = runtime();
     let fx = Fixture::new(&rt);

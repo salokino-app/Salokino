@@ -48,6 +48,7 @@ pub fn run() {
             library::library_sources,
             downloads::commands::download_add,
             downloads::commands::download_list,
+            downloads::commands::download_offline_videos,
             downloads::commands::download_admin_list,
             downloads::commands::download_set_settings,
             downloads::commands::download_cancel,

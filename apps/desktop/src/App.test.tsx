@@ -17,6 +17,7 @@ import {
 } from './api/accessibility';
 import { librarySetTheme, libraryTheme, type Theme } from './api/theme';
 import { libraryBrowse, type BrowseItem } from './api/browse';
+import { downloadOfflineVideos } from './api/downloads';
 import { watchState, type Progress, type WatchState } from './api/watch';
 import { forgetFocus } from './nav/focus';
 
@@ -55,6 +56,15 @@ vi.mock('./api/extensions', () => ({
   extensionSeriesInfo: vi.fn(async () => ({ info: null, error: null })),
   onExtensionsChanged: vi.fn(async () => () => {}),
   onWidgetsChanged: vi.fn(async () => () => {}),
+}));
+let downloadsChanged: () => void = () => {};
+vi.mock('./api/downloads', () => ({
+  downloadOfflineVideos: vi.fn(async () => []),
+  onDownloads: vi.fn(async (refresh: () => void) => {
+    downloadsChanged = refresh;
+    return () => {};
+  }),
+  onShare: () => false,
 }));
 vi.mock('./api/library', () => ({
   librarySources: vi.fn(async () => []),
@@ -344,6 +354,31 @@ it('filters the Films page by watched and unwatched', async () => {
         .map(b => b.textContent),
     ).toEqual(['SSicario']),
   );
+});
+
+const filmTiles = () =>
+  within(screen.getByRole('region', { name: 'Films' }))
+    .queryAllByRole('button')
+    .map(b => b.textContent);
+
+it('lists the downloaded titles and follows downloads', async () => {
+  const other = { ...film, id: 9, title: 'Sicario', path: 'smb://nas/s.mkv' };
+  vi.mocked(libraryBrowse).mockResolvedValue([film, other]);
+  render(<App />);
+  activate(button('Films'));
+  activate(await screen.findByRole('button', { name: 'Show: All' }));
+  activate(
+    within(screen.getByRole('dialog', { name: 'Show' })).getByRole('button', {
+      name: 'Downloaded',
+    }),
+  );
+  await waitFor(() => expect(filmTiles()).toEqual([]));
+  vi.mocked(downloadOfflineVideos).mockResolvedValue([other.path]);
+  await act(async () => downloadsChanged());
+  expect(filmTiles()).toEqual(['SSicario']);
+  vi.mocked(downloadOfflineVideos).mockResolvedValue([]);
+  await act(async () => downloadsChanged());
+  expect(filmTiles()).toEqual([]);
 });
 
 it('searches on the TV keyboard and restores the selected season, episode and search result', async () => {

@@ -10,6 +10,7 @@ import { FilterBar, type Filters } from './browse/Filters';
 import { Artwork, seriesTiles, Tiles, type TileStatus } from './browse/Tiles';
 import { SourceAlerts } from './browse/SourceAlerts';
 import { useBrowse } from './browse/useBrowse';
+import { useDownloaded } from './browse/useDownloaded';
 import { Sources } from './browse/Sources';
 import { Widgets } from './browse/Widgets';
 import { onExtensionsChanged } from './api/extensions';
@@ -83,6 +84,7 @@ function App({
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(n => n + 1), []);
+  const downloaded = useDownloaded();
   const closePlayer = useCallback((message = '') => {
     setNotice(message);
     setPlaying(null);
@@ -200,7 +202,7 @@ function App({
     const entry = progress.get(item.path);
     switch (filter.show) {
       case 'Downloaded':
-        return false; // Downloads are not a local-folder source.
+        return downloaded.has(item.path);
       case 'In progress':
         return !!entry && !entry.finished;
       case 'Unwatched':

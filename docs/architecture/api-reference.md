@@ -488,3 +488,13 @@ Example after the profile switch and source recovery:
 3. If the socket closes or the phone’s event buffer fills, abandon the buffer and any pending snapshot response from that attempt. Close the old socket if still open. On reconnect, repeat from step 1 with a fresh snapshot. A `1008` close or `401 invalid_token` requires pairing again first.
 
 [Shared interface rules](interfaces.md#shared-rules)
+
+## Implementation status (#54)
+
+The TV serves navigation, play, pause, position, volume, the tracks and their selection, `GET /state` and `GET /events` with `profile.changed`, `media.changed`, `playback.tracks`, `playback.state` and `playback.progress`. Text input, library browsing, the queue, profile selection, sharing and `source.status` are not served yet: their paths return `404`, and `entries` and `sources` are empty in the snapshot. Until the queue exists, `play` on an idle player returns `409 invalid_state`.
+
+- While the admin settings are unlocked on the TV, `POST /navigation` returns `403 profile_restricted`, so a phone cannot act with the PIN entered at the TV.
+- Playback commands return `403 profile_restricted` while no profile is selected.
+- A video of the videos folder that belongs to no source has `media_kind` and `media_id` set to `null`.
+- On a list of options, the Enter key selects the next option.
+

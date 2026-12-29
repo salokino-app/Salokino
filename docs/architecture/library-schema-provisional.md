@@ -66,3 +66,5 @@ Integration points:
 ## Theme settings
 
 A later migration adds `playback_profile.theme_id` (the theme of a profile, empty for the installation default) and the `app_setting` table of the [users data model](data-model-users.md#app_setting), of which only `ui.default_theme` is read ([Themes](themes.md)). Its `updated_by_profile_id` has no foreign key until the profile table exists.
+
+Another migration adds `playback_profile.subtitle_style` ([Subtitles](subtitles.md)).

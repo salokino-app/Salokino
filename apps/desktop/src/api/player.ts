@@ -85,3 +85,20 @@ export function onPlayerState(
 ): Promise<UnlistenFn> {
   return listen<PlayerState>('player-state', event => handler(event.payload));
 }
+
+export type SubtitleSettings = {
+  size: 'small' | 'medium' | 'large' | 'extra-large';
+  color: 'white' | 'yellow' | 'cyan' | 'green';
+  background: 'none' | 'shaded' | 'black';
+  /** Offset of the current file only; positive shows subtitles later. */
+  delay_ms: number;
+};
+
+export type SubtitleStyle = Omit<SubtitleSettings, 'delay_ms'>;
+
+export const playerSubtitleSettings = () =>
+  invoke<SubtitleSettings>('player_subtitle_settings');
+export const playerSetSubtitleStyle = (style: SubtitleStyle) =>
+  invoke<SubtitleSettings>('player_set_subtitle_style', { style });
+export const playerSetSubtitleDelay = (delayMs: number) =>
+  invoke<SubtitleSettings>('player_set_subtitle_delay', { delayMs });

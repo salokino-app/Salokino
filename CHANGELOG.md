@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Subtitle size, colour, background and timing can be changed during playback, and audio-description tracks are labelled ([#84](https://github.com/salokino-app/salokino/issues/84)).
+
 * Two themes, chosen per profile in Settings and applied without a restart: Salokino Dark (rows, top bar) and Salokino Light (grid, side menu) ([#86](https://github.com/salokino-app/salokino/issues/86)).
 
 ## Maintaining release notes

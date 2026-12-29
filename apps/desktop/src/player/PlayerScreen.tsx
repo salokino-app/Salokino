@@ -10,6 +10,10 @@ import {
   playerSnapshot,
   playerSetAudioTrack,
   playerSetSubtitleTrack,
+  playerSetSubtitleStyle,
+  playerSetSubtitleDelay,
+  playerSubtitleSettings,
+  type SubtitleSettings,
   playerStop,
   playerTogglePause,
   type PlayerState,
@@ -17,6 +21,7 @@ import {
 } from '../api/player';
 import { formatTime, titleFromPath } from './format';
 import { LONG_SEEK, SHORT_SEEK, playerAction } from './keys';
+import { applyAction, describeChange, type SubtitleAction } from './subtitles';
 import { TrackMenu, type TrackKind } from './TrackMenu';
 
 const NO_TRACKS: Tracks = {
@@ -59,6 +64,7 @@ export function PlayerScreen({
   const barVisible = bar.visible;
   const [tracks, setTracks] = useState<Tracks>(NO_TRACKS);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subtitles, setSubtitles] = useState<SubtitleSettings>();
   // Spoken by screen readers. Only discrete events go here, never the clock,
   // which changes several times per second.
   const [announcement, setAnnouncementState] = useState({ message: '', id: 0 });
@@ -278,8 +284,11 @@ export function PlayerScreen({
   );
 
   const openMenu = useCallback(() => {
-    if (tracks.status === 'ready') setMenuOpen(true);
-    else announce('Audio and subtitles are not available yet');
+    if (tracks.status === 'ready') {
+      setMenuOpen(true);
+      // Without them the menu only lists the tracks.
+      playerSubtitleSettings().then(setSubtitles).catch(console.error);
+    } else announce('Audio and subtitles are not available yet');
   }, [tracks.status, announce]);
 
   // Changes the track without restarting playback. mpv then reports the new
@@ -304,6 +313,26 @@ export function PlayerScreen({
         });
     },
     [announce],
+  );
+
+  const changeSubtitles = useCallback(
+    (action: SubtitleAction) => {
+      if (!subtitles) return;
+      const change = applyAction(subtitles, action);
+      ('style' in change
+        ? playerSetSubtitleStyle(change.style)
+        : playerSetSubtitleDelay(change.delayMs)
+      )
+        .then(updated => {
+          setSubtitles(updated);
+          announce(describeChange(action, updated));
+        })
+        .catch((reason: unknown) => {
+          console.error(reason);
+          announce('Could not change the subtitle appearance');
+        });
+    },
+    [subtitles, announce],
   );
 
   useEffect(() => {
@@ -438,7 +467,9 @@ export function PlayerScreen({
       {menuOpen ? (
         <TrackMenu
           tracks={tracks}
+          subtitles={subtitles}
           onChoose={chooseTrack}
+          onStyle={changeSubtitles}
           onClose={() => setMenuOpen(false)}
         />
       ) : null}

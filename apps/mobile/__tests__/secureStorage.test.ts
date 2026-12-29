@@ -6,7 +6,12 @@ import {
   SecureStorageError,
 } from '../src/secureStorage';
 
-const pairing = { deviceToken: 'token-1', certificateFingerprint: 'ab:cd' };
+const pairing = {
+  deviceToken: 'token-1',
+  certificateFingerprint: 'ab'.repeat(32),
+  tlsName: 'salokino-ab.local',
+  tvName: 'Living room',
+};
 
 beforeEach(async () => {
   await deletePairing();

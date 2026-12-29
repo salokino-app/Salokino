@@ -88,6 +88,7 @@ tv_curl --json '{"key":"back"}'  "$API_URL/navigation"
 | --- | --- | --- |
 | `POST /playback/play` | Empty | `200 OK` · `{"state":"playing"}` |
 | `POST /playback/pause` | Empty | `200 OK` · `{"state":"paused"}` |
+| `POST /playback/stop` | Empty | `200 OK` · `{"state":"idle"}` |
 | `PUT /playback/position` | `{"position_ms":30000}` | `200 OK` · `{"position_ms":30000}` |
 | `PUT /volume` | `{"volume":35}` | `200 OK` · `{"volume":35}` |
 
@@ -95,11 +96,14 @@ Pause keeps the current position. Play on a paused item continues from that exac
 
 When the player is idle, Play starts the first queue entry using the active profile’s saved progress for that library item. An `in_progress` item starts 5,000 ms before its saved position. A finished item or one with no saved progress starts at 0. Progress under 30,000 ms is discarded, so it supplies no resume position for a later session. [Saving progress and resume position](data-model-users.md#saving-progress-and-resume-position)
 
+Stop unloads the playing or paused item and saves a video's progress for the active profile under the [resume rules](data-model-users.md#saving-progress-and-resume-position). Upcoming queue entries keep their order and wait for Play. Stop while idle returns the same response. Phones receive the `idle` state with empty media, progress and tracks, as `GET /state` then reports them.
+
 Seek sets an absolute position and preserves the playing or paused state. The response reports the position the player reached. An idle player or a non-seekable stream returns `409 invalid_state`. A negative or fractional position, or a position beyond a known duration, returns `422 invalid_argument`. Volume can be set while idle. Fractional values or values outside 0–100 return `422 invalid_argument`.
 
 ```bash
 tv_curl -X POST "$API_URL/playback/play"
 tv_curl -X POST "$API_URL/playback/pause"
+tv_curl -X POST "$API_URL/playback/stop"
 tv_curl -X PUT --json '{"position_ms":30000}' "$API_URL/playback/position"
 tv_curl -X PUT --json '{"volume":35}' "$API_URL/volume"
 ```
@@ -164,35 +168,50 @@ Success returns `204 No Content` with an empty body. If focus has moved to a but
 
 Each item includes `saved_progress` for the active profile. Its value is `null` if that profile has no saved progress for the item. Otherwise it contains the saved `status` (`in_progress` or `finished`), `position_ms`, and `duration_ms` (`null` if unknown).
 
-In v1, browsing returns a flat list without search or hierarchy. Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. The last page has `next_offset: null`. An empty page has `items: []`. An unknown kind or invalid pagination value returns `422 invalid_argument`.
+Browsing returns a flat list without hierarchy. `q` keeps the items whose title or subtitle contains every word, ignoring case. Each item also has a `subtitle` (artist and album, or podcast; empty for a video) and `available`, which is `false` while its file or source cannot be reached. Every list response names the `active_profile_id` it was built for: discard a response for another profile. Results are ordered by title with the media reference as a tie-breaker. `limit` defaults to 50 (range 1–100) and `offset` defaults to 0 (a nonnegative integer). Pass the returned `next_offset` with the same filter for the next page. The last page has `next_offset: null`. An empty page has `items: []`. An unknown kind or invalid pagination value returns `422 invalid_argument`.
 
 ```bash
-tv_curl "$API_URL/library/items?media_kind=track&limit=10&offset=0"
+tv_curl "$API_URL/library/items?media_kind=track&q=twinkle&limit=10&offset=0"
 ```
 
-Example `200 OK` for a profile with one visible track:
+Example `200 OK` for a profile with one visible track (only videos keep a position today):
 
 ```json
 {
+  "active_profile_id": "2",
   "items": [
     {
       "media_kind": "track",
       "media_id": "42",
       "title": "Twinkle Twinkle Little Star",
-      "saved_progress": {"status":"in_progress","position_ms":45000,"duration_ms":120000}
+      "subtitle": "Mozart · Nursery songs",
+      "available": true,
+      "saved_progress": null
     }
   ],
   "next_offset": null
 }
 ```
 
-Starting this track from the queue resumes at 40,000 ms for this profile. A profile that can see the same track but has never played it receives `"saved_progress": null` and starts it at 0.
+A video with `"status":"in_progress"` at 45,000 ms resumes at 40,000 ms for this profile.
+
+`GET /library/items/{media_kind}/{media_id}` returns one item with `year`, `summary`, `duration_ms` (each `null` if unknown), `favourite` and `watchlisted`. An unknown reference returns `404 not_found`; a restricted one returns `403 profile_restricted`.
+
+```bash
+tv_curl "$API_URL/library/items/track/42"
+```
 
 ## Manage the queue
 
 The TV’s playback queue lists upcoming entries in playback order. Starting an entry removes it from the queue. Editing the queue leaves the current item playing.
 
-**Append an item.** Send the `media_kind` and `media_id` returned by the library to `POST /queue/entries`. Each POST adds one occurrence and returns `201 Created` with its new entry ID. Use Play to start playback. Unknown media returns `404 not_found`. A profile restriction returns `403 profile_restricted`.
+**Append an item.** Send the `media_kind` and `media_id` returned by the library to `POST /queue/entries`. Each POST adds one occurrence and returns `201 Created` with its new entry ID. Use Play to start playback. Unknown media returns `404 not_found`. A profile restriction returns `403 profile_restricted`. An item whose file or source cannot be reached returns `503 source_unavailable`. A full queue returns `409 invalid_state`.
+
+`POST /playback/start` takes the same body and plays the item at once, replacing current playback and keeping the upcoming queue. It returns `200 OK` with `{"state":"playing"}` and the same errors.
+
+```bash
+tv_curl --json '{"media_kind":"track","media_id":"42"}' "$API_URL/playback/start"
+```
 
 ```bash
 tv_curl --json '{"media_kind":"track","media_id":"42"}' "$API_URL/queue/entries"
@@ -219,6 +238,8 @@ tv_curl "$API_URL/queue"
 }
 ```
 
+Each entry of `GET /queue` also has its `title`; `queue.changed` and the snapshot carry the references only.
+
 **Move an entry.** `PUT /queue/entries/{entry_id}/position` takes the desired zero-based position in the resulting queue. Moving the second occurrence to position 0 makes it the next item to play. The remaining entries keep their relative order.
 
 ```bash
@@ -238,6 +259,18 @@ tv_curl -X DELETE "$API_URL/queue/entries/entry_8"
 ```
 
 Move and remove return `404 not_found` if the entry is no longer in the active queue. A non-integer position or one outside the queue returns `422 invalid_argument`. Fetch the queue again if another phone changed it during editing.
+
+## Favourites, watchlist and playlists
+
+These are the active profile's own lists. `GET /favourites` and `GET /watchlist` return `{"active_profile_id":"2","items":[…]}`; each item has `media_kind`, `media_id`, `title` and `available`. Items that are restricted or no longer in the library are left out. `PUT` and `DELETE` on `/favourites/{media_kind}/{media_id}` or `/watchlist/{media_kind}/{media_id}` add and remove one, with `204 No Content`; repeating either is harmless. The watchlist takes films and series only (`422 invalid_argument` otherwise).
+
+`GET /playlists` returns each playlist's `playlist_id` and `name`. `GET /playlists/{playlist_id}` returns its `name` and `items` in order. Another profile's playlist returns `404 not_found`.
+
+```bash
+tv_curl -X PUT "$API_URL/favourites/track/42"
+tv_curl "$API_URL/favourites"
+tv_curl "$API_URL/playlists"
+```
 
 ## Select the TV profile
 
@@ -327,6 +360,10 @@ Example `422 Unprocessable Content` response for a watch page:
 {"error":{"code":"invalid_argument","message":"Provide a direct video file or stream URL."}}
 ```
 
+Before the player gets the address, the TV requests it itself and follows up to five redirects. Every hop must be `http` or `https` without a user name, must not resolve to the TV's loopback or to a link-local, multicast or unspecified address, and the last answer must be a video, stream playlist or binary content type. Addresses of the local network are allowed. The title shown is `Link from <host>`; the address is never sent to phones.
+
+This check does not cover everything: libmpv then opens its own connections. It may resolve the host again, follow redirects and load the addresses a stream playlist names, including ones the check would refuse. Its protocols are limited to HTTP(S) for a link, so a playlist cannot open local files. The TV's own address on the local network is not refused.
+
 ### Upload a song
 
 `POST /share/song` accepts `multipart/form-data` with one required file part named `file`. Send the original audio bytes and the filename. Curl supplies the multipart boundary. The v1 contract accepts MP3 (`audio/mpeg`), Ogg audio (`audio/ogg`), and PCM WAV (`audio/wav`), up to 100 MiB (104,857,600 file bytes). The TV checks the file content and plays the completed upload from temporary storage.
@@ -356,6 +393,10 @@ printf 'This is plain text.\n' |
 ```
 
 A missing file part returns `422 invalid_argument`. A file over the size limit returns `413 upload_too_large`. The TV discards partial or rejected uploads.
+
+The TV receives one song at a time (`409 invalid_state` for a second one), gives up after 15 seconds without data or 10 minutes in all, and stores the song under a name it generates in the `received` folder of its application data. That folder holds at most 20 songs and 500 MiB: the oldest are removed to make room, and songs older than 24 hours are removed when the app starts or receives another. The title shown is the file name sent, without folders or extension.
+
+A link or song replaces current playback. When it ends, the TV returns to idle and the upcoming queue waits for Play.
 
 ## Subscribe to TV events
 
@@ -454,6 +495,8 @@ tv_curl -X PUT --json '{"profile_id":"3"}' "$API_URL/profiles/active"
 {"event":"profile.changed","revision":58,"data":{"active_profile_id":"3"}}
 ```
 
+**Library changes · `library.changed`.** After a scan, a metadata update or a change of a list or of the parental rules, the TV sends this event with empty `data`. Fetch the views on screen again.
+
 **7. Source status · `source.status`.** To try recovery, start with a configured, offline test share visible to the active profile. While the curl listener is running, bring the test share online and let the TV retry. Terminal 1 receives the new status for that source. The four values are `online`, `offline`, `credentials_refused`, and `share_not_found`. [Network share failure handling](../adr/020-network-share-discovery-and-failures.md)
 
 ```json
@@ -488,3 +531,18 @@ Example after the profile switch and source recovery:
 3. If the socket closes or the phone’s event buffer fills, abandon the buffer and any pending snapshot response from that attempt. Close the old socket if still open. On reconnect, repeat from step 1 with a fresh snapshot. A `1008` close or `401 invalid_token` requires pairing again first.
 
 [Shared interface rules](interfaces.md#shared-rules)
+
+## Implementation status
+
+The TV serves navigation, play, pause, stop, start, position, volume, the tracks and their selection, library browsing, search and details, the queue, favourites, watchlist and playlists, sharing of links and songs, `GET /state` and `GET /events` with `profile.changed`, `media.changed`, `queue.changed`, `library.changed`, `source.status`, `playback.tracks`, `playback.state` and `playback.progress`. Text input and profile listing and selection are not served yet: their paths return `404`.
+
+- `GET /queue`, `queue.changed` and the snapshot list only the entries the active profile may see; positions refer to that list. Switching the profile empties the queue.
+- Listening progress of music and podcasts is not saved, so they start from the beginning.
+- A source is `online` while its folder can be read and `offline` otherwise; the other statuses belong to network shares.
+- A video of the videos folder that belongs to no source is not listed.
+- While the admin settings are unlocked on the TV, `POST /navigation` returns `403 profile_restricted`, so a phone cannot act with the PIN entered at the TV.
+- Playback commands return `403 profile_restricted` while no profile is selected.
+- While playing, such a video has `media_kind` and `media_id` set to `null`.
+- On a list of options, the Enter key selects the next option.
+- A key does what it does on the TV. While the next episode prompt is showing, the first `back` cancels autoplay and playback goes on; the next one leaves the player.
+

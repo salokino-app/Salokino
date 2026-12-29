@@ -9,7 +9,7 @@ use std::{
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use super::{
     Library, VideoFile, blocking, filename,
@@ -320,6 +320,7 @@ fn client() -> Result<tmdb::Client, String> {
 }
 
 fn announce_change<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    app.state::<Library>().changed();
     app.emit("library-metadata", ()).map_err(|e| e.to_string())
 }
 

@@ -1,8 +1,11 @@
 //! Serializes mpv commands, session writes and the up-next decision.
-use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load, queue::Queue};
-use crate::library::{
-    Library,
-    watch::{self, Session},
+use super::{PLAYER_STATE_EVENT, Player, PlayerState, is_playable, may_load, queue::Queue};
+use crate::{
+    library::{
+        Library,
+        watch::{self, Session},
+    },
+    remote::share::{Origin, Shared},
 };
 use libmpv2::Mpv;
 use std::{
@@ -10,7 +13,7 @@ use std::{
     path::Path,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Default)]
 pub(super) struct Playback {
@@ -25,8 +28,29 @@ pub(super) struct Playback {
     pub(super) queue: Queue,
     /// Token of the queue item loaded in mpv; negative, unlike session ids.
     pub(super) queued: Option<i64>,
+    /// The video session was started by the queue, which goes on after it.
+    queued_video: bool,
+    /// What a phone sent, loaded in mpv like a queue item without an entry.
+    shared: Option<Shared>,
     last_token: i64,
 }
+const WEB_PROTOCOLS: &str = "protocol_whitelist=[http,https,tls,tcp,crypto]";
+
+/// The profile's subtitle style, and no offset left from another file.
+/// Playback goes on without them if mpv refuses.
+fn apply_subtitle_style(lib: &Library, mpv: &Mpv) {
+    if let Err(e) = lib
+        .subtitle_style(lib.active_profile())
+        .and_then(|style| style.apply(mpv))
+        .and_then(|()| {
+            mpv.set_property("sub-delay", 0.0)
+                .map_err(|e| e.to_string())
+        })
+    {
+        eprintln!("subtitle appearance: {e}");
+    }
+}
+
 struct Countdown {
     path: String,
     deadline: Instant,
@@ -73,6 +97,46 @@ impl Playback {
             self.release_queue();
             self.publish_queue(app);
         }
+        self.open(app, lib, mpv, key, media, from_start, remote)
+    }
+
+    /// Opens the video of the current queue entry; the caller has finished
+    /// the previous one and checked the profile.
+    pub(super) fn open_queued_video(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        path: &str,
+    ) -> Result<(), String> {
+        if !Path::new(path).is_file() {
+            return Err("This file or its source is unavailable.".into());
+        }
+        self.open(app, lib, mpv, path, path, false, None)?;
+        self.queued_video = true;
+        Ok(())
+    }
+
+    pub fn playing_queued_video(&self) -> bool {
+        self.queued_video && self.video_current()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn open(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        key: &str,
+        media: &str,
+        from_start: bool,
+        remote: Option<Option<u8>>,
+    ) -> Result<(), String> {
+        self.release_queue();
+        // A playlist at a remote address must not reach other protocols.
+        let protocols = if remote.is_some() { WEB_PROTOCOLS } else { "" };
+        mpv.set_property("demuxer-lavf-o", protocols)
+            .map_err(|e| e.to_string())?;
         let _ = mpv.set_property("vid", "auto");
         let mut session = match remote {
             None => Session::begin(lib, key, from_start)?,
@@ -80,18 +144,7 @@ impl Playback {
         };
         // start is a time in seconds, applied on opening the file, before decoding.
         let start = format!("{:.3}", session.position as f64 / 1000.);
-        // The profile's subtitle style, and no offset left from another file.
-        // Playback goes on without them if mpv refuses.
-        if let Err(e) = lib
-            .subtitle_style(lib.active_profile())
-            .and_then(|style| style.apply(mpv))
-            .and_then(|()| {
-                mpv.set_property("sub-delay", 0.0)
-                    .map_err(|e| e.to_string())
-            })
-        {
-            eprintln!("subtitle appearance: {e}");
-        }
+        apply_subtitle_style(lib, mpv);
         if let Err(e) = mpv
             .set_property("start", start.as_str())
             .and_then(|_| mpv.command("loadfile", &[media, "replace"]))
@@ -110,6 +163,11 @@ impl Playback {
 
     pub(super) fn publish(&self, app: &AppHandle, state: PlayerState) {
         let _ = app.emit(PLAYER_STATE_EVENT, state);
+    }
+
+    /// The file of the current playback.
+    pub fn path(&self) -> Option<&str> {
+        self.session.as_ref().map(|s| s.path.as_str())
     }
 
     pub fn started(&mut self) {
@@ -134,9 +192,63 @@ impl Playback {
         self.last_token -= 1;
         self.queued = Some(self.last_token);
         self.starts.push_back(self.last_token);
+        self.shared = None;
     }
     pub(super) fn release_queue(&mut self) {
         self.queued = None;
+        self.shared = None;
+    }
+    pub(super) fn shared(&self) -> Option<&Shared> {
+        self.shared.as_ref()
+    }
+
+    /// Replaces the playback with what a phone sent; the upcoming entries
+    /// stay. The caller checked the profile and the address.
+    pub(super) fn play_shared(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        shared: Shared,
+    ) -> Result<(), String> {
+        self.finish(app, lib, mpv)?;
+        self.queue.stop();
+        self.release_queue();
+        self.publish_queue(app);
+        let video = shared.origin == Origin::Link;
+        // A playlist of a link must not reach other protocols, such as files.
+        let protocols = if video { WEB_PROTOCOLS } else { "" };
+        mpv.set_property("demuxer-lavf-o", protocols)
+            .and_then(|_| mpv.set_property("vid", if video { "auto" } else { "no" }))
+            .and_then(|_| mpv.set_property("aid", "auto"))
+            .and_then(|_| mpv.set_property("sid", "auto"))
+            .and_then(|_| mpv.set_property("start", "none"))
+            .map_err(|e| e.to_string())?;
+        apply_subtitle_style(lib, mpv);
+        app.state::<Player>()
+            .2
+            .lock()
+            .unwrap()
+            .begin(&shared.location);
+        mpv.command("loadfile", &[&shared.location, "replace"])
+            .map_err(|e| e.to_string())?;
+        self.expect_queue_file();
+        self.publish(app, PlayerState::PlayingItem(shared.title.clone()));
+        self.shared = Some(shared);
+        mpv.set_property("pause", false).map_err(|e| e.to_string())
+    }
+
+    /// Unloads what a phone sent: the queue waits for Play.
+    pub(super) fn end_shared(
+        &mut self,
+        app: &AppHandle,
+        mpv: &Mpv,
+        state: PlayerState,
+    ) -> Result<(), String> {
+        self.release_queue();
+        mpv.command("stop", &[]).map_err(|e| e.to_string())?;
+        self.publish(app, state);
+        Ok(())
     }
 
     fn sample(&mut self, mpv: &Mpv) {
@@ -168,6 +280,7 @@ impl Playback {
         self.save(app, lib, true)?;
         self.session = None;
         self.next = None;
+        self.queued_video = false;
         Ok(())
     }
 
@@ -182,6 +295,10 @@ impl Playback {
             if mpv.get_property::<bool>("eof-reached").unwrap_or(false) {
                 // Ignore further ticks until the next file has started.
                 self.observing = None;
+                if self.shared.is_some() {
+                    let finished = PlayerState::Returned("Playback finished.".into());
+                    return self.end_shared(app, mpv, finished);
+                }
                 return self.queue_next(app, lib, mpv, true);
             }
             return Ok(());
@@ -199,6 +316,14 @@ impl Playback {
                     .is_some_and(|t| t.elapsed() >= Duration::from_secs(10)))
         {
             self.save(app, lib, false)?;
+        }
+        if self.queued_video {
+            if eof {
+                // Ignore further ticks until the next file has started.
+                self.observing = None;
+                return self.queue_next(app, lib, mpv, true);
+            }
+            return Ok(());
         }
         let s = self.session.as_ref().unwrap();
         let near_end = s
@@ -296,6 +421,9 @@ impl Playback {
 
     pub fn snapshot(&self) -> Vec<PlayerState> {
         let mut states = Vec::new();
+        if let Some(shared) = &self.shared {
+            states.push(PlayerState::PlayingItem(shared.title.clone()));
+        }
         if let Some(s) = &self.session {
             states.push(PlayerState::PlayingItem(s.path.clone()));
         }

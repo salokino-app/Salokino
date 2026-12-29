@@ -28,6 +28,7 @@ vi.mock('./SourcesSettings', () => ({
 vi.mock('./ExtensionsSettings', () => ({ ExtensionsSettings: () => null }));
 vi.mock('./ProfilesSettings', () => ({ ProfilesSettings: () => null }));
 vi.mock('./CredentialStorage', () => ({ CredentialStorage: () => null }));
+vi.mock('./RemoteSettings', () => ({ RemoteSettings: () => null }));
 
 const admin: Profile = {
   id: 1,

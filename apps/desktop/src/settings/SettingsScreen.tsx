@@ -13,6 +13,7 @@ import { ExtensionsSettings } from './ExtensionsSettings';
 import { MyPin } from './MyPin';
 import { PodcastsSettings } from './PodcastsSettings';
 import { ProfilesSettings } from './ProfilesSettings';
+import { RemoteSettings } from './RemoteSettings';
 import { SourcesSettings } from './SourcesSettings';
 
 /** Settings of the active profile, and for admins those of the installation. */
@@ -59,6 +60,7 @@ export function SettingsScreen({
           <ExtensionsSettings />
           <ProfilesSettings />
           <CredentialStorage />
+          <RemoteSettings />
         </AdminArea>
       )}
       <p>

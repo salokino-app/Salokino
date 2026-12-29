@@ -1,6 +1,6 @@
 //! Parental settings, changed by an admin only.
 
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use super::Rules;
 use crate::{
@@ -11,6 +11,7 @@ use crate::{
 };
 
 fn changed<R: Runtime>(app: &AppHandle<R>) -> Result<(), AuthError> {
+    app.state::<Library>().changed();
     app.emit(PROFILE_CHANGED_EVENT, ())
         .map_err(|e| AuthError::Storage(e.to_string()))
 }

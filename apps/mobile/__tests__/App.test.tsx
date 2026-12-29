@@ -2,14 +2,16 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import App from '../src/App';
 
-test('shows the remote control placeholder', async () => {
+jest.mock('../src/discovery/nsd', () => ({ discover: () => () => {} }));
+
+test('shows the name of the remote', async () => {
   await render(<App />);
   expect(screen.getByText('Salokino Remote')).toBeOnTheScreen();
 });
 
 test('keeps the title readable at the system text size', async () => {
   await render(<App />);
-  const title = screen.getByRole('header');
+  const title = screen.getByText('Salokino Remote');
   expect(title.props.allowFontScaling).not.toBe(false);
   expect(title.props.numberOfLines).toBeUndefined();
 });

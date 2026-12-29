@@ -15,6 +15,17 @@ async fn run<T: Send + 'static>(
     blocking(&library, move |library| work(&mut library.open()?, profile)).await
 }
 
+/// [`run`] for a change, which paired phones hear about.
+async fn write<T: Send + 'static>(
+    library: State<'_, Library>,
+    work: impl FnOnce(&mut Connection, i64) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let changes = library.inner().clone();
+    let done = run(library, work).await?;
+    changes.changed();
+    Ok(done)
+}
+
 #[tauri::command]
 pub async fn favourites_list(library: State<'_, Library>) -> Result<Vec<Item>, String> {
     run(library, |conn, profile| super::favourites(conn, profile)).await
@@ -26,7 +37,7 @@ pub async fn favourite_set(
     media: MediaRef,
     favourite: bool,
 ) -> Result<(), String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::set_favourite(conn, profile, media, favourite)
     })
     .await
@@ -43,7 +54,7 @@ pub async fn watchlist_set(
     media: MediaRef,
     listed: bool,
 ) -> Result<(), String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::set_watchlisted(conn, profile, media, listed)
     })
     .await
@@ -56,7 +67,7 @@ pub async fn playlists_list(library: State<'_, Library>) -> Result<Vec<Playlist>
 
 #[tauri::command]
 pub async fn playlist_create(library: State<'_, Library>, name: String) -> Result<i64, String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::create_playlist(conn, profile, &name)
     })
     .await
@@ -68,7 +79,7 @@ pub async fn playlist_rename(
     playlist_id: i64,
     name: String,
 ) -> Result<(), String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::rename_playlist(conn, profile, playlist_id, &name)
     })
     .await
@@ -76,7 +87,7 @@ pub async fn playlist_rename(
 
 #[tauri::command]
 pub async fn playlist_delete(library: State<'_, Library>, playlist_id: i64) -> Result<(), String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::delete_playlist(conn, profile, playlist_id)
     })
     .await
@@ -99,7 +110,7 @@ pub async fn playlist_add(
     playlist_id: i64,
     media: MediaRef,
 ) -> Result<(), String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::add_entry(conn, profile, playlist_id, media)
     })
     .await
@@ -111,7 +122,7 @@ pub async fn playlist_remove_entry(
     playlist_id: i64,
     entry_id: i64,
 ) -> Result<(), String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::remove_entry(conn, profile, playlist_id, entry_id)
     })
     .await
@@ -124,7 +135,7 @@ pub async fn playlist_move_entry(
     entry_id: i64,
     position: usize,
 ) -> Result<(), String> {
-    run(library, move |conn, profile| {
+    write(library, move |conn, profile| {
         super::move_entry(conn, profile, playlist_id, entry_id, position)
     })
     .await

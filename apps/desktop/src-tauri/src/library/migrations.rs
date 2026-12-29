@@ -427,6 +427,19 @@ const MIGRATIONS: &[&str] = &[
         fetched_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );
     ",
+    // Version 19: phones paired for remote control (#52). Only the hash of a
+    // device token is stored.
+    "
+    CREATE TABLE paired_device (
+        id           INTEGER PRIMARY KEY,
+        name         TEXT NOT NULL CHECK (length(name) > 0),
+        platform     TEXT NOT NULL,
+        token_hash   TEXT NOT NULL UNIQUE,
+        paired_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        last_seen_at TEXT,
+        revoked_at   TEXT
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -531,7 +544,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 18);
+        assert_eq!(version(conn), 19);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

@@ -7,8 +7,9 @@ mod linux;
 pub mod music;
 mod playback;
 pub mod queue;
+pub mod remote;
 mod subtitles;
-mod tracks;
+pub mod tracks;
 
 use std::{
     path::{Path, PathBuf},
@@ -94,7 +95,13 @@ pub(crate) fn control_playback(
             Control::Resume => mpv
                 .set_property("pause", false)
                 .map_err(|e| e.to_string())?,
-            Control::Stop if p.queue_current() => p.stop_queue(app, mpv)?,
+            Control::Stop if p.shared().is_some() => {
+                let stopped = PlayerState::Returned("Playback stopped by an extension.".into());
+                p.end_shared(app, mpv, stopped)?
+            }
+            Control::Stop if p.queue_current() || p.playing_queued_video() => {
+                p.stop_queue(app, lib, mpv)?
+            }
             Control::Stop => p.stop(app, lib, mpv, "Playback stopped by an extension.")?,
         }
         Ok(true)
@@ -273,7 +280,7 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
                     }
                 }
                 // mpv reports a file it cannot play as a failed end-file event.
-                Some(Err(_)) if playback.queue_current() => {
+                Some(Err(_)) if playback.queue_current() || playback.playing_queued_video() => {
                     if let Err(e) = playback.queue_failed(&app_handle, &lib, &events) {
                         let _ = app_handle.emit(PLAYER_STATE_EVENT, PlayerState::Error(e));
                     }
@@ -411,7 +418,9 @@ fn with_playback<T>(
     f(&mut player.1.lock().unwrap(), &app.state::<Library>(), mpv)
 }
 
-#[tauri::command]
+// Off the main thread: an event emitted there overtakes those the player thread
+// has queued, and a late countdown would bring a cancelled prompt back.
+#[tauri::command(async)]
 pub fn player_choose_next(app: AppHandle, session: i64, play: bool) -> Result<(), String> {
     with_playback(&app, |p, l, m| p.choose(&app, l, m, session, play))
 }
@@ -604,12 +613,17 @@ fn current_tracks_checked(player: &State<Player>) -> Result<Tracks, String> {
 /// Stops playback and unloads the file.
 #[tauri::command]
 pub fn player_stop(app: AppHandle) -> Result<(), String> {
-    LOAD_REQUESTS.fetch_add(1, Ordering::SeqCst);
-    with_playback(&app, |p, l, m| {
-        p.finish(&app, l, m)?;
+    overtake();
+    stop_playback(&app)
+}
+
+/// Saves progress and unloads; the upcoming queue entries stay.
+fn stop_playback(app: &AppHandle) -> Result<(), String> {
+    with_playback(app, |p, l, m| {
+        p.finish(app, l, m)?;
         p.queue.stop();
         p.release_queue();
-        p.publish_queue(&app);
+        p.publish_queue(app);
         m.command("stop", &[]).map_err(|e| e.to_string())?;
         app.emit(
             PLAYER_STATE_EVENT,

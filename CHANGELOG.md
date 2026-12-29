@@ -6,6 +6,15 @@
 * A TVmaze extension adds summaries, cast and episode information to series pages, with its CC BY-SA credit, without replacing what the library already records ([#91](https://github.com/salokino-app/salokino/issues/91)).
 * An Internet Archive extension offers a short list of openly licensed films to browse and play under Extensions, once an admin installs it from its catalogue ([#90](https://github.com/salokino-app/salokino/issues/90)).
 * Admins can install extensions from a package file or a catalogue folder under Settings, accept their permissions, configure, update, disable and uninstall them without restarting; extension tiles appear on the home screen ([#89](https://github.com/salokino-app/salokino/issues/89)).
+* Fixed: cancelling the next episode could leave its frozen prompt on screen, where Back no longer left the player.
+* The Android app has a remote screen: arrows, OK and Back, play, pause, seek, volume, audio and subtitle selection, with the live state of the TV, haptics and TalkBack labels ([#55](https://github.com/salokino-app/Salokino/issues/55)).
+* The Android remote pairs with the TV by scanning its QR code, or by comparing the certificate fingerprint and typing the code, and reconnects to it securely ([#53](https://github.com/salokino-app/Salokino/issues/53)).
+* The Android remote lists the media centres on your network: they announce themselves with Avahi on Linux and DNS-SD on Windows ([#51](https://github.com/salokino-app/Salokino/issues/51)).
+* A video link or a song can be sent from the Android remote to the TV. Songs are kept for up to 24 hours; kids profiles cannot play shared media ([#83](https://github.com/salokino-app/Salokino/issues/83)).
+* The Android remote browses and searches the library, starts or queues titles, edits the queue, stops playback and shows My list, under the same parental rules as the TV ([#82](https://github.com/salokino-app/Salokino/issues/82)).
+* A paired phone can stop playback, keeping the queue for the next Play, and follows changes of the queue ([#107](https://github.com/salokino-app/Salokino/issues/107), [#78](https://github.com/salokino-app/Salokino/issues/78)).
+* A paired phone can navigate the media centre, play, pause, seek, set the volume and choose audio and subtitle tracks, and follows what is playing ([#54](https://github.com/salokino-app/Salokino/issues/54)).
+* An admin can pair phones for remote control under Settings, with a QR code or a six-digit code, and revoke them; the media centre accepts their encrypted connections on port 8443 ([#52](https://github.com/salokino-app/Salokino/issues/52)).
 * An admin can subscribe to podcasts by RSS feed address under Settings; they can be browsed offline and played ([#80](https://github.com/salokino-app/Salokino/issues/80)).
 * Lyrics from `.lrc` files and audio tags are shown with the playing track, following the song when they are timed ([#79](https://github.com/salokino-app/Salokino/issues/79)).
 * Albums and tracks play, with a queue you can edit, next and previous, shuffle and repeat ([#78](https://github.com/salokino-app/Salokino/issues/78)).

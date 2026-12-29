@@ -25,7 +25,6 @@ impl ActiveProfile {
     }
 
     /// Notified of every switch.
-    #[allow(dead_code)] // Used by the remote API (`profile.changed`, #54).
     pub fn subscribe(&self) -> watch::Receiver<Option<i64>> {
         self.0.subscribe()
     }

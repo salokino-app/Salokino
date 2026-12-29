@@ -97,6 +97,12 @@ impl Library {
     pub fn ensure_playable(&self, path: &str) -> Result<(), String> {
         ensure_allowed(&self.open()?, self.require_profile()?, path)
     }
+
+    /// Whether `profile` may see the video at `path`.
+    pub(crate) fn allows_video(&self, profile: i64, path: &str) -> bool {
+        self.open()
+            .is_ok_and(|conn| ensure_allowed(&conn, profile, path).is_ok())
+    }
 }
 
 impl Session {

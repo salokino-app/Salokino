@@ -81,6 +81,13 @@ if (missingSigningInputs) {
 
 dependencies {
     implementation("com.facebook.react:react-android")
+    // Certificate pinning; the version React Native already uses.
+    implementation("com.squareup.okhttp3:okhttp:4.9.2")
+    // Scanning the pairing QR code of the TV.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.9.2")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.9.2")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

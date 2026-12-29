@@ -1,67 +1,73 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StatusBar, Text, View } from 'react-native';
+import { DiscoveryScreen } from './discovery/DiscoveryScreen';
+import type { Tv } from './discovery/tv';
+import { PairedScreen } from './pairing/PairedScreen';
+import { PairingScreen } from './pairing/PairingScreen';
+import { RemoteScreen } from './remote/RemoteScreen';
+import { deletePairing, loadPairing, type Pairing } from './secureStorage';
 import { strings } from './strings';
+import { Button } from './ui/Button';
+import { styles } from './ui/theme';
 
 export default function App() {
-  const [aboutShown, setAboutShown] = useState(false);
+  // `undefined` while the saved pairing is read.
+  const [pairing, setPairing] = useState<Pairing | null | undefined>();
+  const [tv, setTv] = useState<Tv | null>(null);
+  const [error, setError] = useState('');
 
-  // Text follows the system size; the screen scrolls rather than clips.
+  useEffect(() => {
+    loadPairing()
+      .then(setPairing)
+      .catch((reason: Error) => setError(reason.message));
+  }, []);
+
+  const forgotten = () => {
+    setError('');
+    setTv(null);
+    setPairing(null);
+  };
+
+  const forget = () => {
+    deletePairing()
+      .then(forgotten)
+      .catch((reason: Error) => setError(reason.message));
+  };
+
+  let content;
+  if (error)
+    content = (
+      <View style={styles.content}>
+        <Text accessibilityRole="alert" style={styles.text}>
+          {error}
+        </Text>
+        <Button title={strings.forgetTv} onPress={forget} />
+      </View>
+    );
+  else if (pairing === undefined) content = null;
+  else if (pairing)
+    content = (
+      <PairedScreen pairing={pairing} onForgotten={forgotten}>
+        {(found, lost) => (
+          <RemoteScreen
+            tv={found}
+            pairing={pairing}
+            onLost={lost}
+            onForget={forget}
+          />
+        )}
+      </PairedScreen>
+    );
+  else if (tv)
+    content = (
+      <PairingScreen tv={tv} onBack={() => setTv(null)} onPaired={setPairing} />
+    );
+  else content = <DiscoveryScreen onSelect={setTv} />;
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" style={styles.heading}>
-        {strings.title}
-      </Text>
-      <Pressable
-        testID="about-toggle"
-        accessibilityRole="button"
-        accessibilityState={{ expanded: aboutShown }}
-        onPress={() => setAboutShown(!aboutShown)}
-        style={styles.button}
-      >
-        <Text style={styles.text}>
-          {aboutShown ? strings.hideAbout : strings.showAbout}
-        </Text>
-      </Pressable>
-      {aboutShown && (
-        <Text
-          testID="about-text"
-          accessibilityLiveRegion="polite"
-          style={styles.text}
-        >
-          {strings.about}
-        </Text>
-      )}
-    </ScrollView>
+    // Android draws the app under the status bar.
+    <View style={[styles.screen, { paddingTop: StatusBar.currentHeight }]}>
+      {content}
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: '#17212b',
-  },
-  content: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 24,
-    padding: 24,
-  },
-  heading: {
-    color: '#ffffff',
-    fontSize: 28,
-    fontWeight: '600',
-  },
-  button: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    borderWidth: 2,
-    borderColor: '#ffffff',
-    borderRadius: 8,
-  },
-  text: {
-    color: '#ffffff',
-    fontSize: 18,
-    textAlign: 'center',
-  },
-});

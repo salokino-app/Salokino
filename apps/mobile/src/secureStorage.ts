@@ -12,6 +12,10 @@ export interface Pairing {
   deviceToken: string;
   /** SHA-256 fingerprint of the TV certificate, pinned for later requests. */
   certificateFingerprint: string;
+  /** The TLS name of that certificate, which finds the TV again. */
+  tlsName: string;
+  /** How the TV was listed when pairing, shown to the user. */
+  tvName: string;
 }
 
 /** A failure with a message that can be shown to the user. */
@@ -48,13 +52,16 @@ export function loadPairing(): Promise<Pairing | null> {
   return attempt(strings.pairingUnreadable, async () => {
     const found = await Keychain.getGenericPassword({ service });
     if (!found) return null;
-    const { deviceToken, certificateFingerprint } = JSON.parse(found.password);
+    const { deviceToken, certificateFingerprint, tlsName, tvName } = JSON.parse(
+      found.password,
+    );
     if (
-      typeof deviceToken !== 'string' ||
-      typeof certificateFingerprint !== 'string'
+      [deviceToken, certificateFingerprint, tlsName, tvName].some(
+        value => typeof value !== 'string' || value === '',
+      )
     )
       throw new Error();
-    return { deviceToken, certificateFingerprint };
+    return { deviceToken, certificateFingerprint, tlsName, tvName };
   });
 }
 

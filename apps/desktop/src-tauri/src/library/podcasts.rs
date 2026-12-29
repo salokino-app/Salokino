@@ -465,7 +465,9 @@ pub async fn podcast_subscribe(
     let auth = Auth::clone(&auth);
     blocking(&library, move |library| {
         library.authorize(&auth, Permission::ManageSources)?;
-        subscribe(&library, &url)
+        let id = subscribe(&library, &url)?;
+        library.changed();
+        Ok(id)
     })
     .await
 }
@@ -479,7 +481,9 @@ pub async fn podcast_refresh(
     let auth = Auth::clone(&auth);
     blocking(&library, move |library| {
         library.authorize(&auth, Permission::ManageSources)?;
-        refresh(&library, podcast_id)
+        refresh(&library, podcast_id)?;
+        library.changed();
+        Ok(())
     })
     .await
 }
@@ -493,7 +497,9 @@ pub async fn podcast_unsubscribe(
     let auth = Auth::clone(&auth);
     blocking(&library, move |library| {
         library.authorize(&auth, Permission::ManageSources)?;
-        unsubscribe(&library.open()?, podcast_id)
+        unsubscribe(&library.open()?, podcast_id)?;
+        library.changed();
+        Ok(())
     })
     .await
 }

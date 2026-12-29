@@ -26,6 +26,7 @@ dirs = "7"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 walkdir = "2.5.1"
 tauri-plugin-dialog = "2.8.4"
+jsonschema = { version = "0.68.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

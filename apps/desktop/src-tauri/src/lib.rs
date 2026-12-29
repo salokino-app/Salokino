@@ -3,6 +3,7 @@ mod events;
 mod library;
 mod player;
 mod speech;
+pub mod theme;
 
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 

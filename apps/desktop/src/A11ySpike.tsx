@@ -1,7 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
-import { TextField } from "./input/TextField";
-import { Announcer } from "./Announcer";
-import { useModalDialog } from "./nav/useModalDialog";
+import { useRef, useState, type FormEvent } from 'react';
+import { TextField } from './input/TextField';
+import { Announcer } from './Announcer';
+import { useModalDialog } from './nav/useModalDialog';
 
 interface SourceForm {
   address: string;
@@ -12,25 +12,25 @@ interface SourceForm {
 
 type Errors = Partial<Record<keyof SourceForm, string>>;
 
-const EMPTY: SourceForm = { address: "", username: "", password: "", pin: "" };
+const EMPTY: SourceForm = { address: '', username: '', password: '', pin: '' };
 
 /** Validates the "add a network source" form. */
 export function validate(form: SourceForm): Errors {
   const errors: Errors = {};
   if (!/^smb:\/\/[^/\s]+\/\S+$/.test(form.address.trim())) {
-    errors.address = "Enter an address such as smb://nas/films.";
+    errors.address = 'Enter an address such as smb://nas/films.';
   }
   if (!/^\d{4}$/.test(form.pin)) {
-    errors.pin = "The PIN must have 4 digits.";
+    errors.pin = 'The PIN must have 4 digits.';
   }
   return errors;
 }
 
 const FIELDS = [
-  { name: "address", label: "Share address", kind: "text" },
-  { name: "username", label: "Username", kind: "text" },
-  { name: "password", label: "Password", kind: "password" },
-  { name: "pin", label: "Parental PIN", kind: "pin" },
+  { name: 'address', label: 'Share address', kind: 'text' },
+  { name: 'username', label: 'Username', kind: 'text' },
+  { name: 'password', label: 'Password', kind: 'password' },
+  { name: 'pin', label: 'Parental PIN', kind: 'pin' },
 ] as const;
 
 /**
@@ -43,12 +43,12 @@ export function A11ySpike() {
   const modal = useModalDialog(dialog);
   const [form, setForm] = useState<SourceForm>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
-  const [saved, setSaved] = useState("");
+  const [saved, setSaved] = useState('');
   // Bumped on each submit so the same message is announced again.
   const [attempt, setAttempt] = useState(0);
 
   const open = () => {
-    setSaved("");
+    setSaved('');
     setForm(EMPTY);
     setErrors({});
     modal.show();
@@ -58,8 +58,8 @@ export function A11ySpike() {
     event.preventDefault();
     const found = validate(form);
     setErrors(found);
-    setAttempt((n) => n + 1);
-    const first = FIELDS.find((field) => found[field.name]);
+    setAttempt(n => n + 1);
+    const first = FIELDS.find(field => found[field.name]);
     if (first) {
       document.getElementById(`source-${first.name}`)?.focus();
       return;
@@ -76,7 +76,7 @@ export function A11ySpike() {
       <h2 id="library-heading">Library</h2>
       <nav aria-label="Library sections">
         <ul className="a11y__menu">
-          {["Films", "Series", "Music", "Podcasts"].map((label) => (
+          {['Films', 'Series', 'Music', 'Podcasts'].map(label => (
             <li key={label}>
               <button type="button" data-nav-id={label} data-label={label}>
                 {label}
@@ -84,7 +84,12 @@ export function A11ySpike() {
             </li>
           ))}
           <li>
-            <button type="button" data-nav-id="add-source" data-label="Add a network source" onClick={open}>
+            <button
+              type="button"
+              data-nav-id="add-source"
+              data-label="Add a network source"
+              onClick={open}
+            >
               Add a network source
             </button>
           </li>
@@ -92,7 +97,11 @@ export function A11ySpike() {
       </nav>
       <Announcer message={saved} id={attempt} className="a11y__status" />
 
-      <dialog ref={dialog} className="a11y__dialog" aria-labelledby="source-title">
+      <dialog
+        ref={dialog}
+        className="a11y__dialog"
+        aria-labelledby="source-title"
+      >
         <form onSubmit={submit} noValidate>
           <h2 id="source-title">Add a network source</h2>
           <Announcer
@@ -101,9 +110,9 @@ export function A11ySpike() {
             id={attempt}
             message={
               errorCount === 0
-                ? ""
+                ? ''
                 : errorCount === 1
-                  ? "1 field needs attention."
+                  ? '1 field needs attention.'
                   : `${errorCount} fields need attention.`
             }
           />
@@ -117,12 +126,12 @@ export function A11ySpike() {
               error={errors[name]}
               attempt={attempt}
               onConfirm={
-                kind === "pin" ? () => submitButton.current?.focus() : undefined
+                kind === 'pin' ? () => submitButton.current?.focus() : undefined
               }
-              onChange={(value) => {
-                setForm((previous) => ({ ...previous, [name]: value }));
+              onChange={value => {
+                setForm(previous => ({ ...previous, [name]: value }));
                 if (errors[name])
-                  setErrors((previous) => {
+                  setErrors(previous => {
                     const next = { ...previous };
                     delete next[name];
                     return next;

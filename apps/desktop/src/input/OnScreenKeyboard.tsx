@@ -1,15 +1,15 @@
-import { useState, type KeyboardEvent } from "react";
-import { ARROWS } from "../nav/spatial";
-import { focusElement } from "../nav/focus";
+import { useState, type KeyboardEvent } from 'react';
+import { ARROWS } from '../nav/spatial';
+import { focusElement } from '../nav/focus';
 
-const LETTERS = ["abcdefghij", "klmnopqrst", "uvwxyz-_.@", "1234567890"];
-const SHIFTED = ["ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ:/+?", "!@#$%^&*()"];
-const ACTIONS = ["Shift", "Space", "Erase", "Done"];
+const LETTERS = ['abcdefghij', 'klmnopqrst', 'uvwxyz-_.@', '1234567890'];
+const SHIFTED = ['ABCDEFGHIJ', 'KLMNOPQRST', 'UVWXYZ:/+?', '!@#$%^&*()'];
+const ACTIONS = ['Shift', 'Space', 'Erase', 'Done'];
 const NUMBERS = [
-  ["1", "2", "3"],
-  ["4", "5", "6"],
-  ["7", "8", "9"],
-  ["Erase", "0", "Cancel"],
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['Erase', '0', 'Cancel'],
 ];
 
 interface Props {
@@ -35,20 +35,20 @@ export function OnScreenKeyboard({
   const [shifted, setShifted] = useState(false);
   const rows = numeric
     ? NUMBERS
-    : [...(shifted ? SHIFTED : LETTERS).map((row) => [...row]), ACTIONS];
+    : [...(shifted ? SHIFTED : LETTERS).map(row => [...row]), ACTIONS];
 
   function press(key: string) {
     switch (key) {
-      case "Shift":
+      case 'Shift':
         return setShifted(!shifted);
-      case "Erase":
+      case 'Erase':
         return onErase();
-      case "Done":
+      case 'Done':
         return onDone();
-      case "Cancel":
+      case 'Cancel':
         return onCancel();
       default:
-        onInsert(key === "Space" ? " " : key);
+        onInsert(key === 'Space' ? ' ' : key);
     }
   }
 
@@ -57,21 +57,21 @@ export function OnScreenKeyboard({
     if (!direction || !(event.target instanceof HTMLButtonElement)) return;
     event.preventDefault();
     const row = event.target.parentElement!;
-    const buttons = Array.from(row.querySelectorAll("button"));
+    const buttons = Array.from(row.querySelectorAll('button'));
     const column = buttons.indexOf(event.target);
-    if (direction === "left" || direction === "right") {
-      const next = buttons[column + (direction === "left" ? -1 : 1)];
+    if (direction === 'left' || direction === 'right') {
+      const next = buttons[column + (direction === 'left' ? -1 : 1)];
       if (next) focusElement(next);
       return;
     }
     const adjacent =
-      direction === "up" ? row.previousElementSibling : row.nextElementSibling;
+      direction === 'up' ? row.previousElementSibling : row.nextElementSibling;
     if (!adjacent) {
-      if (direction === "up") focusField();
-      else if (direction === "down") onExit?.();
+      if (direction === 'up') focusField();
+      else if (direction === 'down') onExit?.();
       return;
     }
-    const next = adjacent.querySelectorAll("button");
+    const next = adjacent.querySelectorAll('button');
     const index = Math.floor(((column + 0.5) * next.length) / buttons.length);
     focusElement(next[index]);
   }
@@ -80,7 +80,7 @@ export function OnScreenKeyboard({
     <div
       className="entry-keys"
       role="group"
-      aria-label={numeric ? "Number pad" : "On-screen keyboard"}
+      aria-label={numeric ? 'Number pad' : 'On-screen keyboard'}
       onKeyDown={navigate}
     >
       {rows.map((row, r) => (
@@ -89,7 +89,7 @@ export function OnScreenKeyboard({
             <button
               type="button"
               key={c}
-              aria-pressed={key === "Shift" ? shifted : undefined}
+              aria-pressed={key === 'Shift' ? shifted : undefined}
               onClick={() => press(key)}
             >
               {key}

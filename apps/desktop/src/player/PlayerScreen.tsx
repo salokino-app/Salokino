@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Announcer } from "../Announcer";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { Announcer } from '../Announcer';
 import {
   onPlayerState,
   chooseNext,
@@ -8,12 +8,24 @@ import {
   playerLoad,
   playerSeek,
   playerSnapshot,
+  playerSetAudioTrack,
+  playerSetSubtitleTrack,
   playerStop,
   playerTogglePause,
   type PlayerState,
-} from "../api/player";
-import { formatTime, titleFromPath } from "./format";
-import { LONG_SEEK, SHORT_SEEK, playerAction } from "./keys";
+  type Tracks,
+} from '../api/player';
+import { formatTime, titleFromPath } from './format';
+import { LONG_SEEK, SHORT_SEEK, playerAction } from './keys';
+import { TrackMenu, type TrackKind } from './TrackMenu';
+
+const NO_TRACKS: Tracks = {
+  status: 'idle',
+  audio_tracks: [],
+  subtitle_tracks: [],
+  audio_track_id: null,
+  subtitle_track_id: null,
+};
 
 /** How long the bar stays on screen after the last key or mouse move. */
 export const BAR_HIDE_MS = 3000;
@@ -42,14 +54,17 @@ export function PlayerScreen({
   const [paused, setPaused] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [error, setError] = useState("");
-  const [barVisible, setBarVisible] = useState(true);
-  const [activity, setActivity] = useState(0);
+  const [error, setError] = useState('');
+  const [bar, setBar] = useState({ visible: true, activity: 0 });
+  const barVisible = bar.visible;
+  const [tracks, setTracks] = useState<Tracks>(NO_TRACKS);
+  const [menuOpen, setMenuOpen] = useState(false);
   // Spoken by screen readers. Only discrete events go here, never the clock,
   // which changes several times per second.
-  const [announcement, setAnnouncementState] = useState({ message: "", id: 0 });
+  const [announcement, setAnnouncementState] = useState({ message: '', id: 0 });
   const announce = useCallback(
-    (message: string) => setAnnouncementState((previous) => ({ message, id: previous.id + 1 })),
+    (message: string) =>
+      setAnnouncementState(previous => ({ message, id: previous.id + 1 })),
     [],
   );
   const position$ = useRef(0);
@@ -60,8 +75,7 @@ export function PlayerScreen({
 
   // Shows the bar again; the effect below hides it after a delay.
   const wake = useCallback(() => {
-    setBarVisible(true);
-    setActivity((count) => count + 1);
+    setBar(current => ({ visible: true, activity: current.activity + 1 }));
   }, []);
 
   useEffect(() => {
@@ -71,9 +85,9 @@ export function PlayerScreen({
     let stopped = false;
     const apply = (state: PlayerState) => {
       switch (state.name) {
-        case "playing-item":
+        case 'playing-item':
           started = false;
-          setError("");
+          setError('');
           setCurrentTitle(titleFromPath(state.value));
           setNext(null);
           setPosition(0);
@@ -82,31 +96,40 @@ export function PlayerScreen({
           announce(`Playing ${titleFromPath(state.value)}`);
           section.current?.focus();
           break;
-        case "up-next":
+        case 'up-next':
           setNext(state.value);
           break;
-        case "returned":
+        case 'returned':
           stopped = true;
           onBack(state.value);
           break;
-        case "pause":
+        case 'pause':
           setPaused(state.value);
           // Also pauses on its own at the end of the file (keep-open).
-          if (state.value) setBarVisible(true);
-          announce(state.value ? `Paused at ${formatTime(position$.current)}` : "Playing");
+          if (state.value) setBar(current => ({ ...current, visible: true }));
+          announce(
+            state.value
+              ? `Paused at ${formatTime(position$.current)}`
+              : 'Playing',
+          );
           break;
-        case "time-pos":
+        case 'time-pos':
           position$.current = state.value;
           setPosition(state.value);
           break;
-        case "duration":
+        case 'duration':
           duration$.current = state.value;
           setDuration(state.value);
           break;
-        case "started":
+        case 'tracks':
+          setTracks(state.value);
+          // The menu lists tracks of the file that is playing.
+          if (state.value.status !== 'ready') setMenuOpen(false);
+          break;
+        case 'started':
           started = true;
           break;
-        case "error":
+        case 'error':
           if (started) setError(state.value);
           break;
       }
@@ -122,7 +145,7 @@ export function PlayerScreen({
         if (attached) {
           const snapshot = await playerSnapshot();
           if (cancelled) return;
-          if (!snapshot.some((state) => state.name === "playing-item")) {
+          if (!snapshot.some(state => state.name === 'playing-item')) {
             stopped = true;
             onBack();
             return;
@@ -140,7 +163,7 @@ export function PlayerScreen({
       });
     return () => {
       cancelled = true;
-      unlisten.then((stop) => stop());
+      unlisten.then(stop => stop());
       if (!stopped && !attached) void playerStop().catch(() => {});
     };
   }, [path, title, announce, fromStart, attached, onBack]);
@@ -151,6 +174,12 @@ export function PlayerScreen({
     section.current?.focus();
   }, []);
 
+  // The focused menu item is removed with the menu: give focus back to the
+  // screen so that keys and screen readers keep their place.
+  useEffect(() => {
+    if (!menuOpen) section.current?.focus();
+  }, [menuOpen]);
+
   // Enters full screen, and restores the previous mode when leaving.
   useEffect(() => {
     const window = getCurrentWindow();
@@ -158,7 +187,7 @@ export function PlayerScreen({
     let wasFullscreen: boolean | undefined;
     window
       .isFullscreen()
-      .then((value) => {
+      .then(value => {
         // The screen already closed: stay in the current mode.
         if (cancelled) return;
         wasFullscreen = value;
@@ -167,7 +196,8 @@ export function PlayerScreen({
       .catch(console.error);
     return () => {
       cancelled = true;
-      if (wasFullscreen === false) void window.setFullscreen(false).catch(console.error);
+      if (wasFullscreen === false)
+        void window.setFullscreen(false).catch(console.error);
     };
   }, []);
 
@@ -180,10 +210,13 @@ export function PlayerScreen({
   }, []);
 
   useEffect(() => {
-    if (paused || error) return;
-    const timer = setTimeout(() => setBarVisible(false), BAR_HIDE_MS);
+    if (paused || error || menuOpen || !bar.visible) return;
+    const timer = setTimeout(
+      () => setBar(current => ({ ...current, visible: false })),
+      BAR_HIDE_MS,
+    );
     return () => clearTimeout(timer);
-  }, [paused, error, activity]);
+  }, [paused, error, menuOpen, bar]);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -195,7 +228,9 @@ export function PlayerScreen({
           seekTimers.current.clear();
           const timer = setTimeout(() => {
             seekTimers.current.delete(timer);
-            announce(`${formatTime(position$.current)} of ${formatTime(duration$.current)}`);
+            announce(
+              `${formatTime(position$.current)} of ${formatTime(duration$.current)}`,
+            );
           }, 300);
           seekTimers.current.add(timer);
         })
@@ -208,41 +243,89 @@ export function PlayerScreen({
   useEffect(() => {
     if (candidate) {
       playNow.current?.focus();
-      announce(`Next episode in 10 seconds. ${titleFromPath(candidate)}. Play now or cancel.`);
+      announce(
+        `Next episode in 10 seconds. ${titleFromPath(candidate)}. Play now or cancel.`,
+      );
     }
   }, [candidate, announce]);
 
-  const decide = useCallback((play: boolean) => {
-    if (!next) return;
-    void chooseNext(next.session, play).catch((reason: unknown) => setError(String(reason)));
-    if (!play) {
-      announce("Autoplay cancelled.");
-      section.current?.focus();
-    }
-  }, [next, announce]);
+  const decide = useCallback(
+    (play: boolean) => {
+      if (!next) return;
+      void chooseNext(next.session, play).catch((reason: unknown) =>
+        setError(String(reason)),
+      );
+      if (!play) {
+        announce('Autoplay cancelled.');
+        section.current?.focus();
+      }
+    },
+    [next, announce],
+  );
 
   const leave = useCallback(() => {
-    if (attached) void playerStop().catch((reason: unknown) => setError(String(reason)));
+    if (attached)
+      void playerStop().catch((reason: unknown) => setError(String(reason)));
     else onBack();
   }, [attached, onBack]);
 
-  const togglePause = useCallback(() => void playerTogglePause().catch(console.error), []);
+  const togglePause = useCallback(
+    () => void playerTogglePause().catch(console.error),
+    [],
+  );
+
+  const openMenu = useCallback(() => {
+    if (tracks.status === 'ready') setMenuOpen(true);
+    else announce('Audio and subtitles are not available yet');
+  }, [tracks.status, announce]);
+
+  // Changes the track without restarting playback. mpv then reports the new
+  // selection through the `tracks` state.
+  const chooseTrack = useCallback(
+    (kind: TrackKind, id: string | null, label: string) => {
+      const change =
+        kind === 'audio'
+          ? playerSetAudioTrack(id ?? '')
+          : playerSetSubtitleTrack(id);
+      change
+        .then(() =>
+          announce(
+            kind === 'audio' ? `Audio: ${label}` : `Subtitles: ${label}`,
+          ),
+        )
+        .catch(error => {
+          console.error(error);
+          announce(
+            `Could not change the ${kind === 'audio' ? 'audio track' : 'subtitles'}`,
+          );
+        });
+    },
+    [announce],
+  );
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // While the menu is open it handles its own keys.
+      if (menuOpen) return;
       // Shortcuts of the browser or the system (Alt+Left, Ctrl+Up) are not ours.
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target;
       // Keys typed in a form or a dialog belong to it, not to the player.
-      if (target instanceof HTMLElement && target.closest("input, dialog")) return;
+      if (target instanceof HTMLElement && target.closest('input, dialog'))
+        return;
       if (next) {
         const action = playerAction(event.key);
         if (!action) return;
         event.preventDefault();
         if (event.repeat) return;
-        if (action.type === "back") decide(false);
-        else if (action.type === "toggle-pause") decide(document.activeElement !== cancel.current);
-        else (document.activeElement === cancel.current ? playNow : cancel).current?.focus();
+        if (action.type === 'back') decide(false);
+        else if (action.type === 'toggle-pause')
+          decide(document.activeElement !== cancel.current);
+        else
+          (document.activeElement === cancel.current
+            ? playNow
+            : cancel
+          ).current?.focus();
         return;
       }
       const action = playerAction(event.key);
@@ -250,30 +333,38 @@ export function PlayerScreen({
       event.preventDefault();
       wake();
       // Holding a key repeats it: only seeking should follow.
-      if (event.repeat && action.type !== "seek") return;
-      if (action.type === "back") leave();
+      if (event.repeat && action.type !== 'seek') return;
+      if (action.type === 'back') leave();
       else if (error) return;
-      else if (action.type === "toggle-pause") togglePause();
+      else if (action.type === 'tracks') openMenu();
+      else if (action.type === 'toggle-pause') togglePause();
       else seek(action.seconds);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [error, leave, seek, togglePause, wake, next, decide]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [error, menuOpen, leave, openMenu, seek, togglePause, wake, next, decide]);
 
-  const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  const progress =
+    duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
 
   return (
     <section
       ref={section}
       tabIndex={-1}
       className="player"
-      aria-label={`Player: ${currentTitle}`} onMouseMove={wake}>
+      aria-label={`Player: ${currentTitle}`}
+      onMouseMove={wake}
+    >
       {next && (
         <aside className="player__next" aria-label="Up next">
           <h2>{titleFromPath(next.path)}</h2>
           <p>Next episode in {next.seconds} s</p>
-          <button ref={playNow} onClick={() => decide(true)}>Play now</button>
-          <button ref={cancel} onClick={() => decide(false)}>Cancel</button>
+          <button ref={playNow} onClick={() => decide(true)}>
+            Play now
+          </button>
+          <button ref={cancel} onClick={() => decide(false)}>
+            Cancel
+          </button>
         </aside>
       )}
       {error ? (
@@ -284,13 +375,16 @@ export function PlayerScreen({
         </div>
       ) : null}
       <div
-        className={`player__bar${barVisible ? "" : " player__bar--hidden"}`}
+        className={`player__bar${barVisible ? '' : ' player__bar--hidden'}`}
         data-testid="player-bar"
         aria-hidden={!barVisible}
       >
         <p className="player__title">{currentTitle}</p>
         <div className="player__progress" aria-hidden="true">
-          <div className="player__progress-fill" style={{ width: `${progress}%` }} />
+          <div
+            className="player__progress-fill"
+            style={{ width: `${progress}%` }}
+          />
         </div>
         <div className="player__row">
           <span className="player__time">
@@ -298,30 +392,53 @@ export function PlayerScreen({
           </span>
           {/* Mouse shortcuts; the keyboard uses the keys listed next to them. */}
           <div className="player__buttons">
-            <button type="button" tabIndex={-1} onClick={() => seek(-LONG_SEEK)}>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => seek(-LONG_SEEK)}
+            >
               −1 min
             </button>
-            <button type="button" tabIndex={-1} onClick={() => seek(-SHORT_SEEK)}>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => seek(-SHORT_SEEK)}
+            >
               −10 s
             </button>
             <button type="button" tabIndex={-1} onClick={togglePause}>
-              {paused ? "Play" : "Pause"}
+              {paused ? 'Play' : 'Pause'}
             </button>
-            <button type="button" tabIndex={-1} onClick={() => seek(SHORT_SEEK)}>
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => seek(SHORT_SEEK)}
+            >
               +10 s
             </button>
             <button type="button" tabIndex={-1} onClick={() => seek(LONG_SEEK)}>
               +1 min
+            </button>
+            <button type="button" tabIndex={-1} onClick={openMenu}>
+              Audio and subtitles
             </button>
             <button type="button" tabIndex={-1} onClick={leave}>
               Back
             </button>
           </div>
           <span className="player__hint">
-            Space: play/pause · ←/→: 10 s · ↓/↑: 1 min · Esc: back
+            Space: play/pause · ←/→: 10 s · ↓/↑: 1 min · T: audio and subtitles
+            · Esc: back
           </span>
         </div>
       </div>
+      {menuOpen ? (
+        <TrackMenu
+          tracks={tracks}
+          onChoose={chooseTrack}
+          onClose={() => setMenuOpen(false)}
+        />
+      ) : null}
       <Announcer message={announcement.message} id={announcement.id} />
     </section>
   );

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, type RefObject } from "react";
-import { focusElement, focusables, isComposing } from "./focus";
-import { BACK_KEYS } from "./spatial";
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { focusElement, focusables, isComposing } from './focus';
+import { BACK_KEYS } from './spatial';
 
 /**
  * Opens and closes a `<dialog>` the way a remote needs it (#31): the focus
@@ -22,7 +22,7 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (isComposing(event)) return;
-      if (event.key === "Tab") {
+      if (event.key === 'Tab') {
         const items = focusables(dialog);
         if (items.length === 0) return;
         const first = items[0];
@@ -31,14 +31,23 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
         if (event.shiftKey && (active === first || !dialog.contains(active))) {
           event.preventDefault();
           focusElement(last);
-        } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+        } else if (
+          !event.shiftKey &&
+          (active === last || !dialog.contains(active))
+        ) {
           event.preventDefault();
           focusElement(first);
         }
       } else if (BACK_KEYS.includes(event.key)) {
         if (event.altKey || event.ctrlKey || event.metaKey) return;
         // Backspace erases text in a field.
-        if (event.key === "Backspace" && document.activeElement?.matches("input:not([data-entry-idle]), textarea")) return;
+        if (
+          event.key === 'Backspace' &&
+          document.activeElement?.matches(
+            'input:not([data-entry-idle]), textarea',
+          )
+        )
+          return;
         event.preventDefault();
         // A held key must not close the dialog under this one as well.
         if (event.repeat) return;
@@ -47,11 +56,11 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
       }
     };
     // Also runs when the dialog is closed by the browser or by a form.
-    dialog.addEventListener("keydown", onKey);
-    dialog.addEventListener("close", restore);
+    dialog.addEventListener('keydown', onKey);
+    dialog.addEventListener('close', restore);
     return () => {
-      dialog.removeEventListener("keydown", onKey);
-      dialog.removeEventListener("close", restore);
+      dialog.removeEventListener('keydown', onKey);
+      dialog.removeEventListener('close', restore);
     };
   }, [ref, restore]);
 
@@ -59,9 +68,11 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
     const dialog = ref.current;
     if (!dialog) return;
     const active = document.activeElement;
-    opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    opener.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
     dialog.showModal();
-    const first = dialog.querySelector<HTMLElement>("[autofocus]") ?? focusables(dialog)[0];
+    const first =
+      dialog.querySelector<HTMLElement>('[autofocus]') ?? focusables(dialog)[0];
     if (first) focusElement(first);
   }, [ref]);
 

@@ -1,16 +1,16 @@
 /** Arrow directions of a remote control. */
-export type Direction = "up" | "down" | "left" | "right";
+export type Direction = 'up' | 'down' | 'left' | 'right';
 
 /** Key names used by remotes and keyboards for each direction. */
 export const ARROWS: Record<string, Direction> = {
-  ArrowUp: "up",
-  ArrowDown: "down",
-  ArrowLeft: "left",
-  ArrowRight: "right",
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
 };
 
 /** Keys that mean "go back" (Escape, Backspace and remote Back keys). */
-export const BACK_KEYS = ["Escape", "Backspace", "BrowserBack", "GoBack"];
+export const BACK_KEYS = ['Escape', 'Backspace', 'BrowserBack', 'GoBack'];
 
 interface Box {
   left: number;
@@ -41,11 +41,11 @@ export function findNext<T extends { rect: Box }>(
   from: Box,
   candidates: T[],
   direction: Direction,
-  anchor?: number
+  anchor?: number,
 ): T | null {
   const origin = centre(from);
-  const horizontal = direction === "left" || direction === "right";
-  const sign = direction === "right" || direction === "down" ? 1 : -1;
+  const horizontal = direction === 'left' || direction === 'right';
+  const sign = direction === 'right' || direction === 'down' ? 1 : -1;
   let best: T | null = null;
   let bestScore = Infinity;
   for (const candidate of candidates) {
@@ -61,8 +61,8 @@ export function findNext<T extends { rect: Box }>(
           ? candidate.rect.left - from.right
           : from.left - candidate.rect.right
         : sign > 0
-        ? candidate.rect.top - from.bottom
-        : from.top - candidate.rect.bottom;
+          ? candidate.rect.top - from.bottom
+          : from.top - candidate.rect.bottom;
       const value = Math.max(edge, 0) || along;
       const total = value + across * CROSS_WEIGHT;
       if (total < bestScore) {

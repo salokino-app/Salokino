@@ -20,7 +20,10 @@ export function forgetFocus() {
 }
 
 function isUsable(element: HTMLElement): boolean {
-  if (element.hasAttribute("disabled") || element.closest("[hidden], [inert], [data-nav-skip]")) {
+  if (
+    element.hasAttribute('disabled') ||
+    element.closest('[hidden], [inert], [data-nav-skip]')
+  ) {
     return false;
   }
   // Not implemented by jsdom: elements are then taken as visible.
@@ -29,7 +32,9 @@ function isUsable(element: HTMLElement): boolean {
 
 /** The focusable elements inside `scope`, in document order. */
 export function focusables(scope: ParentNode): HTMLElement[] {
-  return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isUsable);
+  return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    isUsable,
+  );
 }
 
 /**
@@ -37,7 +42,7 @@ export function focusables(scope: ParentNode): HTMLElement[] {
  * `data-nav-default`, else the first one.
  */
 export function defaultItem(items: HTMLElement[]): HTMLElement | undefined {
-  return items.find((item) => item.hasAttribute("data-nav-default")) ?? items[0];
+  return items.find(item => item.hasAttribute('data-nav-default')) ?? items[0];
 }
 
 /** True for a key pressed while an input method editor is composing text. */
@@ -48,13 +53,13 @@ export function isComposing(event: KeyboardEvent): boolean {
 /** Focuses an element and keeps it in view. */
 export function focusElement(element: HTMLElement) {
   element.focus();
-  if (typeof element.scrollIntoView === "function") {
-    element.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (typeof element.scrollIntoView === 'function') {
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
 
 /** The open modal dialog, if any: it owns the arrows and Back while open. */
 export function openDialog(): HTMLDialogElement | null {
-  const dialogs = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+  const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
   return dialogs.length > 0 ? dialogs[dialogs.length - 1] : null;
 }

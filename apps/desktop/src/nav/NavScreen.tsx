@@ -1,11 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { defaultItem, focusElement, focusables, isComposing, openDialog, recallFocus, rememberFocus } from "./focus";
-import { ARROWS, BACK_KEYS, findNext } from "./spatial";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  defaultItem,
+  focusElement,
+  focusables,
+  isComposing,
+  openDialog,
+  recallFocus,
+  rememberFocus,
+} from './focus';
+import { ARROWS, BACK_KEYS, findNext } from './spatial';
 
 /** Elements that already do something on Enter, or use the arrows to type. */
-const ACTIVATES_ON_ENTER = "button, a[href], input, select, textarea, summary";
+const ACTIVATES_ON_ENTER = 'button, a[href], input, select, textarea, summary';
 const TEXT_FIELD =
-  "input:not([type=button], [type=submit], [type=checkbox], [type=radio]), textarea";
+  'input:not([type=button], [type=submit], [type=checkbox], [type=radio]), textarea';
 
 /**
  * One screen driven with the arrows, Enter and Back (#31).
@@ -69,7 +77,9 @@ export function NavScreen({
     const settle = () => {
       if (openDialog()) return;
       const items = focusables(element);
-      const remembered = wanted ? items.find((item) => item.dataset.navId === wanted) : undefined;
+      const remembered = wanted
+        ? items.find(item => item.dataset.navId === wanted)
+        : undefined;
       const active = document.activeElement;
       const inside = active instanceof HTMLElement && element.contains(active);
       if (remembered && (!inside || active === fallback)) {
@@ -91,7 +101,10 @@ export function NavScreen({
           focus(preferred);
         }
       }
-      if (document.activeElement instanceof HTMLElement && element.contains(document.activeElement)) {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        element.contains(document.activeElement)
+      ) {
         last = document.activeElement;
       }
       previous = items;
@@ -102,7 +115,10 @@ export function NavScreen({
       const index = last ? previous.indexOf(last) : -1;
       if (index < 0) return undefined;
       for (let step = 1; step < previous.length; step++) {
-        for (const candidate of [previous[index + step], previous[index - step]]) {
+        for (const candidate of [
+          previous[index + step],
+          previous[index - step],
+        ]) {
           if (candidate && items.includes(candidate)) return candidate;
         }
       }
@@ -123,18 +139,25 @@ export function NavScreen({
     };
 
     settle();
-    element.addEventListener("focusin", onFocusIn);
+    element.addEventListener('focusin', onFocusIn);
     const observer = new MutationObserver(settle);
     observer.observe(element, { childList: true, subtree: true });
     return () => {
-      element.removeEventListener("focusin", onFocusIn);
+      element.removeEventListener('focusin', onFocusIn);
       observer.disconnect();
     };
   }, [name]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (isComposing(event) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (
+        isComposing(event) ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return;
       const scope = openDialog() ?? root.current;
       if (!scope) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
@@ -143,33 +166,42 @@ export function NavScreen({
       const direction = ARROWS[event.key];
       if (direction) {
         // Left and Right move the caret in a text field.
-        if (typing && (direction === "left" || direction === "right")) return;
+        if (typing && (direction === 'left' || direction === 'right')) return;
         // Up and Down change the value of a select.
-        if (target?.matches("select") && (direction === "up" || direction === "down")) return;
+        if (
+          target?.matches('select') &&
+          (direction === 'up' || direction === 'down')
+        )
+          return;
         event.preventDefault();
         const items = focusables(scope);
         const active = document.activeElement;
-        const current = active instanceof HTMLElement && items.includes(active) ? active : null;
+        const current =
+          active instanceof HTMLElement && items.includes(active)
+            ? active
+            : null;
         if (!current) {
           const first = defaultItem(items);
           if (first) focusElement(first);
           return;
         }
         const from = current.getBoundingClientRect();
-        const horizontal = direction === "left" || direction === "right";
+        const horizontal = direction === 'left' || direction === 'right';
         if (anchor.current?.horizontal !== horizontal) {
           anchor.current = {
             horizontal,
-            value: horizontal ? (from.top + from.bottom) / 2 : (from.left + from.right) / 2,
+            value: horizontal
+              ? (from.top + from.bottom) / 2
+              : (from.left + from.right) / 2,
           };
         }
         const next = findNext(
           from,
           items
-            .filter((item) => item !== current)
-            .map((item) => ({ item, rect: item.getBoundingClientRect() })),
+            .filter(item => item !== current)
+            .map(item => ({ item, rect: item.getBoundingClientRect() })),
           direction,
-          anchor.current.value
+          anchor.current.value,
         );
         if (next) {
           moving.current = true;
@@ -182,12 +214,17 @@ export function NavScreen({
       // A held key must not click or go back over and over. The browser also
       // clicks a button, or submits a form, on every repeated Enter.
       if (event.repeat) {
-        if (event.key === "Enter" && !target?.matches("textarea")) event.preventDefault();
+        if (event.key === 'Enter' && !target?.matches('textarea'))
+          event.preventDefault();
         return;
       }
 
-      if (event.key === "Enter") {
-        if (target && !target.matches(ACTIVATES_ON_ENTER) && scope.contains(target)) {
+      if (event.key === 'Enter') {
+        if (
+          target &&
+          !target.matches(ACTIVATES_ON_ENTER) &&
+          scope.contains(target)
+        ) {
           event.preventDefault();
           target.click();
         }
@@ -196,14 +233,19 @@ export function NavScreen({
 
       if (BACK_KEYS.includes(event.key)) {
         // Backspace erases text in a field; a dialog handles its own Back.
-        if (typing && event.key === "Backspace" && !target?.hasAttribute("data-entry-idle")) return;
+        if (
+          typing &&
+          event.key === 'Backspace' &&
+          !target?.hasAttribute('data-entry-idle')
+        )
+          return;
         if (openDialog() || !back.current) return;
         event.preventDefault();
         back.current();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   return (

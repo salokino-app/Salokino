@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export interface Source {
   id: number;
@@ -16,7 +16,7 @@ export interface MediaItem {
   sourceId: number;
   /** Absolute path of the file. */
   path: string;
-  kind: "video" | "audio";
+  kind: 'video' | 'audio';
   sizeBytes: number;
   title: string;
   year: number | null;
@@ -39,7 +39,7 @@ export interface ScanReport {
 /** Emitted by Rust while a source is scanned. */
 export interface ScanEvent {
   sourceId: number;
-  state: "progress" | "done" | "error";
+  state: 'progress' | 'done' | 'error';
   /** Media files found so far. */
   scanned: number;
   report: ScanReport | null;
@@ -47,39 +47,41 @@ export interface ScanEvent {
 }
 
 export function librarySources(): Promise<Source[]> {
-  return invoke<Source[]>("library_sources");
+  return invoke<Source[]>('library_sources');
 }
 
 /** Adds a local folder as a source; the scan starts in the background. */
 export function libraryAddSource(name: string, path: string): Promise<Source> {
-  return invoke<Source>("library_add_source", { name, path, region: region() });
+  return invoke<Source>('library_add_source', { name, path, region: region() });
 }
 
 export function libraryRescanSource(sourceId: number): Promise<void> {
-  return invoke("library_rescan_source", { sourceId, region: region() });
+  return invoke('library_rescan_source', { sourceId, region: region() });
 }
 
 /** Removes the source and its media from the library, never from the disk. */
 export function libraryRemoveSource(sourceId: number): Promise<void> {
-  return invoke("library_remove_source", { sourceId });
+  return invoke('library_remove_source', { sourceId });
 }
 
-export function libraryMedia(kind?: "video" | "audio"): Promise<MediaItem[]> {
-  return invoke<MediaItem[]>("library_media", { kind: kind ?? null });
+export function libraryMedia(kind?: 'video' | 'audio'): Promise<MediaItem[]> {
+  return invoke<MediaItem[]>('library_media', { kind: kind ?? null });
 }
 
-export function onLibraryScan(handler: (event: ScanEvent) => void): Promise<UnlistenFn> {
-  return listen<ScanEvent>("library-scan", (event) => handler(event.payload));
+export function onLibraryScan(
+  handler: (event: ScanEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<ScanEvent>('library-scan', event => handler(event.payload));
 }
 
 function region(): string {
-  return new Intl.Locale(navigator.language).region ?? "US";
+  return new Intl.Locale(navigator.language).region ?? 'US';
 }
 
 export function onLibraryMetadata(handler: () => void): Promise<UnlistenFn> {
-  return listen("library-metadata", handler);
+  return listen('library-metadata', handler);
 }
 
 export function libraryPoster(path: string): Promise<ArrayBuffer> {
-  return invoke("library_poster", { path });
+  return invoke('library_poster', { path });
 }

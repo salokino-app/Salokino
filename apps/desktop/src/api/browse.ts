@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 
 export interface BrowseItem {
   id: number;
@@ -20,21 +20,21 @@ export interface BrowseItem {
 
 export interface BrowseQuery {
   text?: string;
-  sort?: "recent" | "title" | "year";
+  sort?: 'recent' | 'title' | 'year';
   genre?: string;
   year?: number;
   sourceId?: number;
 }
 
 export function libraryBrowse(query: BrowseQuery) {
-  return invoke<BrowseItem[]>("library_browse", { query });
+  return invoke<BrowseItem[]>('library_browse', { query });
 }
 
 // #28 publishes this event after committing recognition results.
 export function onRecognition(refresh: () => void) {
-  return listen("library-metadata", refresh);
+  return listen('library-metadata', refresh);
 }
 
 export function cachedPoster(path: string) {
-  return invoke<ArrayBuffer>("library_poster", { path });
+  return invoke<ArrayBuffer>('library_poster', { path });
 }

@@ -133,7 +133,7 @@ export function RemoteScreen({
 }) {
   const [state, setState] = useState<TvState | null>(null);
   /** The last profile seen: kept through a reconnect. */
-  const [profile, setProfile] = useState<number>();
+  const [profile, setProfile] = useState<TvState['active_profile_id']>();
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<(typeof TABS)[number]>('remote');

@@ -75,6 +75,12 @@ Installers are written to `target/release/bundle/`: an AppImage on Linux and an 
 
 Export `TMDB_API_KEY` in the environment that launches the desktop app to enable recognition after a library scan. The optional key is listed in [`.env.example`](.env.example). Without it, scans still index files and the app can browse previously cached metadata and posters.
 
+#### Music
+
+Audio files (`aac`, `aif`, `aiff`, `flac`, `m4a`, `mp3`, `oga`, `ogg`, `opus`, `wav`, `wma`) of a source are organised by artist and album from their embedded tags, read with `lofty`: title, artist, album artist, album, track and disc number, year, the iTunes explicit flag, lyrics and the first embedded picture. `wma` tags are not read. A missing or unreadable tag falls back to the file name, "Unknown artist" or "Unknown album"; the file is always listed.
+
+After a scan, the desktop app asks [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API) for the release group of each tagged album, and the [Cover Art Archive](https://coverartarchive.org) for a front cover when the files carry none. No key or account is needed. Requests are limited to one per second, identify the app and this repository in the User-Agent, send only album and artist names, and are cached in the library database for offline use. A provider value never replaces a tag value. Set `SALOKINO_MUSIC_ENRICHMENT=off` in the environment that launches the app to send nothing.
+
 ### Product name
 
 The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.

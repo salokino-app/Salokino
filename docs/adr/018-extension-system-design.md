@@ -1,6 +1,6 @@
 # ADR-018: Extension system: widgets, permissions, limits and packaging
 
-**Status:** Accepted; limits to be defined
+**Status:** Accepted; limits measured on Linux only
 
 ## Context
 
@@ -29,5 +29,25 @@ Network permission granularity:
 * Permissions form a fixed set: `network:<domain>`, `library.read`, `playback.control`, `playback.events`, `storage` and `ui.home-widget`. They are shown and accepted at installation; everything else is refused.
 * Package: a zip containing `manifest.json` and the `.wasm` module.
 * Local catalog: a folder with an `index.json` listing the name, version, description, permissions and SHA-256 of each package. Installation comes from the catalog or from a chosen file.
-* **Limits: to be defined.** Starting values: 5 s per call, 64 MB of memory, 10 MB of storage, and the extension is disabled after 3 consecutive failures, with the user informed and the media center still running.
-* TODO: validate the limits after measurements; label the related issues `to define`.
+* The message format, entry points and permission mapping are specified in the [extension host API](../architecture/extension-api.md).
+* **Proposed, pending team approval:** `network:*.<domain>` grants the subdomains of a domain of at least two labels. The Internet Archive (PD-001) redirects downloads to numbered servers that exact hostnames cannot list.
+* **Limits:** 5 s per call, 64 MiB of memory, 10 MiB of storage, and the extension is disabled after 3 consecutive failures, with the user informed and the media center still running. They are confirmed on Linux only; see the measurements.
+
+## Measurements
+
+Measured with `crates/media-core/examples/measure_extensions.rs` in release mode, on one Linux container (4 virtual CPUs of an Intel Xeon at 2.60 GHz, 15 GiB of memory, Wasmtime 47), with a 96 KB Rust guest and a local HTTP server. Windows and the slowest target machine were not measured. Ranges cover three runs.
+
+| Measure | Result |
+| --- | --- |
+| Loading (compiling and checking) the module | 48 to 93 ms |
+| One call with one host call, new instance included | median 0.05 ms, 99th percentile 0.15 ms |
+| Series of 200 episodes (0.1 MB of JSON): smallest memory limit, time | 2 MiB, 3 to 4 ms |
+| Series of 2,000 episodes (1.1 MB) | 8 MiB, 20 to 24 ms |
+| Series of 10,000 episodes (5.7 MB), the most the API accepts | 33 MiB, 83 to 104 ms |
+| Endless loop under the 5 s limit | stopped after 5.003 to 5.005 s |
+| One `storage.set` of 1 MiB / 7 MiB | about 4 ms / 25 to 30 ms |
+
+* **Memory, 64 MiB:** about twice what the largest accepted series needs.
+* **Time, 5 s:** the computation measured stays far below; the margin is for provider latency, which was not measured against the real services.
+* **Storage, 10 MiB:** each write rewrites the extension's file, which stays well within the call time at this size. The limit is a policy choice, not a performance one.
+* **3 failures:** a policy choice; no measurement applies.

@@ -1,0 +1,19 @@
+# Built by hand for `cargo run --example measure_extensions`; see that file.
+[package]
+name = "measure-guest"
+version = "0.0.0"
+license = "GPL-3.0-only"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+strip = true
+
+[workspace] # keeps the guest out of the application's workspace

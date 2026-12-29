@@ -4,7 +4,7 @@ Architecture decision records (ADRs) describe the technical choices for the desk
 
 Contexts refer to the project brief. Options are unranked; choices that depend on another ADR remain conditional.
 
-All 24 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits (ADR-018) and performance budgets (ADR-022) remain open. The mobile end-to-end tool (ADR-013) still need to be selected. See [Open work](../todo.md) for follow-up tasks.
+All 24 ADRs are accepted. The video-rendering validation spike (ADR-015), extension limits on Windows (ADR-018) and performance budgets (ADR-022) remain open. The mobile end-to-end tool (ADR-013) still need to be selected. See [Open work](../todo.md) for follow-up tasks.
 
 | ADR | Title | Status | Decision |
 |-----|-------|--------|----------|
@@ -25,7 +25,7 @@ All 24 ADRs are accepted. The video-rendering validation spike (ADR-015), extens
 | [ADR-015](015-video-rendering-with-libmpv-in-tauri.md) | Video rendering with libmpv inside Tauri | Accepted (validation spike pending) | Native libmpv surface under a transparent webview; fallback: separate mpv window |
 | [ADR-016](016-send-to-tv.md) | Send to TV: links and music from the phone | Accepted | Direct media URLs only; music uploaded through the API; paste-a-link field |
 | [ADR-017](017-profiles-resume-and-parental-control.md) | Profiles, playback resume and parental control | Accepted | Netflix-like profile picker with optional PIN; progress per profile; TMDB certifications |
-| [ADR-018](018-extension-system-design.md) | Extension system: widgets, permissions, limits and packaging | Accepted; limits to be defined | Declarative JSON widgets; fixed permission set; zip package with a local catalog |
+| [ADR-018](018-extension-system-design.md) | Extension system: widgets, permissions, limits and packaging | Accepted; limits measured on Linux only | Declarative JSON widgets; fixed permission set; zip package with a local catalog |
 | [ADR-019](019-screen-reader-and-text-input.md) | Screen reader and text input without a mouse | Accepted | System screen readers; on-screen keyboard; optional typing from the phone |
 | [ADR-020](020-network-share-discovery-and-failures.md) | Network share discovery and failure handling | Accepted | Manual SMB source mandatory; mDNS detection best effort; explicit source states and delays |
 | [ADR-021](021-lyrics-source.md) | Lyrics source | Accepted | Audio tags and sidecar `.lrc` files only |

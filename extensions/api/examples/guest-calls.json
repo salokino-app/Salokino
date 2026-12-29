@@ -1,0 +1,166 @@
+[
+  {
+    "request": {
+      "op": "lifecycle.enable",
+      "params": {}
+    },
+    "response": {
+      "ok": null
+    }
+  },
+  {
+    "request": {
+      "op": "lifecycle.disable",
+      "params": {}
+    },
+    "response": {
+      "error": {
+        "code": "unsupported",
+        "message": "no lifecycle handling"
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "source.list",
+      "params": {}
+    },
+    "response": {
+      "ok": {
+        "items": [
+          {
+            "id": "night_of_the_living_dead",
+            "title": "Night of the Living Dead",
+            "year": 1968,
+            "artwork_url": "https://archive.org/services/img/night_of_the_living_dead"
+          }
+        ],
+        "next": "2"
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "source.resolve",
+      "params": {
+        "id": "night_of_the_living_dead"
+      }
+    },
+    "response": {
+      "ok": {
+        "title": "Night of the Living Dead",
+        "url": "https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4",
+        "mime_type": "video/mp4",
+        "attribution": {
+          "text": "Internet Archive, public domain",
+          "url": "https://archive.org/details/night_of_the_living_dead"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "metadata.series",
+      "params": {
+        "title": "Game of Thrones",
+        "year": 2011
+      }
+    },
+    "response": {
+      "ok": {
+        "provider_id": "82",
+        "title": "Game of Thrones",
+        "year": 2011,
+        "summary": "Noble families fight for a throne.",
+        "artwork_url": "https://static.tvmaze.com/uploads/images/medium_portrait/498/1245274.jpg",
+        "cast": [
+          {
+            "name": "Kit Harington",
+            "character": "Jon Snow"
+          }
+        ],
+        "episodes": [
+          {
+            "season": 1,
+            "episode": 1,
+            "title": "Winter is Coming",
+            "air_date": "2011-04-17"
+          }
+        ],
+        "attribution": {
+          "text": "Data from TVmaze (CC BY-SA)",
+          "url": "https://www.tvmaze.com/shows/82"
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "widget.render",
+      "params": {}
+    },
+    "response": {
+      "ok": {
+        "title": "Sleep timer",
+        "body": {
+          "kind": "countdown",
+          "label": "Playback stops in",
+          "remaining_ms": 900000
+        },
+        "actions": [
+          {
+            "id": "cancel",
+            "label": "Cancel timer"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "widget.action",
+      "params": {
+        "action": "set-15"
+      }
+    },
+    "response": {
+      "ok": {
+        "title": "Sleep timer",
+        "body": {
+          "kind": "text",
+          "text": "Timer set for 15 minutes."
+        },
+        "actions": [
+          {
+            "id": "cancel",
+            "label": "Cancel timer"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "playback.event",
+      "params": {
+        "event": "ended",
+        "session": "41",
+        "title": "Winter is Coming"
+      }
+    },
+    "response": {
+      "ok": null
+    }
+  },
+  {
+    "request": {
+      "op": "timer.fired",
+      "params": {
+        "id": "sleep"
+      }
+    },
+    "response": {
+      "ok": null
+    }
+  }
+]

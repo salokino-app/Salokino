@@ -23,62 +23,7 @@ The sleep timer requests two permissions so it can show a home-screen widget and
 }
 ```
 
-<details>
-<summary>Manifest JSON Schema (Draft 2020-12)</summary>
-
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Salokino extension manifest",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["id", "name", "version", "author", "description", "type", "permissions", "entry"],
-  "properties": {
-    "id": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)+$"
-    },
-    "name": { "$ref": "#/$defs/text" },
-    "version": {
-      "type": "string",
-      "description": "Semantic Versioning 2.0.0, including optional prerelease and build identifiers.",
-      "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
-    },
-    "author": { "$ref": "#/$defs/text" },
-    "description": { "$ref": "#/$defs/text" },
-    "type": {
-      "enum": ["content-source", "information-provider", "widget", "service"]
-    },
-    "permissions": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "anyOf": [
-          { "enum": ["library.read", "playback.control", "playback.events", "storage", "ui.home-widget"] },
-          {
-            "type": "string",
-            "maxLength": 261,
-            "description": "The network: prefix followed by a lowercase DNS hostname. IP literals and numeric IPv4 address forms are forbidden.",
-            "pattern": "^network:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$",
-            "not": {
-              "pattern": "^network:(?:(?:[0-9]+|0x[0-9a-f]*)\\.){0,3}(?:[0-9]+|0x[0-9a-f]*)$"
-            }
-          }
-        ]
-      }
-    },
-    "entry": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.wasm$"
-    }
-  },
-  "$defs": {
-    "text": { "type": "string", "pattern": "\\S" }
-  }
-}
-```
-
-</details>
+The [manifest JSON Schema](../../extensions/api/manifest.schema.json) (Draft 2020-12) is the authority for every field. An optional `settings` array declares the values an admin can configure; see [settings](extension-api.md#settings). Module entry points, host calls and limits are in the [host API](extension-api.md).
 
 ## Requested permissions
 
@@ -89,13 +34,14 @@ Rust checks every host call against both the extension’s grants and the acting
 | Manifest permission | What it allows | What it refuses |
 | --- | --- | --- |
 | `network:<domain>` | Contact the named host, such as `archive.org`. | Contacting another host, including a subdomain or redirect target, without its own grant. |
+| `network:*.<domain>` | Contact any subdomain of the domain, such as `ia800.us.archive.org` for `*.archive.org`, but not the domain itself. | Contacting another domain. The domain needs at least two labels. |
 | `library.read` | Read library entries visible to the acting user, such as a film’s title. | Editing an entry or reading a film hidden from that profile. |
 | `playback.control` | Control the current playback session, for example to stop a film when a sleep timer expires. | Controlling another profile’s playback session. Subscribing to playback events requires `playback.events`. |
 | `playback.events` | Receive playback notifications, such as a track ending. | Receiving notifications about what another profile is playing. Pausing or stopping playback requires `playback.control`. |
 | `storage` | Read and write the extension’s own persistent data within its storage quota. | Reading another extension’s data or opening arbitrary files on the device. |
 | `ui.home-widget` | Supply a declarative home-screen tile for the host to render. | Running extension code in the interface. A tile action that controls playback also requires `playback.control`. |
 
-For every network request, including each redirect, the host requires a grant for the exact destination hostname. Before opening a connection, it resolves the hostname and connects only to a globally routable unicast address from that lookup. A granted name that resolves only to private addresses is unreachable, and the same rule blocks a redirect to loopback.
+For every network request, including each redirect, the host requires a grant covering the destination hostname: the exact name, or a `*.` grant for one of its parent domains. Only HTTPS on port 443 is allowed. Before opening a connection, it resolves the hostname and connects only to a globally routable unicast address from that lookup. A granted name that resolves only to private addresses is unreachable, and the same rule blocks a redirect to loopback.
 
 ## ZIP layout
 
@@ -197,4 +143,4 @@ Use the extension’s display name for `{name}` and its newly installed version 
 | Uninstalled | An admin removes the extension. | `extensions.lifecycle.uninstalled` | Uninstalled {name}. |
 | Stopped after failure | The host disables the extension after consecutive failed calls reach the limit. | `extensions.lifecycle.stoppedAfterFailure` | {name} was disabled after repeated failures. You can keep using the media center. |
 
-The provisional limit is three consecutive failed calls, pending measurement. See [ADR-018](../adr/018-extension-system-design.md).
+The limit is three consecutive failed calls. See [ADR-018](../adr/018-extension-system-design.md).

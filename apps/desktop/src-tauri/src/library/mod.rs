@@ -21,9 +21,10 @@ use std::{
 
 use rusqlite::{Connection, params};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::{
+    auth::{Auth, Client, Permission},
     profiles::ActiveProfile,
     secrets::{OsKeyring, Secrets},
 };
@@ -83,6 +84,13 @@ impl Library {
         Ok(conn)
     }
 
+    /// Refuses the desktop interface unless its admin session allows
+    /// `permission`.
+    pub(crate) fn authorize(&self, auth: &Auth, permission: Permission) -> Result<(), String> {
+        auth.authorize(&self.open()?, Client::Tv, self.active_profile(), permission)?;
+        Ok(())
+    }
+
     /// Tells whether `path` is a file stored in the library, so the player
     /// accepts it.
     pub fn contains_file(&self, path: &str) -> bool {
@@ -134,6 +142,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     // Managed even when the first open fails, so commands report the error
     // instead of panicking on a missing state.
     app.manage(Library::new(dir.join("library.db")));
+    app.manage(Auth::default());
     app.manage(Secrets::new(Arc::new(OsKeyring), dir.join("vault.json")));
     app.state::<Library>().open().map(|_| ())
 }
@@ -208,8 +217,8 @@ fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceIn
 }
 
 /// Starts a scan of `source_id` on a background thread.
-fn start_scan(
-    app: &AppHandle,
+fn start_scan<R: Runtime>(
+    app: &AppHandle<R>,
     library: &Library,
     source_id: i64,
     region: Option<String>,
@@ -293,8 +302,13 @@ fn start_scan(
 
 /// Lists the sources.
 #[tauri::command]
-pub async fn library_sources(library: State<'_, Library>) -> Result<Vec<SourceInfo>, String> {
-    blocking(&library, |library| {
+pub async fn library_sources(
+    library: State<'_, Library>,
+    auth: State<'_, Auth>,
+) -> Result<Vec<SourceInfo>, String> {
+    let auth = Auth::clone(&auth);
+    blocking(&library, move |library| {
+        library.authorize(&auth, Permission::ManageSources)?;
         let conn = library.open()?;
         let ids: Vec<i64> = conn
             .prepare("SELECT id FROM source ORDER BY name, id")
@@ -359,14 +373,17 @@ fn insert_source(conn: &Connection, name: &str, path: &str) -> Result<i64, Strin
 
 /// Adds a local folder as a source and scans it in the background.
 #[tauri::command]
-pub async fn library_add_source(
-    app: AppHandle,
+pub async fn library_add_source<R: Runtime>(
+    app: AppHandle<R>,
     library: State<'_, Library>,
+    auth: State<'_, Auth>,
     name: String,
     path: String,
     region: Option<String>,
 ) -> Result<SourceInfo, String> {
+    let auth = Auth::clone(&auth);
     blocking(&library, move |library| {
+        library.authorize(&auth, Permission::ManageSources)?;
         let conn = library.open()?;
         let id = insert_source(&conn, &name, &path)?;
         start_scan(&app, &library, id, region)?;
@@ -377,13 +394,16 @@ pub async fn library_add_source(
 
 /// Scans a source again to pick up added, modified and removed files.
 #[tauri::command]
-pub async fn library_rescan_source(
-    app: AppHandle,
+pub async fn library_rescan_source<R: Runtime>(
+    app: AppHandle<R>,
     library: State<'_, Library>,
+    auth: State<'_, Auth>,
     source_id: i64,
     region: Option<String>,
 ) -> Result<(), String> {
+    let auth = Auth::clone(&auth);
     blocking(&library, move |library| {
+        library.authorize(&auth, Permission::ManageSources)?;
         source_info(&library, &library.open()?, source_id)?;
         start_scan(&app, &library, source_id, region)
     })
@@ -395,10 +415,13 @@ pub async fn library_rescan_source(
 pub async fn library_remove_source(
     library: State<'_, Library>,
     secrets: State<'_, Secrets>,
+    auth: State<'_, Auth>,
     source_id: i64,
 ) -> Result<(), String> {
     let secrets = Secrets::clone(&secrets);
+    let auth = Auth::clone(&auth);
     blocking(&library, move |library| {
+        library.authorize(&auth, Permission::ManageSources)?;
         let conn = library.open()?;
         // Held until the DELETE is done, so a scan cannot start in between.
         let scanning = library.scanning();

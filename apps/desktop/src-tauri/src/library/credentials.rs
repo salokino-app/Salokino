@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::Library;
-use crate::secrets::{SecretError, SecretRef, SecretStore, Secrets, Zeroizing, commands::blocking};
+use crate::{
+    auth::{Auth, Permission},
+    secrets::{SecretError, SecretRef, SecretStore, Secrets, Zeroizing, commands::blocking},
+};
 
 /// The login of a source; deliberately without `Debug`, so it cannot be logged.
 #[derive(Serialize, Deserialize)]
@@ -18,6 +21,17 @@ pub struct SourceCredential {
 
 fn sql(error: rusqlite::Error) -> SecretError {
     SecretError::Storage(error.to_string())
+}
+
+/// The admin check of the credential and vault commands.
+pub(crate) fn authorize(
+    library: &Library,
+    auth: &Auth,
+    permission: Permission,
+) -> Result<(), SecretError> {
+    library
+        .authorize(auth, permission)
+        .map_err(SecretError::Forbidden)
 }
 
 /// Where the credential of a source is kept, if it has one.
@@ -124,18 +138,21 @@ fn reset_vault(conn: &Connection, secrets: &Secrets) -> Result<(), SecretError> 
 pub async fn source_set_credential(
     library: State<'_, Library>,
     secrets: State<'_, Secrets>,
+    auth: State<'_, Auth>,
     source_id: i64,
     username: String,
     password: String,
     domain: Option<String>,
 ) -> Result<(), SecretError> {
     let library = Library::clone(&library);
+    let auth = Auth::clone(&auth);
     let credential = SourceCredential {
         username,
         password: Zeroizing::new(password),
         domain: domain.filter(|d| !d.trim().is_empty()),
     };
     blocking(&secrets, move |secrets| {
+        authorize(&library, &auth, Permission::ManageSources)?;
         let conn = library.open().map_err(SecretError::Storage)?;
         save(&conn, &secrets, source_id, &credential)
     })
@@ -146,10 +163,13 @@ pub async fn source_set_credential(
 pub async fn source_delete_credential(
     library: State<'_, Library>,
     secrets: State<'_, Secrets>,
+    auth: State<'_, Auth>,
     source_id: i64,
 ) -> Result<(), SecretError> {
     let library = Library::clone(&library);
+    let auth = Auth::clone(&auth);
     blocking(&secrets, move |secrets| {
+        authorize(&library, &auth, Permission::ManageSources)?;
         let conn = library.open().map_err(SecretError::Storage)?;
         delete(&conn, &secrets, source_id)
     })
@@ -160,9 +180,12 @@ pub async fn source_delete_credential(
 pub async fn vault_reset(
     library: State<'_, Library>,
     secrets: State<'_, Secrets>,
+    auth: State<'_, Auth>,
 ) -> Result<(), SecretError> {
     let library = Library::clone(&library);
+    let auth = Auth::clone(&auth);
     blocking(&secrets, move |secrets| {
+        authorize(&library, &auth, Permission::ManageSettings)?;
         let conn = library.open().map_err(SecretError::Storage)?;
         reset_vault(&conn, &secrets)
     })

@@ -15,6 +15,7 @@ use std::{
 use serde::{Serialize, Serializer, ser::SerializeStruct};
 pub use store::{Keyring, OsKeyring};
 use vault::Vault;
+pub(crate) use vault::argon2_params;
 pub use zeroize::Zeroizing;
 
 /// Shortest master password accepted for a new vault.
@@ -34,6 +35,8 @@ pub enum SecretError {
     NoVault,
     VaultExists,
     WeakPassword,
+    /// The acting profile may not do this now.
+    Forbidden(String),
     /// The caller sent something that cannot be stored.
     Invalid(String),
     /// Reading or writing failed, or the data is damaged.
@@ -50,6 +53,7 @@ impl SecretError {
             Self::NoVault => "no_vault",
             Self::VaultExists => "vault_exists",
             Self::WeakPassword => "weak_password",
+            Self::Forbidden(_) => "forbidden",
             Self::Invalid(_) => "invalid",
             Self::Storage(_) => "storage",
         }
@@ -77,7 +81,9 @@ impl fmt::Display for SecretError {
                 f,
                 "The password needs at least {MIN_PASSWORD_LENGTH} characters."
             ),
-            Self::Invalid(reason) | Self::Storage(reason) => f.write_str(reason),
+            Self::Forbidden(reason) | Self::Invalid(reason) | Self::Storage(reason) => {
+                f.write_str(reason)
+            }
         }
     }
 }

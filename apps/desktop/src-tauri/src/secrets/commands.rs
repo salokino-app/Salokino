@@ -4,6 +4,10 @@
 use tauri::State;
 
 use super::{SecretError, Secrets, SecretsStatus, Zeroizing};
+use crate::{
+    auth::{Auth, Permission},
+    library::{Library, credentials::authorize},
+};
 
 /// Runs blocking work (keyring IPC, Argon2id, disk) off the main thread.
 pub async fn blocking<T: Send + 'static>(
@@ -23,11 +27,19 @@ pub async fn secrets_status(secrets: State<'_, Secrets>) -> Result<SecretsStatus
 
 #[tauri::command]
 pub async fn vault_create(
+    library: State<'_, Library>,
     secrets: State<'_, Secrets>,
+    auth: State<'_, Auth>,
     password: String,
 ) -> Result<(), SecretError> {
     let password = Zeroizing::new(password);
-    blocking(&secrets, move |s| s.create_vault(&password)).await
+    let library = Library::clone(&library);
+    let auth = Auth::clone(&auth);
+    blocking(&secrets, move |s| {
+        authorize(&library, &auth, Permission::ManageSettings)?;
+        s.create_vault(&password)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -40,8 +52,15 @@ pub async fn vault_unlock(
 }
 
 #[tauri::command]
-pub async fn vault_lock(secrets: State<'_, Secrets>) -> Result<(), SecretError> {
-    blocking(&secrets, |s| {
+pub async fn vault_lock(
+    library: State<'_, Library>,
+    secrets: State<'_, Secrets>,
+    auth: State<'_, Auth>,
+) -> Result<(), SecretError> {
+    let library = Library::clone(&library);
+    let auth = Auth::clone(&auth);
+    blocking(&secrets, move |s| {
+        authorize(&library, &auth, Permission::ManageSettings)?;
         s.lock();
         Ok(())
     })

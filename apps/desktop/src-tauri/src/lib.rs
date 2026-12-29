@@ -1,3 +1,4 @@
+mod auth;
 mod commands;
 mod events;
 mod library;
@@ -35,6 +36,11 @@ pub fn run() {
             player::player_set_audio_track,
             player::player_set_subtitle_track,
             speech::announce,
+            auth::commands::auth_status,
+            auth::commands::auth_sign_in,
+            auth::commands::auth_sign_out,
+            auth::commands::auth_set_pin,
+            auth::commands::auth_recover,
             profiles::commands::profile_list,
             profiles::commands::profile_select,
             profiles::commands::profile_create,

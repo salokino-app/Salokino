@@ -16,21 +16,19 @@ impl Library {
     }
 
     /// For launch fixtures that play before the picker: the profile selected
-    /// last, else the first one.
+    /// last, else the first one, never one locked by a PIN.
     pub fn select_remembered_profile(&self) -> Result<(), String> {
         let conn = self.open()?;
         let remembered = crate::profiles::last_active(&conn)?;
-        let id = match remembered {
-            Some(id) => id,
-            None => {
-                crate::profiles::list(&conn)?
-                    .into_iter()
-                    .find(|p| !p.is_disabled)
-                    .ok_or("Create a profile first.")?
-                    .id
-            }
-        };
-        self.profile.set(id);
+        let mut open: Vec<_> = crate::profiles::list(&conn)?
+            .into_iter()
+            .filter(|p| !p.is_disabled && !p.has_pin)
+            .collect();
+        open.sort_by_key(|p| Some(p.id) != remembered);
+        let profile = open
+            .first()
+            .ok_or("Create a profile without a PIN first.")?;
+        self.profile.set(profile.id);
         Ok(())
     }
 
@@ -493,7 +491,8 @@ mod tests {
         let lib = Library::new(db);
         let mut conn = lib.open().unwrap();
         for name in ["Alex", "Sam"] {
-            crate::profiles::create(&mut conn, name, crate::profiles::Role::Viewer).unwrap();
+            crate::profiles::create(&mut conn, name, crate::profiles::Role::Viewer, Some("1234"))
+                .unwrap();
         }
         lib.profile.set(1);
         lib

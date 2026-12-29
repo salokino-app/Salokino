@@ -5,6 +5,8 @@ mod active;
 pub mod commands;
 
 pub use active::ActiveProfile;
+
+use crate::auth::{AuthError, pin as auth_pin};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
@@ -48,9 +50,11 @@ pub struct Profile {
     pub role: Role,
     pub kind: Kind,
     pub is_disabled: bool,
+    /// Opening the profile asks for a PIN.
+    pub has_pin: bool,
 }
 
-const COLUMNS: &str = "id, name, role, kind, is_disabled";
+const COLUMNS: &str = "id, name, role, kind, is_disabled, lock_pin_hash IS NOT NULL";
 
 fn from_row(row: &Row) -> rusqlite::Result<Profile> {
     Ok(Profile {
@@ -67,6 +71,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Profile> {
             Kind::Adult
         },
         is_disabled: row.get(4)?,
+        has_pin: row.get(5)?,
     })
 }
 
@@ -116,8 +121,15 @@ fn checked_name(conn: &Connection, name: &str, id: Option<i64>) -> Result<String
     Ok(name.into())
 }
 
-/// Creates a profile. The first one is the admin, whatever `role` says.
-pub fn create(conn: &mut Connection, name: &str, role: Role) -> Result<Profile, String> {
+/// Creates a profile. The first one is the admin, whatever `role` says. An
+/// admin needs a PIN and gets a recovery code, returned once. The caller checks
+/// that the request is authorized.
+pub fn create(
+    conn: &mut Connection,
+    name: &str,
+    role: Role,
+    pin: Option<&str>,
+) -> Result<(Profile, Option<String>), String> {
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(sql)?;
@@ -128,14 +140,26 @@ pub fn create(conn: &mut Connection, name: &str, role: Role) -> Result<Profile, 
         })
         .map_err(sql)?;
     let role = if first { Role::Admin } else { role };
+    if role == Role::Admin && pin.is_none() {
+        return Err(AuthError::Invalid("An admin profile needs a PIN.".into()).into());
+    }
+    let pin_hash = pin.map(auth_pin::hash_new).transpose()?;
+    let (code, code_hash) = match role {
+        Role::Admin => {
+            let (code, hash) = auth_pin::new_recovery_code()?;
+            (Some(code), Some(hash))
+        }
+        Role::Viewer => (None, None),
+    };
     tx.execute(
-        "INSERT INTO profile (name, role) VALUES (?1, ?2)",
-        params![name, role.as_str()],
+        "INSERT INTO profile (name, role, lock_pin_hash, recovery_code_hash)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![name, role.as_str(), pin_hash, code_hash],
     )
     .map_err(sql)?;
     let created = existing(&tx, tx.last_insert_rowid())?;
     tx.commit().map_err(sql)?;
-    Ok(created)
+    Ok((created, code))
 }
 
 /// Whether another enabled admin remains besides `id`.
@@ -165,6 +189,9 @@ pub fn update(
     if current.kind == Kind::Child && role == Role::Admin {
         return Err("A kids profile cannot be an admin.".into());
     }
+    if role == Role::Admin && current.role != Role::Admin && !current.has_pin {
+        return Err("Set a PIN for this profile before making it an admin.".into());
+    }
     if disabled && active == Some(id) {
         return Err("Switch to another profile before disabling this one.".into());
     }
@@ -175,6 +202,7 @@ pub fn update(
     }
     tx.execute(
         "UPDATE profile SET name = ?2, role = ?3, is_disabled = ?4,
+         recovery_code_hash = CASE WHEN ?3 = 'admin' THEN recovery_code_hash END,
          updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1",
         params![id, name, role.as_str(), disabled],
     )
@@ -247,6 +275,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let library = Library::new(dir.path().join("library.db"));
         (dir, library)
+    }
+
+    /// Creates a profile, with a PIN so that it can be an admin at any time.
+    fn create(conn: &mut Connection, name: &str, role: Role) -> Result<Profile, String> {
+        super::create(conn, name, role, Some("1234")).map(|(profile, _)| profile)
+    }
+
+    #[test]
+    fn an_admin_needs_a_pin() {
+        let (_dir, library) = library();
+        let mut conn = library.open().unwrap();
+        assert!(super::create(&mut conn, "Alex", Role::Admin, None).is_err());
+        assert!(super::create(&mut conn, "Alex", Role::Admin, Some("12")).is_err());
+        let (_, code) = super::create(&mut conn, "Alex", Role::Admin, Some("1234")).unwrap();
+        assert!(code.is_some());
+        let (sam, code) = super::create(&mut conn, "Sam", Role::Viewer, None).unwrap();
+        assert!(code.is_none() && !sam.has_pin);
+        assert!(update(&mut conn, None, sam.id, "Sam", Role::Admin, false).is_err());
     }
 
     #[test]

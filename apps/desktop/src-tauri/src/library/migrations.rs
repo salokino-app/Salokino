@@ -169,6 +169,8 @@ const MIGRATIONS: &[&str] = &[
         updated_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
     );
     ",
+    // Version 7: recovery of a forgotten admin PIN (#62).
+    "ALTER TABLE profile ADD COLUMN recovery_code_hash TEXT;",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -273,7 +275,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 6);
+        assert_eq!(version(conn), 7);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

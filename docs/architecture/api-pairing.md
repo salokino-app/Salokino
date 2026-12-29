@@ -117,3 +117,7 @@ The TV appears as `<application> (<computer name>)`.
 ## Android app (#53)
 
 The app keeps the token, the certificate fingerprint, the TLS name and the listed name of the TV in one Keystore-encrypted entry. Pinned HTTPS is done in Kotlin (`mobile/pairing`): the pinned certificate must be the one presented, within its dates and naming the TLS host, or nothing is sent. After a restart the app searches the network for the saved TLS name; a certificate that does not match the pin is reported without sending the token, and a revoked token is deleted.
+
+## Remote screen (#55)
+
+The app opens the event socket, reads `GET /state` and applies only events with a higher revision. `profile.changed` reads the snapshot again. A closed socket is reopened after 1, 2 and 5 seconds, then the TV is searched for again; returning from the background starts a fresh socket. Only held arrows repeat.

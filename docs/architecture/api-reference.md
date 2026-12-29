@@ -536,4 +536,5 @@ The TV serves navigation, play, pause, stop, start, position, volume, the tracks
 - Playback commands return `403 profile_restricted` while no profile is selected.
 - While playing, such a video has `media_kind` and `media_id` set to `null`.
 - On a list of options, the Enter key selects the next option.
+- A key does what it does on the TV. While the next episode prompt is showing, the first `back` cancels autoplay and playback goes on; the next one leaves the player.
 

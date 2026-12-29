@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import type { PlayerState } from '../api/player';
+import { pressRemoteKey } from '../nav/remoteKeys';
 import { BAR_HIDE_MS, PlayerScreen } from './PlayerScreen';
 
 const api = vi.hoisted(() => ({
@@ -227,6 +228,22 @@ describe('PlayerScreen', () => {
       screen.getByRole('region', { name: 'Player: Episode 2' }),
     ).toHaveFocus();
     expect(api.playerLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a first remote Back as cancelling the prompt, the next as leaving', async () => {
+    const { onBack } = await renderPlayer();
+    act(() =>
+      api.emit({
+        name: 'up-next',
+        value: { path: '/videos/Episode 2.mp4', seconds: 10, session: 8 },
+      }),
+    );
+    act(() => pressRemoteKey('back'));
+    expect(api.chooseNext).toHaveBeenCalledWith(8, false);
+    expect(onBack).not.toHaveBeenCalled();
+    act(() => api.emit({ name: 'up-next', value: null }));
+    act(() => pressRemoteKey('back'));
+    expect(onBack).toHaveBeenCalled();
   });
 
   it('stops playback and leaves full screen when closed', async () => {

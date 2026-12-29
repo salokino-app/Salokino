@@ -424,7 +424,7 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - Switching saves and stops playback, then the interface reads everything personal again.
 - Rust refuses to delete, demote or disable the last enabled admin, and to delete or disable the active profile.
 - Since #62, profile management needs an [admin session](users-and-permissions.md#admin-authentication). The development fixture `SALOKINO_SPIKE_FILE` plays with the remembered or first profile that has no PIN.
-- Not implemented yet: avatars, per-profile language and theme preferences, and the `favorite` and `playlist` tables.
+- Not implemented yet: avatars and per-profile language and theme preferences.
 
 ### Implemented parental control (#75)
 
@@ -433,6 +433,14 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - Leaving the active child profile needs the parental PIN. After a restart the same applies when the profile selected last is a child, so quitting does not leave child mode. Wrong parental PINs have the same limit as other PINs.
 - A forgotten parental PIN can be replaced by an admin from an adult profile, not from the child profile itself.
 - Queues, downloads, the remote API, extensions and podcasts apply the rule as they land.
+
+### Implemented favourites and playlists (#76)
+
+- Schema version 9 creates `favorite`, `playlist` and `playlist_entry` (`lists` module). Every call takes the acting profile; another profile's playlist does not exist for it.
+- Until the film and episode tables exist, `film` and `episode` identifiers are `media_file` identifiers and a `series` identifier is its TMDB id. A trigger removes the references to a deleted file, whose identifier could be reused.
+- A favourite is kept once; a playlist may hold the same item several times. Playlist names have 1 to 60 characters and are unique per profile without regard to case.
+- A listed item is available, unavailable (file or source not reachable), missing (no longer resolves) or restricted. A restricted item has no title or path, and nothing restricted or missing can be added.
+- Favourite albums, artists and podcasts, and playing a whole playlist, come with their library tables and the queue.
 
 ## Indexes
 

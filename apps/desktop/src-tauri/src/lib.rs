@@ -6,6 +6,7 @@ mod player;
 mod profiles;
 mod secrets;
 mod speech;
+pub mod theme;
 
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -32,9 +33,16 @@ pub fn run() {
             library::library_media,
             library::browse::library_browse,
             library::library_poster,
+            library::appearance::library_theme,
+            library::appearance::library_set_theme,
+            library::accessibility::library_accessibility,
+            library::accessibility::library_set_accessibility,
             player::player_tracks,
             player::player_set_audio_track,
             player::player_set_subtitle_track,
+            player::player_subtitle_settings,
+            player::player_set_subtitle_style,
+            player::player_set_subtitle_delay,
             speech::announce,
             auth::commands::auth_status,
             auth::commands::auth_sign_in,

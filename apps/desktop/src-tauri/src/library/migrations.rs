@@ -8,6 +8,12 @@ use rusqlite::Connection;
 
 const BROWSE_INDEX: &str = include_str!("browse.sql");
 
+/// Subtitle appearance per profile, as validated JSON (#84).
+const SUBTITLE_STYLE: &str = "ALTER TABLE profile ADD COLUMN subtitle_style TEXT;";
+
+/// Text size and motion preferences per profile, as validated JSON (#93).
+const ACCESSIBILITY: &str = "ALTER TABLE profile ADD COLUMN accessibility TEXT;";
+
 /// Migration scripts; the version of the schema is the number applied.
 const MIGRATIONS: &[&str] = &[
     // Version 1: provisional minimal schema, to be aligned with the library
@@ -171,6 +177,10 @@ const MIGRATIONS: &[&str] = &[
     ",
     // Version 7: recovery of a forgotten admin PIN (#62).
     "ALTER TABLE profile ADD COLUMN recovery_code_hash TEXT;",
+    // Version 8. The theme choice (#86) already has profile.theme_id.
+    SUBTITLE_STYLE,
+    // Version 9.
+    ACCESSIBILITY,
 ];
 
 /// Brings the database up to the latest schema version.
@@ -275,7 +285,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 7);
+        assert_eq!(version(conn), 9);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

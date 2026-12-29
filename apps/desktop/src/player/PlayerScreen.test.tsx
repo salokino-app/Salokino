@@ -21,6 +21,12 @@ vi.mock('../api/player', () => ({
   playerSeek: api.playerSeek,
   playerSetAudioTrack: api.playerSetAudioTrack,
   playerSetSubtitleTrack: api.playerSetSubtitleTrack,
+  playerSubtitleSettings: vi.fn(async () => ({
+    size: 'medium',
+    color: 'white',
+    background: 'none',
+    delay_ms: 0,
+  })),
   playerStop: api.playerStop,
   playerTogglePause: api.playerTogglePause,
   onPlayerState: vi.fn((handler: (state: PlayerState) => void) => {

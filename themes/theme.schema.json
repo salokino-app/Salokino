@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Salokino theme, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "colorScheme",
+    "colors",
+    "typography",
+    "layout",
+    "focus",
+    "motion"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9 '()-]{1,40}$"
+    },
+    "colorScheme": {
+      "enum": [
+        "dark",
+        "light"
+      ]
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "background",
+        "surface",
+        "surfaceFocus",
+        "text",
+        "textSecondary",
+        "line",
+        "focus",
+        "accent",
+        "onAccent",
+        "error"
+      ],
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/color"
+        },
+        "surface": {
+          "$ref": "#/$defs/color"
+        },
+        "surfaceFocus": {
+          "$ref": "#/$defs/color"
+        },
+        "text": {
+          "$ref": "#/$defs/color"
+        },
+        "textSecondary": {
+          "$ref": "#/$defs/color"
+        },
+        "line": {
+          "$ref": "#/$defs/color"
+        },
+        "focus": {
+          "$ref": "#/$defs/color"
+        },
+        "accent": {
+          "$ref": "#/$defs/color"
+        },
+        "onAccent": {
+          "$ref": "#/$defs/color"
+        },
+        "error": {
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fontFamily",
+        "bodyPx",
+        "secondaryPx",
+        "rowTitlePx",
+        "titlePx"
+      ],
+      "properties": {
+        "fontFamily": {
+          "enum": [
+            "inter",
+            "atkinson-hyperlegible",
+            "system"
+          ]
+        },
+        "bodyPx": {
+          "type": "integer",
+          "minimum": 24,
+          "maximum": 32
+        },
+        "secondaryPx": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 28
+        },
+        "rowTitlePx": {
+          "type": "integer",
+          "minimum": 28,
+          "maximum": 44
+        },
+        "titlePx": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 72
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "home",
+        "navigation"
+      ],
+      "properties": {
+        "home": {
+          "enum": [
+            "preview-rows",
+            "grid"
+          ]
+        },
+        "navigation": {
+          "enum": [
+            "top",
+            "side"
+          ]
+        }
+      }
+    },
+    "focus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ringPx",
+        "offsetPx",
+        "scale"
+      ],
+      "properties": {
+        "ringPx": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 10
+        },
+        "offsetPx": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "scale": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1.15
+        }
+      }
+    },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "focusMs"
+      ],
+      "properties": {
+        "focusMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        }
+      }
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    }
+  }
+}

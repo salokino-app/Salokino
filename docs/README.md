@@ -17,9 +17,12 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 ## Architecture
 
 * [Overview](architecture/overview.md): components, interfaces and application flows.
+* [Text size, motion and states](architecture/accessibility.md): accessibility preferences and how they were checked.
 * [Remote control API](architecture/api-reference.md) covers HTTPS commands, WebSocket events and curl examples.
 * [Pair a phone with a TV](architecture/api-pairing.md) covers discovery, certificate verification, device tokens and revocation.
 * [Repository layout](architecture/repository-layout.md): folder roles, workspaces and naming rules.
+* [Subtitles and audio description](architecture/subtitles.md): appearance controls, persistence and track labels.
+* [Themes](architecture/themes.md): the data-only theme format, its validation and the two proposed designs.
 
 ## Design
 

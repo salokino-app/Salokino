@@ -18,6 +18,8 @@
     "desktop:test": "pnpm --filter desktop-app test"
   },
   "devDependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "marked": "^18.4.5",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0"
   }

@@ -34,6 +34,7 @@ argon2 = "0.6"
 chacha20poly1305 = "0.11"
 rand = "0.10"
 zeroize = { version = "1", features = ["serde"] }
+jsonschema = { version = "0.68.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -47,3 +48,4 @@ reqwest = { version = "0.13", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 wiremock = "0.6"
 tempfile = "3.27.0"
+png = "0.18.1"

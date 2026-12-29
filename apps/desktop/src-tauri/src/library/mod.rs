@@ -2,6 +2,8 @@
 //! files found in them, stored in SQLite (ADR-004). Scans run on a background
 //! thread and report through the `library-scan` event.
 
+pub mod accessibility;
+pub mod appearance;
 pub mod browse;
 pub mod credentials;
 mod filename;

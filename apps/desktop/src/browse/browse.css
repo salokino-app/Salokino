@@ -1,10 +1,10 @@
 .browse-app {
   min-height: 100%;
-  background: #101318;
-  color: #f2f2f2;
-  font:
-    1.15rem/1.45 system-ui,
-    sans-serif;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font);
+  font-size: calc(var(--body-size) * var(--text-scale));
+  line-height: 1.45;
 }
 .browse {
   max-width: 105rem;
@@ -12,12 +12,12 @@
   padding: 2rem 5vw 4rem;
 }
 .browse h1 {
-  font-size: clamp(2rem, 3.4vw, 4rem);
+  font-size: var(--title-size);
   line-height: 1.12;
   margin: 0.4em 0;
 }
 .browse h2 {
-  font-size: 1.45em;
+  font-size: var(--row-title-size);
   margin: 1em 0 0.4em;
 }
 .browse nav,
@@ -29,28 +29,70 @@
 }
 .browse nav {
   padding-bottom: 1rem;
-  border-bottom: 1px solid #474f5b;
+  border-bottom: 1px solid var(--color-line);
 }
 .browse nav button:nth-last-child(2) {
   margin-left: auto;
 }
+/* Side menu: the navigation is a column beside the page. */
+.browse-app--side .browse:has(> nav) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 2rem;
+  align-content: start;
+  max-width: none;
+  padding-left: 2rem;
+}
+.browse-app--side .browse > * {
+  grid-column: 2;
+}
+.browse-app--side .browse > nav {
+  position: sticky;
+  top: 2rem;
+  grid-column: 1;
+  grid-row: 1 / span 99;
+  align-self: start;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  padding: 0 1.5rem 0 0;
+  border-right: 1px solid var(--color-line);
+  border-bottom: none;
+}
+.browse-app--side .browse nav button:nth-last-child(2) {
+  margin-left: 0;
+}
 .browse button {
-  border: 1px solid #53606d;
+  border: 1px solid var(--color-line);
   border-radius: 0.55rem;
   padding: 0.5em 0.85em;
   font: inherit;
   color: inherit;
-  background: #222931;
+  background: var(--color-surface);
 }
 .browse button[aria-current],
 .browse button[aria-pressed='true'] {
-  background: #f7ce73;
-  color: #17191c;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.browse button[aria-current],
+.browse button[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.browse button:disabled {
+  border-style: dashed;
+  opacity: 0.6;
 }
 .browse button:focus-visible {
-  outline: 4px solid white;
-  outline-offset: 3px;
+  outline: var(--focus-ring) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
   transform: none;
+}
+.browse .poster-tile:focus-visible {
+  background: var(--color-surface-focus);
+  color: var(--color-text);
+  transform: scale(var(--focus-scale));
 }
 .preview,
 .detail-intro {
@@ -59,7 +101,7 @@
   gap: 2rem;
   margin-block: 1.5rem;
   padding: clamp(1.2rem, 2.5vw, 3rem);
-  background: #1b222a;
+  background: var(--color-surface);
   border-radius: 1rem;
 }
 .preview p,
@@ -77,16 +119,21 @@
 .poster-row,
 .poster-grid {
   display: grid;
-  gap: 1rem;
-  padding: 0.65rem;
+  gap: 1.6rem;
+  /* The row clips: leave room for the grown tile and its focus ring. */
+  padding: calc(var(--focus-ring) + var(--focus-offset) + 1.2rem);
 }
 .poster-row {
   grid-auto-flow: column;
-  grid-auto-columns: clamp(8rem, 13vw, 14rem);
+  /* Wider tiles for larger text, so titles are not cut into pieces. */
+  grid-auto-columns: calc(clamp(8rem, 13vw, 14rem) * var(--text-scale));
   overflow-x: auto;
 }
 .poster-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(calc(9rem * var(--text-scale)), 100%), 1fr)
+  );
   margin-top: 1rem;
 }
 .browse .poster-tile {
@@ -102,8 +149,7 @@
 .poster-tile__status {
   display: block;
   padding: 0 0.2rem 0.3rem;
-  font-size: 0.85em;
-  opacity: 0.85;
+  font-size: var(--secondary-size);
 }
 .artwork {
   display: grid;
@@ -111,8 +157,8 @@
   aspect-ratio: 2/3;
   overflow: hidden;
   border-radius: 0.35rem;
-  background: linear-gradient(140deg, #35545a, #252b3b);
-  color: #c1d9d5;
+  background: var(--color-surface-focus);
+  color: var(--color-text);
   font: 600 3rem/1 system-ui;
 }
 .artwork img {
@@ -143,10 +189,10 @@
 }
 .browse dialog {
   max-height: 70vh;
-  border: 1px solid #677381;
+  border: 1px solid var(--color-line);
   border-radius: 1rem;
-  background: #222931;
-  color: white;
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 .browse dialog button {
   display: block;

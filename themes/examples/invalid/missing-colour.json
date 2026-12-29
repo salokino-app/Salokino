@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "bad",
+  "name": "Salokino Dark",
+  "colorScheme": "dark",
+  "colors": {
+    "background": "#16181C",
+    "surface": "#2A2E35",
+    "surfaceFocus": "#3A3F47",
+    "text": "#F2F2F2",
+    "textSecondary": "#9AA1AB",
+    "line": "#777F8A",
+    "focus": "#FFFFFF",
+    "accent": "#FFB020",
+    "onAccent": "#16181C"
+  },
+  "typography": {
+    "fontFamily": "inter",
+    "bodyPx": 24,
+    "secondaryPx": 20,
+    "rowTitlePx": 32,
+    "titlePx": 48
+  },
+  "layout": {
+    "home": "preview-rows",
+    "navigation": "top"
+  },
+  "focus": {
+    "ringPx": 6,
+    "offsetPx": 8,
+    "scale": 1.08
+  },
+  "motion": {
+    "focusMs": 120
+  }
+}

@@ -32,7 +32,7 @@ impl Library {
         Ok(())
     }
 
-    fn require_profile(&self) -> Result<i64, String> {
+    pub(super) fn require_profile(&self) -> Result<i64, String> {
         self.active_profile()
             .ok_or_else(|| "Choose a profile first.".into())
     }

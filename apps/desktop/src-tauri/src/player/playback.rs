@@ -48,6 +48,18 @@ impl Playback {
         let mut session = Session::begin(lib, path, from_start)?;
         // start is a time in seconds, applied on opening the file, before decoding.
         let start = format!("{:.3}", session.position as f64 / 1000.);
+        // The profile's subtitle style, and no offset left from another file.
+        // Playback goes on without them if mpv refuses.
+        if let Err(e) = lib
+            .subtitle_style(lib.active_profile())
+            .and_then(|style| style.apply(mpv))
+            .and_then(|()| {
+                mpv.set_property("sub-delay", 0.0)
+                    .map_err(|e| e.to_string())
+            })
+        {
+            eprintln!("subtitle appearance: {e}");
+        }
         if let Err(e) = mpv
             .set_property("start", start.as_str())
             .and_then(|_| mpv.command("loadfile", &[path, "replace"]))

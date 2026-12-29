@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "light",
+  "name": "Salokino Light",
+  "colorScheme": "light",
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#EEF0F3",
+    "surfaceFocus": "#DCE0E6",
+    "text": "#16181C",
+    "textSecondary": "#4A505A",
+    "line": "#6B737E",
+    "focus": "#16181C",
+    "accent": "#8A5300",
+    "onAccent": "#FFFFFF",
+    "error": "#A4221B"
+  },
+  "typography": {
+    "fontFamily": "atkinson-hyperlegible",
+    "bodyPx": 24,
+    "secondaryPx": 20,
+    "rowTitlePx": 32,
+    "titlePx": 56
+  },
+  "layout": {
+    "home": "grid",
+    "navigation": "side"
+  },
+  "focus": {
+    "ringPx": 6,
+    "offsetPx": 8,
+    "scale": 1.05
+  },
+  "motion": {
+    "focusMs": 120
+  }
+}

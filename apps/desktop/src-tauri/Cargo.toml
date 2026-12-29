@@ -19,7 +19,7 @@ semver = "1"
 regex = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2"
-tokio = { version = "1", features = ["fs", "io-util", "net", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -36,6 +36,11 @@ argon2 = "0.6"
 chacha20poly1305 = "0.11"
 rand = "0.10"
 zeroize = { version = "1", features = ["serde"] }
+smb = { version = "0.12.3", default-features = false, features = ["sign", "encrypt", "async"] }
+libmpv2-sys = "4"
+mdns-sd = "0.23.1"
+futures-util = "0.3.34"
+time = "0.3"
 lofty = "0.26.0"
 rss = { version = "2.1.2", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["std"] }
@@ -49,8 +54,8 @@ qrcodegen = "1"
 base64 = "0.22"
 socket2 = "0.6"
 hyper = "1"
-time = "0.3"
 hyper-util = { version = "0.1", features = ["tokio"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

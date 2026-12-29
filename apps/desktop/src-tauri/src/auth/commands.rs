@@ -176,6 +176,9 @@ mod tests {
                 server: Err("not started".into()),
             })
             .manage(Auth::default())
+            .manage(crate::downloads::Downloads::new(
+                dir.path().join("downloads"),
+            ))
             .manage(Secrets::new(
                 Arc::new(MemoryKeyring::default()),
                 dir.path().join("vault.json"),
@@ -185,6 +188,10 @@ mod tests {
                 library::library_add_source,
                 library::library_rescan_source,
                 library::library_remove_source,
+                library::smb_source::library_add_smb_source,
+                library::smb_source::library_discover_smb,
+                crate::downloads::commands::download_admin_list,
+                crate::downloads::commands::download_set_settings,
                 credentials::source_set_credential,
                 credentials::source_delete_credential,
                 credentials::vault_reset,
@@ -230,6 +237,16 @@ mod tests {
             ("library_sources", json!({})),
             ("library_add_source", json!({"name": "b", "path": folder})),
             ("library_rescan_source", json!({"sourceId": 1})),
+            (
+                "library_add_smb_source",
+                json!({"name": "n", "server": "", "share": "s", "username": "", "password": ""}),
+            ),
+            ("library_discover_smb", json!({})),
+            ("download_admin_list", json!({})),
+            (
+                "download_set_settings",
+                json!({"folder": null, "limitBytes": 1}),
+            ),
             (
                 "source_set_credential",
                 json!({"sourceId": 1, "username": "u", "password": "p"}),

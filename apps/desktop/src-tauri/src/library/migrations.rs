@@ -440,6 +440,38 @@ const MIGRATIONS: &[&str] = &[
         revoked_at   TEXT
     );
     ",
+    // Version 20: SMB sources (#58). The check on `kind` only allowed local
+    // folders; the column is replaced, as rebuilding the table would cascade.
+    "
+    ALTER TABLE source RENAME COLUMN kind TO local_kind;
+    ALTER TABLE source ADD COLUMN kind TEXT NOT NULL DEFAULT 'local' CHECK (kind IN ('local', 'smb'));
+    ALTER TABLE source DROP COLUMN local_kind;
+    ",
+    // Version 21: offline download jobs (#81, offline-downloads.md). A job
+    // outlives its media and source rows, so it references neither.
+    "
+    CREATE TABLE download_job (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id   INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+        media_kind   TEXT NOT NULL
+            CHECK (media_kind IN ('film', 'episode', 'track', 'podcast_episode')),
+        media_id     INTEGER NOT NULL,
+        source_id    INTEGER,
+        source_path  TEXT NOT NULL,
+        title        TEXT NOT NULL,
+        status       TEXT NOT NULL
+            CHECK (status IN ('queued', 'downloading', 'complete', 'failed', 'cancelled', 'removed')),
+        total_bytes  INTEGER,
+        done_bytes   INTEGER NOT NULL DEFAULT 0,
+        local_path   TEXT,
+        error        TEXT,
+        created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        completed_at TEXT,
+        UNIQUE (profile_id, source_path)
+    );
+    CREATE INDEX download_job_status ON download_job(status, id);
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -544,7 +576,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 19);
+        assert_eq!(version(conn), 21);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -585,6 +617,55 @@ mod tests {
                 r.get::<_, i64>(0)
             })
             .unwrap();
+        }
+    }
+
+    /// A database left by any earlier release reaches the final schema with
+    /// its titles.
+    #[test]
+    fn upgrading_from_every_version_keeps_the_library() {
+        for applied in 1..=MIGRATIONS.len() {
+            let mut conn = Connection::open_in_memory().unwrap();
+            conn.pragma_update(None, "foreign_keys", true).unwrap();
+            for script in &MIGRATIONS[..applied] {
+                conn.execute_batch(script).unwrap();
+            }
+            conn.pragma_update(None, "user_version", applied as i64)
+                .unwrap();
+            conn.execute_batch(
+                "INSERT INTO source (name,path) VALUES ('Films','/films');
+                INSERT INTO media_file (source_id,path,kind,size_bytes,modified_at)
+                VALUES (1,'a.mkv','video',1,'2026-01-01T00:00:00Z');",
+            )
+            .unwrap();
+            if applied >= 2 {
+                conn.execute(
+                    "INSERT INTO media_metadata(file_id,tmdb_id,media_type,title)
+                     VALUES (1,329865,'movie','Arrival')",
+                    [],
+                )
+                .unwrap();
+            }
+            migrate(&mut conn).unwrap_or_else(|e| panic!("from version {applied}: {e}"));
+            if applied < 2 {
+                conn.execute(
+                    "INSERT INTO media_metadata(file_id,tmdb_id,media_type,title)
+                     VALUES (1,329865,'movie','Arrival')",
+                    [],
+                )
+                .unwrap();
+            }
+            assert_final_schema(&conn);
+            for table in ["paired_device", "download_job"] {
+                conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .unwrap();
+            }
+            let kind: String = conn
+                .query_row("SELECT kind FROM source", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(kind, "local");
         }
     }
 

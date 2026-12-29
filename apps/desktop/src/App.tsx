@@ -2,15 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Announcer } from './Announcer';
 import { getAppInfo } from './api/app';
 import { onPlayerState, playerSnapshot } from './api/player';
+import { STATE_LABEL } from './api/health';
 import { onRecognition, type BrowseItem, type BrowseQuery } from './api/browse';
 import { onLibraryScan } from './api/library';
 import { Detail } from './browse/Detail';
 import { FilterBar, type Filters } from './browse/Filters';
 import { Artwork, seriesTiles, Tiles, type TileStatus } from './browse/Tiles';
+import { SourceAlerts } from './browse/SourceAlerts';
 import { useBrowse } from './browse/useBrowse';
 import { Sources } from './browse/Sources';
 import { Widgets } from './browse/Widgets';
 import { onExtensionsChanged } from './api/extensions';
+import { useSourceStates } from './browse/useSourceStates';
 import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
 import { MusicPage } from './music/MusicPage';
@@ -20,6 +23,7 @@ import { PodcastsPage } from './podcasts/PodcastsPage';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
 import { MyList } from './lists/MyList';
+import { DownloadsPage } from './downloads/DownloadsPage';
 import { CorrectionScreen } from './correction/CorrectionScreen';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
@@ -36,6 +40,7 @@ const tabs = [
   'Music',
   'Podcasts',
   'My list',
+  'Downloads',
   'Search',
 ] as const;
 type Page = (typeof tabs)[number] | 'Extensions';
@@ -72,6 +77,7 @@ function App({
   const accessibility = useAccessibility();
   const layout = appearance.view?.theme?.layout;
   const gridHome = layout?.home === 'grid';
+  const sources = useSourceStates();
   const [previewId, setPreviewId] = useState<number>();
   const [text, setText] = useState('');
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
@@ -177,6 +183,9 @@ function App({
     const saved = related.flatMap(e => progress.get(e.path) ?? []);
     if (!series && saved[0]?.available === false)
       return { label: 'Source unavailable', disabled: true };
+    const state = sources.get(item.sourceId)?.state;
+    if (!series && state && state !== 'online')
+      return { label: STATE_LABEL[state], dimmed: true };
     if (saved.some(e => !e.finished)) return { label: 'Resume' };
     if (
       saved.length > 0 &&
@@ -346,6 +355,7 @@ function App({
         >
           {detail ? (
             <Detail
+              source={sources.get(detail.sourceId)}
               item={detail}
               catalog={items}
               season={season}
@@ -364,6 +374,7 @@ function App({
             <>
               {nav}
               {appearance.warning && <p role="alert">{appearance.warning}</p>}
+              <SourceAlerts sources={[...sources.values()]} />
               {result?.error && (
                 <p role="alert">
                   Library error: {result.error}{' '}
@@ -585,12 +596,18 @@ function App({
                   'Music',
                   'Podcasts',
                   'Extensions',
+                  'Downloads',
                 ].includes(page) && (
                   <>
                     <h1>{page}</h1>
                     <p>Coming soon.</p>
                   </>
                 )}
+              {page === 'Downloads' && (
+                <DownloadsPage
+                  onPlay={({ path, title }) => setPlaying({ path, title })}
+                />
+              )}
             </>
           )}
           <Announcer id={revision} message={announcement} />

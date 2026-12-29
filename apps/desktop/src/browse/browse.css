@@ -151,6 +151,13 @@
   padding: 0 0.2rem 0.3rem;
   font-size: var(--secondary-size);
 }
+.poster-tile--dimmed .artwork {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.source-alert {
+  color: #ffd27f;
+}
 .artwork {
   display: grid;
   place-items: center;

@@ -444,7 +444,7 @@ pub fn autoplay_candidate(
     let next = next_episode(&folders, path)
         .filter(|p| lib.ensure_playable(p).is_ok())
         .ok_or("No next episode is available.")?;
-    if !Path::new(next).is_file() {
+    if !super::is_available(next) {
         return Err("The next episode or its source is unavailable.".into());
     }
     Ok(Some(next.into()))
@@ -483,7 +483,7 @@ pub(super) fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, Strin
         .query_map([profile], |r| {
             let path: String = r.get(0)?;
             Ok(Progress {
-                available: Path::new(&path).is_file(),
+                available: super::is_available(&path),
                 path,
                 position_ms: r.get(1)?,
                 finished: r.get(2)?,
@@ -509,7 +509,7 @@ pub(super) fn watch_view(lib: &Library, profile: i64) -> Result<WatchView, Strin
         if let Some(path) = candidate.filter(|p| allowed(p)) {
             continue_watching.push(ContinueItem {
                 path: path.to_owned(),
-                available: Path::new(path).is_file(),
+                available: super::is_available(path),
             });
             if continue_watching.len() == 20 {
                 break;

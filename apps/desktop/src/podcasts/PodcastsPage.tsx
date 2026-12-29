@@ -8,6 +8,7 @@ import {
 } from '../api/podcasts';
 import type { MediaRef } from '../api/lists';
 import { queueAdd, queuePlayItems } from '../api/queue';
+import { DownloadButton } from '../downloads/DownloadButton';
 import { AddToPlaylist } from '../lists/AddToPlaylist';
 import { FavouriteButton } from '../lists/FavouriteButton';
 import { useFavourites } from '../lists/useFavourites';
@@ -144,6 +145,17 @@ export function PodcastsPage() {
                 >
                   Add to queue
                 </button>
+                {episode.available && (
+                  <DownloadButton
+                    navId={'download-episode-' + episode.id}
+                    media={{
+                      mediaKind: 'podcast_episode',
+                      mediaId: episode.id,
+                    }}
+                    name={episode.title}
+                    announce={announce}
+                  />
+                )}
                 <FavouriteButton
                   favourites={favourites}
                   media={{

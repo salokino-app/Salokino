@@ -1,11 +1,15 @@
 //! Serializes mpv commands, session writes and the up-next decision.
-use super::{PLAYER_STATE_EVENT, Player, PlayerState, is_playable, may_load, queue::Queue};
+use super::{
+    PLAYER_STATE_EVENT, Player, PlayerState, is_playable, may_load, mpv_target, playback_target,
+    queue::Queue,
+};
 use crate::{
     library::{
         Library,
         watch::{self, Session},
     },
     remote::share::{Origin, Shared},
+    smb::Error,
 };
 use libmpv2::Mpv;
 use std::{
@@ -66,14 +70,18 @@ impl Playback {
         path: &str,
         from_start: bool,
     ) -> Result<(), String> {
-        if !may_load(is_playable(path), || lib.contains_file(path)) {
-            return Err(format!("Not in the videos folder or the library: {path}"));
-        }
-        if !Path::new(path).is_file() {
-            return Err("This file or its source is unavailable.".into());
+        // A complete copy of one's own plays whatever happened to the original.
+        if lib.offline_copy(path).is_none() {
+            if !may_load(is_playable(path), || lib.contains_file(path)) {
+                return Err(format!("Not in the videos folder or the library: {path}"));
+            }
+            if let Some(why) = lib.unplayable(app, path) {
+                return Err(why);
+            }
         }
         lib.ensure_playable(path)?;
-        self.start(app, lib, mpv, path, path, from_start, None)
+        let media = playback_target(lib, path);
+        self.start(app, lib, mpv, path, &media, from_start, None)
     }
 
     /// Plays `media`, kept in progress and history under `key`. The caller has
@@ -91,6 +99,8 @@ impl Playback {
         remote: Option<Option<u8>>,
     ) -> Result<(), String> {
         self.finish(app, lib, mpv)?;
+        // A failure of an earlier attempt says nothing about this one.
+        let _ = lib.take_stream_failure();
         // A video replaces the music; the upcoming entries stay.
         if self.queue.current().is_some() {
             self.queue.stop();
@@ -109,10 +119,13 @@ impl Playback {
         mpv: &Mpv,
         path: &str,
     ) -> Result<(), String> {
-        if !Path::new(path).is_file() {
-            return Err("This file or its source is unavailable.".into());
+        if lib.offline_copy(path).is_none()
+            && let Some(why) = lib.unplayable(app, path)
+        {
+            return Err(why);
         }
-        self.open(app, lib, mpv, path, path, false, None)?;
+        let media = playback_target(lib, path);
+        self.open(app, lib, mpv, path, &media, false, None)?;
         self.queued_video = true;
         Ok(())
     }
@@ -371,7 +384,44 @@ impl Playback {
         }
         Ok(())
     }
-    fn return_to_library(
+    /// Stops and returns to the library when the file being played can no
+    /// longer be read from its share. Tells whether it did.
+    pub fn fail(&mut self, app: &AppHandle, lib: &Library, mpv: &Mpv) -> Result<bool, String> {
+        if !self.current() {
+            return Ok(false);
+        }
+        let Some((failed, error)) = lib.take_stream_failure() else {
+            return Ok(false);
+        };
+        let queued = self.queued_path(lib);
+        let playing = queued
+            .as_deref()
+            .or(self.session.as_ref().map(|s| s.path.as_str()))
+            .map(mpv_target);
+        if playing != Some(mpv_target(&failed)) {
+            return Ok(false);
+        }
+        let source = lib.source_of(&failed);
+        let message = match (error, &source) {
+            (Error::NotFound, Some((id, ..))) => {
+                lib.rescan(app, *id);
+                error.to_string()
+            }
+            (_, Some((id, name, _))) => {
+                lib.set_source_state(app, *id, error.into());
+                format!("Playback of \"{name}\" stopped. {error}")
+            }
+            (_, None) => error.to_string(),
+        };
+        if queued.is_some() || self.playing_queued_video() {
+            self.stop_queue(app, lib, mpv, &message)?;
+        } else {
+            self.return_to_library(app, lib, mpv, message)?;
+        }
+        Ok(true)
+    }
+
+    pub(super) fn return_to_library(
         &mut self,
         app: &AppHandle,
         lib: &Library,

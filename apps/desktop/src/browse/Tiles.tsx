@@ -50,6 +50,8 @@ export function seriesTiles(items: BrowseItem[]) {
 export interface TileStatus {
   label: string;
   disabled?: boolean;
+  /** Greyed out, but still opens: its source cannot be reached. */
+  dimmed?: boolean;
 }
 
 export function Tiles({
@@ -98,7 +100,11 @@ export function Tiles({
           const state = status?.(item);
           return (
             <button
-              className="poster-tile"
+              className={
+                state?.dimmed
+                  ? 'poster-tile poster-tile--dimmed'
+                  : 'poster-tile'
+              }
               key={series ? item.seriesId : item.id}
               data-nav-id={label + '-' + (series ? item.seriesId : item.id)}
               disabled={state?.disabled}

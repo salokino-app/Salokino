@@ -44,11 +44,11 @@ pub struct ScanReport {
     pub total: usize,
 }
 
-struct Found {
-    path: String,
-    kind: &'static str,
-    size: i64,
-    modified_at: String,
+pub(crate) struct Found {
+    pub path: String,
+    pub kind: &'static str,
+    pub size: i64,
+    pub modified_at: String,
 }
 
 /// Formats Unix seconds as an ISO 8601 UTC timestamp (`2026-11-28T20:15:00Z`).
@@ -147,7 +147,17 @@ pub fn scan_source(
     }
     let (found, skipped) = walk(root, progress)?;
     progress(found.len());
+    apply(conn, source_id, found, skipped)
+}
 
+/// Applies the listing of a source to the library in one transaction.
+pub(crate) fn apply(
+    conn: &mut Connection,
+    source_id: i64,
+    found: Vec<Found>,
+    skipped: usize,
+) -> Result<ScanReport, String> {
+    let sql = |e: rusqlite::Error| e.to_string();
     // Immediate: a deferred transaction that reads then writes fails at once
     // with SQLITE_BUSY_SNAPSHOT when another connection wrote in between.
     let tx = conn

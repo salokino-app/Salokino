@@ -134,7 +134,7 @@ fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Track> {
     let path = Path::new(&r.get::<_, String>(1)?).join(r.get::<_, String>(2)?);
     Ok(Track {
         id: r.get(0)?,
-        available: path.is_file(),
+        available: path.to_str().is_some_and(crate::library::is_available),
         path,
         title: r.get(3)?,
         artist: r.get(4)?,

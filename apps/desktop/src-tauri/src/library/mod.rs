@@ -8,17 +8,19 @@ pub mod browse;
 pub mod correct;
 pub mod credentials;
 mod filename;
+pub mod health;
 pub mod images;
 mod migrations;
 pub mod music;
 pub mod podcasts;
 mod scan;
+pub mod smb_source;
 mod tmdb;
 pub mod watch;
 pub(crate) use filename::{Name, parse as parse_name};
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
@@ -54,6 +56,9 @@ pub struct Library {
     /// Counts the changes paired phones should reload their lists for.
     revision: Arc<AtomicU64>,
     recognition: Option<Arc<Mutex<tmdb::Client>>>,
+    health: Arc<Mutex<HashMap<i64, health::SourceState>>>,
+    /// The last failure of a file being read from a share, with its path.
+    stream_failure: Arc<Mutex<Option<(String, crate::smb::Error)>>>,
     music: Option<Arc<Mutex<music::enrich::Client>>>,
 }
 
@@ -78,6 +83,8 @@ impl Library {
             recognition: tmdb::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             music: music::enrich::Client::from_env().map(|client| Arc::new(Mutex::new(client))),
             scanning: Arc::new(Mutex::new(HashSet::new())),
+            health: Arc::default(),
+            stream_failure: Arc::default(),
         }
     }
 
@@ -105,6 +112,24 @@ impl Library {
     /// The sources being scanned; a poisoned lock is still usable.
     fn scanning(&self) -> MutexGuard<'_, HashSet<i64>> {
         self.scanning.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn health(&self) -> MutexGuard<'_, HashMap<i64, health::SourceState>> {
+        self.health.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn report_stream_failure(&self, path: String, error: crate::smb::Error) {
+        *self
+            .stream_failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some((path, error));
+    }
+
+    pub(crate) fn take_stream_failure(&self) -> Option<(String, crate::smb::Error)> {
+        self.stream_failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 
     /// Opens the database, creating it and applying the migrations if needed.
@@ -159,7 +184,8 @@ impl Library {
         }
     }
 
-    /// Whether each source can be read right now.
+    /// Whether each source can be read right now: a local folder is looked at,
+    /// a share has the state last seen by the monitor (#59).
     pub(crate) fn source_status(&self) -> Vec<(i64, &'static str)> {
         let sources = || -> rusqlite::Result<Vec<(i64, String)>> {
             self.open()
@@ -172,10 +198,17 @@ impl Library {
             .unwrap_or_default()
             .into_iter()
             .map(|(id, path)| {
-                let status = if Path::new(&path).is_dir() {
-                    "online"
-                } else {
-                    "offline"
+                let share = path.starts_with(crate::smb::URL_PREFIX);
+                let state = match self.source_state(id) {
+                    Some(state) if share => state,
+                    _ if Path::new(&path).is_dir() => health::SourceState::Online,
+                    _ => health::SourceState::Offline,
+                };
+                let status = match state {
+                    health::SourceState::Online => "online",
+                    health::SourceState::Offline => "offline",
+                    health::SourceState::Refused => "credentials_refused",
+                    health::SourceState::ShareNotFound => "share_not_found",
                 };
                 (id, status)
             })
@@ -343,6 +376,12 @@ fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceIn
     .map_err(|e| e.to_string())
 }
 
+/// Whether the file at a library path can be asked for. A file on a share is
+/// only known to be missing once it is opened.
+pub(crate) fn is_available(path: &str) -> bool {
+    path.starts_with(crate::smb::URL_PREFIX) || Path::new(path).is_file()
+}
+
 /// Starts a scan of `source_id` on a background thread.
 fn start_scan<R: Runtime>(
     app: &AppHandle<R>,
@@ -372,16 +411,26 @@ fn start_scan<R: Runtime>(
             message: None,
         });
         let result = catch_unwind(AssertUnwindSafe(|| {
+            let mut progress = |scanned| {
+                emit(ScanEvent {
+                    source_id,
+                    state: "progress",
+                    scanned,
+                    report: None,
+                    message: None,
+                });
+            };
             library.open().and_then(|mut conn| {
-                let report = scan::scan_source(&mut conn, source_id, &mut |scanned| {
-                    emit(ScanEvent {
+                let report = match smb_source::location(&conn, source_id)? {
+                    Some(location) => smb_source::scan(
+                        &mut conn,
+                        &app.state::<Secrets>(),
                         source_id,
-                        state: "progress",
-                        scanned,
-                        report: None,
-                        message: None,
-                    });
-                })?;
+                        &location,
+                        &mut progress,
+                    ),
+                    None => scan::scan_source(&mut conn, source_id, &mut progress),
+                }?;
                 music::index_source(&library, source_id)?;
                 Ok(report)
             })
@@ -390,6 +439,11 @@ fn start_scan<R: Runtime>(
         let succeeded = result.is_ok();
         drop(guard);
         library.changed();
+        if succeeded {
+            library.set_source_state(&app, source_id, health::SourceState::Online);
+        } else {
+            health::check(&app, source_id, None);
+        }
         emit(match result {
             Ok(report) => ScanEvent {
                 source_id,

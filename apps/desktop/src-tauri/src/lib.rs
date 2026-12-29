@@ -1,5 +1,6 @@
 mod auth;
 mod commands;
+mod downloads;
 mod events;
 mod extensions;
 mod library;
@@ -9,10 +10,11 @@ mod player;
 mod profiles;
 mod remote;
 mod secrets;
+mod smb;
 mod speech;
 pub mod theme;
 
-use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -44,7 +46,18 @@ pub fn run() {
             player::player_videos,
             player::player_snapshot,
             library::library_sources,
+            downloads::commands::download_add,
+            downloads::commands::download_list,
+            downloads::commands::download_admin_list,
+            downloads::commands::download_set_settings,
+            downloads::commands::download_cancel,
+            downloads::commands::download_retry,
+            downloads::commands::download_remove,
+            library::health::library_source_states,
+            library::health::library_retry_source,
             library::library_add_source,
+            library::smb_source::library_add_smb_source,
+            library::smb_source::library_discover_smb,
             library::library_rescan_source,
             library::library_remove_source,
             library::library_media,
@@ -150,6 +163,10 @@ pub fn run() {
                 eprintln!("extensions are unavailable: {error}");
             }
             remote::start(app.handle());
+            let data = app.path().app_data_dir()?;
+            app.manage(downloads::Downloads::new(data.join("downloads")));
+            downloads::start(app.handle().clone());
+            library::health::monitor(app.handle().clone());
             events::start_uptime_ticker(app.handle().clone());
             Ok(())
         })

@@ -9,8 +9,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::watch;
 
 use super::queue::{EditError, Entry, MediaKind, Queue, Repeat, Snapshot};
-use super::{Player, PlayerState, playback::Playback, with_playback};
+use super::{Player, PlayerState, mpv_target, playback::Playback, with_playback};
 use crate::{
+    downloads,
     library::{Library, music, podcasts},
     lists::{self, media},
     parental::Access,
@@ -42,13 +43,26 @@ impl Feed {
 struct Item {
     title: String,
     subtitle: String,
-    /// What mpv opens.
+    /// The library path or address, which progress is kept under.
     location: String,
+    /// The profile's offline copy, read in its place.
+    copy: Option<String>,
     available: bool,
     allowed: bool,
 }
 
 fn item(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> Result<Option<Item>, String> {
+    let found = original(lib, profile, kind, id)?;
+    let conn = lib.open()?;
+    // A complete copy of one's own stands in for the original.
+    Ok(found.map(|mut item| {
+        item.copy = downloads::offline_copy(&conn, profile, &item.location);
+        item.available |= item.copy.is_some();
+        item
+    }))
+}
+
+fn original(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> Result<Option<Item>, String> {
     let conn = lib.open()?;
     let access = Access::load(&conn, profile).map_err(|e| e.to_string())?;
     item_in(&conn, access, kind, id)
@@ -76,11 +90,13 @@ fn item_in(
                 title: found.title.unwrap_or_default(),
                 subtitle: String::new(),
                 location: found.path.unwrap_or_default(),
+                copy: None,
             })
         }
         MediaKind::Track => music::track(conn, id)?.map(|track| Item {
             allowed: access.allows(track.content()),
             location: track.path.to_string_lossy().into_owned(),
+            copy: None,
             title: track.title,
             subtitle: track.artist,
             available: track.available,
@@ -91,6 +107,7 @@ fn item_in(
             subtitle: episode.podcast,
             available: episode.available,
             location: episode.url,
+            copy: None,
         }),
     })
 }
@@ -181,11 +198,8 @@ impl Playback {
             self.finish(app, lib, mpv)?;
             self.publish(app, PlayerState::Returned("Playing audio.".into()));
         }
-        app.state::<Player>()
-            .2
-            .lock()
-            .unwrap()
-            .begin(&item.location);
+        let media = item.copy.unwrap_or_else(|| mpv_target(&item.location));
+        app.state::<Player>().2.lock().unwrap().begin(&media);
         if video {
             self.finish(app, lib, mpv)?;
             self.release_queue();
@@ -196,7 +210,7 @@ impl Playback {
         mpv.set_property("vid", "no").map_err(|e| e.to_string())?;
         mpv.set_property("demuxer-lavf-o", "")
             .and_then(|_| mpv.set_property("start", "none"))
-            .and_then(|_| mpv.command("loadfile", &[&item.location, "replace"]))
+            .and_then(|_| mpv.command("loadfile", &[&media, "replace"]))
             .map_err(|e| e.to_string())?;
         self.expect_queue_file();
         mpv.set_property("pause", false).map_err(|e| e.to_string())
@@ -276,21 +290,24 @@ impl Playback {
         })
     }
 
-    /// Stops the queue for an extension and says why.
+    /// Stops the queue and says why; the upcoming entries stay.
     pub(super) fn stop_queue(
         &mut self,
         app: &AppHandle,
         lib: &Library,
         mpv: &Mpv,
+        message: &str,
     ) -> Result<(), String> {
         self.queue.stop();
-        if self.has_video() {
-            self.stop(app, lib, mpv, "Playback stopped by an extension.")?;
-        }
-        self.unload(app, lib, mpv)?;
+        let result = if self.has_video() {
+            self.release_queue();
+            self.return_to_library(app, lib, mpv, message.into())
+        } else {
+            self.unload(app, lib, mpv)
+                .map(|()| self.publish(app, PlayerState::Returned(message.into())))
+        };
         self.publish_queue(app);
-        let _ = app.emit(QUEUE_NOTICE_EVENT, "Playback stopped by an extension.");
-        Ok(())
+        result
     }
 
     /// Saves and closes a video before the queue goes on without it.
@@ -309,6 +326,15 @@ impl Playback {
         mpv.command("stop", &[]).map_err(|e| e.to_string())?;
         self.publish(app, PlayerState::Idle(true));
         Ok(())
+    }
+
+    /// Where the queued file being played comes from.
+    pub(super) fn queued_path(&self, lib: &Library) -> Option<String> {
+        let entry = self.queue.current().filter(|_| self.queue_current())?;
+        let profile = lib.active_profile()?;
+        item(lib, profile, entry.media_kind, entry.media_id)
+            .ok()?
+            .map(|item| item.location)
     }
 
     /// mpv could not play the current entry: drop it and go on.

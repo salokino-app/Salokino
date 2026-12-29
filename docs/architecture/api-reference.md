@@ -538,7 +538,7 @@ The TV serves navigation, play, pause, stop, start, position, volume, the tracks
 
 - `GET /queue`, `queue.changed` and the snapshot list only the entries the active profile may see; positions refer to that list. Switching the profile empties the queue.
 - Listening progress of music and podcasts is not saved, so they start from the beginning.
-- A source is `online` while its folder can be read and `offline` otherwise; the other statuses belong to network shares.
+- A local source is `online` while its folder can be read and `offline` otherwise. A network share reports the state last seen by the TV: `online`, `offline` (also until its first check), `credentials_refused` or `share_not_found`.
 - A video of the videos folder that belongs to no source is not listed.
 - While the admin settings are unlocked on the TV, `POST /navigation` returns `403 profile_restricted`, so a phone cannot act with the PIN entered at the TV.
 - Playback commands return `403 profile_restricted` while no profile is selected.

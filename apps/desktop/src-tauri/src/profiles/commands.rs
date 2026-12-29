@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use super::{PROFILE_CHANGED_EVENT, Profile, Role};
 use crate::{
     auth::{self, Auth, AuthError, Client, Permission},
+    downloads::Downloads,
     library::Library,
     secrets::Zeroizing,
 };
@@ -163,5 +164,11 @@ pub async fn profile_delete<R: Runtime>(
         Ok(())
     })
     .await?;
+    // The cascade dropped their download jobs: delete the copies too.
+    if let Some(downloads) = app.try_state::<Downloads>()
+        && let Ok(conn) = library.open()
+    {
+        let _ = crate::downloads::sweep(&conn, &downloads);
+    }
     changed(&app)
 }

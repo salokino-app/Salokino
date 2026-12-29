@@ -20,7 +20,7 @@ use std::{
     thread,
 };
 
-use crate::library::Library;
+use crate::{library::Library, secrets::Secrets};
 use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -100,7 +100,9 @@ pub(crate) fn control_playback(
                 p.end_shared(app, mpv, stopped)?
             }
             Control::Stop if p.queue_current() || p.playing_queued_video() => {
-                p.stop_queue(app, lib, mpv)?
+                let message = "Playback stopped by an extension.";
+                p.stop_queue(app, lib, mpv, message)?;
+                let _ = app.emit(music::QUEUE_NOTICE_EVENT, message);
             }
             Control::Stop => p.stop(app, lib, mpv, "Playback stopped by an extension.")?,
         }
@@ -139,6 +141,19 @@ fn window_id(window: &WebviewWindow) -> Result<i64, String> {
         RawWindowHandle::Win32(h) => Ok(h.hwnd.get() as i64),
         other => Err(format!("unsupported window handle: {other:?}")),
     }
+}
+
+/// What mpv opens for a library path: files of a share go through the
+/// `salokino-smb://` protocol.
+fn mpv_target(path: &str) -> String {
+    crate::smb::stream::mpv_url(path).unwrap_or_else(|| path.to_owned())
+}
+
+/// As [`mpv_target`], but the active profile's offline copy when it has one.
+fn playback_target(library: &Library, path: &str) -> String {
+    library
+        .offline_copy(path)
+        .unwrap_or_else(|| mpv_target(path))
 }
 
 /// Creates the libmpv instance, attaches it to the main window and starts
@@ -180,6 +195,18 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         Ok(())
     })
     .map_err(|e| e.to_string())?;
+    let library = Library::clone(&app.state::<Library>());
+    let secrets = Secrets::clone(&app.state::<Secrets>());
+    let failures = library.clone();
+    crate::smb::stream::register(
+        &mpv,
+        crate::smb::stream::Hooks {
+            login: Box::new(move |location| library.smb_login(&secrets, location)),
+            failed: Box::new(move |location, error| {
+                failures.report_stream_failure(location.file_url(), error);
+            }),
+        },
+    )?;
     let mpv = Arc::new(mpv);
 
     for (id, (name, format)) in [
@@ -212,6 +239,13 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
             let player = app_handle.state::<Player>();
             let lib = app_handle.state::<Library>();
             let mut playback = player.1.lock().unwrap();
+            // A share that stops answering looks like the end of the file to
+            // mpv: handle it first, before progress or the next episode.
+            match playback.fail(&app_handle, &lib, &events) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(e) => eprintln!("stopping a failed playback: {e}"),
+            }
             let force_save = matches!(
                 event,
                 Some(Ok(
@@ -368,7 +402,10 @@ pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Re
         // A choice made in the previous video must not carry over.
         let _ = m.set_property("aid", "auto");
         let _ = m.set_property("sid", "auto");
-        let previous = shared.lock().unwrap().replace_with(&path);
+        let previous = shared
+            .lock()
+            .unwrap()
+            .replace_with(&playback_target(&app.state::<Library>(), &path));
         let loaded = p.load(&app, l, m, &path, from_start.unwrap_or(false));
         if loaded.is_err() {
             *shared.lock().unwrap() = previous;

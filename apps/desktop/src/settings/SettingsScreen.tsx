@@ -10,6 +10,7 @@ import { AutoplaySetting } from './AutoplaySetting';
 import { CredentialStorage } from './CredentialStorage';
 import { DefaultThemeSetting } from './DefaultThemeSetting';
 import { ExtensionsSettings } from './ExtensionsSettings';
+import { DownloadSettings } from './DownloadSettings';
 import { MyPin } from './MyPin';
 import { PodcastsSettings } from './PodcastsSettings';
 import { ProfilesSettings } from './ProfilesSettings';
@@ -58,6 +59,7 @@ export function SettingsScreen({
           <SourcesSettings />
           <PodcastsSettings />
           <ExtensionsSettings />
+          <DownloadSettings />
           <ProfilesSettings />
           <CredentialStorage />
           <RemoteSettings />

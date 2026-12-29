@@ -59,7 +59,7 @@ test('lists TVs, follows their disappearance and selects one', async () => {
   await fireEvent.press(
     screen.getByRole('button', { name: 'Living, 192.0.2.2' }),
   );
-  expect(screen.getByText('192.0.2.2:8443')).toBeOnTheScreen();
+  expect(screen.getByText('Pair with Living')).toBeOnTheScreen();
   expect(stop).toHaveBeenCalled();
 });
 

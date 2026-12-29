@@ -5,6 +5,7 @@ use tauri::State;
 
 use super::{Library, blocking};
 use crate::{
+    auth::{Auth, Permission},
     player::SubtitleStyle,
     theme::{BUNDLED, Selection, select},
 };
@@ -98,17 +99,37 @@ fn view(library: &Library, profile: Option<i64>) -> Result<ThemeView, String> {
     })
 }
 
-fn set(library: &Library, profile: i64, theme: Option<&str>) -> Result<ThemeView, String> {
-    if let Some(id) = theme
-        && !select(&BUNDLED, None, None)
-            .themes
-            .iter()
-            .any(|t| t.id == id)
+fn check_available(id: &str) -> Result<(), String> {
+    if !select(&BUNDLED, None, None)
+        .themes
+        .iter()
+        .any(|t| t.id == id)
     {
         return Err("This theme is not available".into());
     }
+    Ok(())
+}
+
+fn set(library: &Library, profile: i64, theme: Option<&str>) -> Result<ThemeView, String> {
+    theme.map(check_available).transpose()?;
     library.save_preference(profile, "theme_id", theme)?;
     view(library, Some(profile))
+}
+
+fn set_default(library: &Library, profile: i64, theme: &str) -> Result<(), String> {
+    check_available(theme)?;
+    let json = serde_json::to_string(theme).map_err(|e| e.to_string())?;
+    library
+        .open()?
+        .execute(
+            "INSERT INTO app_setting (key, value, updated_by_profile_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+             updated_by_profile_id = excluded.updated_by_profile_id",
+            params![DEFAULT_KEY, json, profile],
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -124,6 +145,24 @@ pub async fn library_set_theme(
 ) -> Result<ThemeView, String> {
     let profile = library.require_profile()?;
     blocking(&library, move |lib| set(&lib, profile, theme.as_deref())).await
+}
+
+/// Admin only: the theme of profiles that have not chosen one. Returns the
+/// theme of the active profile, which may follow it.
+#[tauri::command]
+pub async fn library_set_default_theme(
+    library: State<'_, Library>,
+    auth: State<'_, Auth>,
+    theme: String,
+) -> Result<ThemeView, String> {
+    let auth = Auth::clone(&auth);
+    let profile = library.require_profile()?;
+    blocking(&library, move |lib| {
+        lib.authorize(&auth, Permission::ManageSettings)?;
+        set_default(&lib, profile, &theme)?;
+        view(&lib, Some(profile))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -166,6 +205,10 @@ mod tests {
             )
             .unwrap();
         assert_eq!(current(view(&restarted, Some(2)).unwrap()), "light");
+        set_default(&restarted, 1, "dark").unwrap();
+        assert!(set_default(&restarted, 1, "unknown").is_err());
+        assert_eq!(current(view(&restarted, Some(2)).unwrap()), "dark");
+        set_default(&restarted, 1, "light").unwrap();
         set(&restarted, 1, Some("dark")).unwrap();
         assert_eq!(current(view(&restarted, Some(1)).unwrap()), "dark");
         assert_eq!(current(set(&restarted, 1, None).unwrap()), "light");

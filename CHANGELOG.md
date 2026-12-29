@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Admins can change the installation default theme, used by profiles without their own choice ([#86](https://github.com/salokino-app/salokino/issues/86)).
 * A text size up to 150 % and a reduced-motion setting per profile; selections and errors no longer rely on colour alone ([#93](https://github.com/salokino-app/salokino/issues/93)).
 * Subtitle size, colour, background and timing can be changed during playback, and audio-description tracks are labelled ([#84](https://github.com/salokino-app/salokino/issues/84)).
 * Two themes, chosen per profile in Settings and applied without a restart: Salokino Dark (rows, top bar) and Salokino Light (grid, side menu) ([#86](https://github.com/salokino-app/salokino/issues/86)).

@@ -29,3 +29,6 @@ export interface ThemeView {
 export const libraryTheme = () => invoke<ThemeView>('library_theme');
 export const librarySetTheme = (theme: string | null) =>
   invoke<ThemeView>('library_set_theme', { theme });
+/** Admin only: the theme of profiles that have not chosen one. */
+export const librarySetDefaultTheme = (theme: string) =>
+  invoke<ThemeView>('library_set_default_theme', { theme });

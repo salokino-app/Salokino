@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { librarySetTheme, libraryTheme, type ThemeView } from '../api/theme';
+import {
+  librarySetDefaultTheme,
+  librarySetTheme,
+  libraryTheme,
+  type ThemeView,
+} from '../api/theme';
 import { onWatchChanged } from '../api/watch';
 import { applyTheme } from './apply';
 
@@ -40,7 +45,13 @@ export function useTheme() {
     [show],
   );
 
+  const chooseDefault = useCallback(
+    (theme: string) => show(librarySetDefaultTheme(theme)),
+    [show],
+  );
+
   return {
+    chooseDefault,
     view,
     warning: error
       ? 'The theme could not be loaded: ' + error

@@ -50,7 +50,7 @@ No string can carry code or a URL: colours are hexadecimal, choices are closed l
 The bundled themes are built into the application; no other file is read.
 
 - A profile picks its theme in **Settings › Theme**. The choice is stored in the library database and applies at once, without a restart.
-- A profile without a preference uses the installation default: the `ui.default_theme` row of `app_setting`, else `dark`. No screen changes this default yet, because there is no administrator role yet.
+- A profile without a preference uses the installation default: the `ui.default_theme` row of `app_setting`, else `dark`. An admin changes it under **Settings**, after entering the PIN (`library_set_default_theme`, `ManageSettings`).
 - The theme is read again when the active profile changes.
 - An unknown or invalid theme is replaced by the default one, and the reason is shown as an alert. If no definition is valid, the interface keeps the built-in style of `styles.css`, which matches `dark`.
 

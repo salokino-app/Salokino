@@ -173,6 +173,7 @@ mod tests {
                 credentials::source_set_credential,
                 credentials::source_delete_credential,
                 credentials::vault_reset,
+                library::appearance::library_set_default_theme,
                 secrets::commands::vault_create,
                 secrets::commands::vault_lock,
                 profiles::commands::profile_create,
@@ -201,6 +202,7 @@ mod tests {
             ("vault_create", json!({"password": "password1"})),
             ("vault_lock", json!({})),
             ("vault_reset", json!({})),
+            ("library_set_default_theme", json!({"theme": "light"})),
             ("profile_create", json!({"name": "Kim", "role": "viewer"})),
             (
                 "profile_update",

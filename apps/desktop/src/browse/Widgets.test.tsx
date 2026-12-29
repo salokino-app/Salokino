@@ -45,3 +45,17 @@ it('explains a tile that cannot be drawn', async () => {
   render(<Widgets />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Timer failed.');
 });
+
+it('keeps the focus on the tile when an action replaces its buttons', async () => {
+  const running = tile('Running');
+  running.tile!.actions = [{ id: 'cancel', label: 'Cancel' }];
+  vi.mocked(extensionWidgets).mockResolvedValue([tile('Off')]);
+  vi.mocked(extensionWidgetAction).mockResolvedValue(running);
+  render(<Widgets />);
+  const start = await screen.findByRole('button', {
+    name: 'Stop in 15 minutes',
+  });
+  start.focus();
+  fireEvent.click(start);
+  expect(await screen.findByRole('button', { name: 'Cancel' })).toHaveFocus();
+});

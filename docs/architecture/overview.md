@@ -40,5 +40,6 @@ All but the "Mobile App" are part of the desktop app.
 | [Data model: library](data-model-library.md)      | Sources, files, media, scanning, caches, search and fields. |
 | [Offline downloads](offline-downloads.md)         | Saving media locally through the Rust download manager.     |
 | [Extension package](extension-package.md)         | Manifest, permissions, ZIP layout and local catalogue.      |
+| [Extension host API](extension-api.md)            | Entry points, host calls, permission mapping and limits.    |
 | [Main flows](flows.md)                            | Diagrams covering the main actions.                         |
 | [Open points](open-points.md)                     | Decisions and validation that needs to be resolved.         |

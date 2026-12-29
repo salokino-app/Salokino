@@ -29,5 +29,7 @@ Network permission granularity:
 * Permissions form a fixed set: `network:<domain>`, `library.read`, `playback.control`, `playback.events`, `storage` and `ui.home-widget`. They are shown and accepted at installation; everything else is refused.
 * Package: a zip containing `manifest.json` and the `.wasm` module.
 * Local catalog: a folder with an `index.json` listing the name, version, description, permissions and SHA-256 of each package. Installation comes from the catalog or from a chosen file.
+* The message format, entry points and permission mapping are specified in the [extension host API](../architecture/extension-api.md).
+* **Proposed, pending team approval:** `network:*.<domain>` grants the subdomains of a domain of at least two labels. The Internet Archive (PD-001) redirects downloads to numbered servers that exact hostnames cannot list.
 * **Limits: to be defined.** Starting values: 5 s per call, 64 MB of memory, 10 MB of storage, and the extension is disabled after 3 consecutive failures, with the user informed and the media center still running.
 * TODO: validate the limits after measurements; label the related issues `to define`.

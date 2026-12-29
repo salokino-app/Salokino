@@ -287,7 +287,7 @@ One row per granted permission; anything without a row is refused ([ADR-018](../
 | ----------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `extension_id`          | TEXT    | No       | Foreign key to `installed_extension`; part of the primary key.                                                | `org.salokino.weather` |
 | `permission`            | TEXT    | No       | `network`, `library.read`, `playback.control`, `playback.events`, `storage` or `ui.home-widget`; part of key. | `network`              |
-| `scope`                 | TEXT    | No       | Domain for `network`, empty string otherwise; part of the key.                                                | `api.open-meteo.com`   |
+| `scope`                 | TEXT    | No       | Domain or `*.` domain for `network`, else empty; part of the key.                                              | `api.open-meteo.com`   |
 | `granted_at`            | TEXT    | No       | When the admin accepted it.                                                                                   | `2026-11-28T20:15:00Z` |
 | `granted_by_profile_id` | INTEGER | Yes      | Admin who accepted it.                                                                                        | `1`                    |
 

@@ -59,7 +59,7 @@ Root documents such as `README.md`, `CONTRIBUTING.md` and `LICENSE` remain at th
 | `apps/` | Runnable desktop and Android applications, with their platform-specific code and configuration. |
 | `crates/` | Reusable Rust libraries consumed by the desktop backend and its tests. |
 | `packages/` | Shared TypeScript code that works in both the desktop webview and React Native. |
-| `extensions/` | Sources, manifests and tests for the bundled Wasm guests, separate from the Rust extension host. |
+| `extensions/` | Host API schemas and examples in `extensions/api/`; sources, manifests and tests for the bundled Wasm guests, separate from the Rust host. |
 | `themes/` | Data-only JSON themes and their assets, as defined by [ADR-011](../adr/011-theme-definition.md). |
 | `scripts/` | Bash/PowerShell setup, development helpers and demo-library tooling. |
 | `docs/` | Architecture, decisions, contributor conventions and user/developer guides. |

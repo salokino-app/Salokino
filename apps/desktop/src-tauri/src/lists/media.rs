@@ -158,15 +158,6 @@ fn series(conn: &Connection, tmdb_id: i64) -> rusqlite::Result<Option<Found>> {
 }
 
 fn track(conn: &Connection, id: i64) -> rusqlite::Result<Option<Found>> {
-    // The music tables come with #77; before them no track id exists.
-    let tables: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'track')",
-        [],
-        |r| r.get(0),
-    )?;
-    if !tables {
-        return Ok(None);
-    }
     conn.query_row(
         "SELECT s.path, m.path, t.title, t.is_explicit OR a.is_explicit FROM track t
          JOIN album a ON a.id = t.album_id JOIN media_file m ON m.id = t.file_id

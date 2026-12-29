@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* Podcasts can be subscribed to by RSS feed address, browsed offline and played ([#80](https://github.com/salokino-app/Salokino/issues/80)).
+* Lyrics from `.lrc` files and audio tags are shown with the playing track, following the song when they are timed ([#79](https://github.com/salokino-app/Salokino/issues/79)).
+* Albums and tracks play, with a queue you can edit, next and previous, shuffle and repeat ([#78](https://github.com/salokino-app/Salokino/issues/78)).
+* Music is organised by album and artist from the audio tags, with artwork, a filter and music matches in Search. Album years and missing covers can come from MusicBrainz and the Cover Art Archive ([#77](https://github.com/salokino-app/Salokino/issues/77)).
 * An admin can correct a title from its page: search TMDB and choose the right match, or type the title, year, summary and age rating. Corrections are kept across restarts, rescans and metadata refreshes, and each page says where its information comes from ([#60](https://github.com/salokino-app/Salokino/issues/60)).
 * Films and series can be saved to a watchlist from their page and found under My list, separately for each profile ([#103](https://github.com/salokino-app/Salokino/issues/103)).
 * Each profile keeps favourites and playlists under My list, added from a film or series page; playlist entries can be reordered, renamed lists and removed entries stay after restart, and entries that are unreachable or restricted are marked and cannot be started ([#76](https://github.com/salokino-app/Salokino/issues/76)).

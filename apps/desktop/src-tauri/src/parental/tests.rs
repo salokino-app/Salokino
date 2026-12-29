@@ -154,18 +154,17 @@ fn rules_need_a_viewer_a_level_and_a_pin() {
 }
 
 #[test]
-fn explicit_tracks_are_restricted_once_the_music_tables_exist() {
+fn explicit_tracks_are_restricted() {
     let (dir, library) = library();
     child(&library, 7);
     let conn = library.open().unwrap();
     conn.execute_batch(
         "INSERT INTO media_file (id, source_id, path, kind, size_bytes, modified_at)
          VALUES (9, 1, 'song.mp3', 'audio', 0, '');
-         CREATE TABLE IF NOT EXISTS album (id INTEGER PRIMARY KEY, is_explicit INTEGER);
-         CREATE TABLE IF NOT EXISTS track
-             (file_id INTEGER, album_id INTEGER, is_explicit INTEGER);
-         INSERT INTO album VALUES (1, 0);
-         INSERT INTO track VALUES (9, 1, 1);",
+         INSERT INTO artist (id, name, sort_name) VALUES (1, 'A', 'a');
+         INSERT INTO album (id, artist_id, title, sort_title) VALUES (1, 1, 'B', 'b');
+         INSERT INTO track (file_id, album_id, title, sort_title, is_explicit, file_modified_at)
+         VALUES (9, 1, 'S', 's', 1, '');",
     )
     .unwrap();
     let access = Access::load(&conn, 2).unwrap();

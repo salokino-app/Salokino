@@ -243,6 +243,124 @@ const MIGRATIONS: &[&str] = &[
         updated_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
     );
     ",
+    // Version 12: music (#77), after the library data model. `track.file_id`
+    // stands in for `media_file_item` until files can hold several items, and
+    // `track_number` stays optional so untagged files are never refused.
+    "
+    CREATE TABLE image_cache (
+        cache_key     TEXT PRIMARY KEY,
+        relative_path TEXT NOT NULL UNIQUE,
+        mime_type     TEXT NOT NULL,
+        byte_size     INTEGER NOT NULL,
+        source_url    TEXT NOT NULL,
+        provider      TEXT NOT NULL
+            CHECK (provider IN ('tmdb', 'musicbrainz', 'cover_art_archive', 'rss', 'embedded')),
+        fetched_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE TABLE metadata_cache (
+        id            INTEGER PRIMARY KEY,
+        entity_kind   TEXT NOT NULL,
+        entity_id     INTEGER NOT NULL,
+        provider      TEXT NOT NULL,
+        language      TEXT NOT NULL DEFAULT 'en',
+        payload       TEXT NOT NULL,
+        etag          TEXT,
+        last_modified TEXT,
+        fetched_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        last_error    TEXT,
+        UNIQUE (entity_kind, entity_id, provider, language)
+    );
+    CREATE TABLE artist (
+        id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+        name                 TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        sort_name            TEXT NOT NULL,
+        metadata_provider    TEXT,
+        metadata_external_id TEXT,
+        added_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE TABLE album (
+        id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+        artist_id            INTEGER NOT NULL REFERENCES artist(id) ON DELETE CASCADE,
+        title                TEXT NOT NULL COLLATE NOCASE,
+        sort_title           TEXT NOT NULL,
+        year                 INTEGER,
+        is_explicit          INTEGER NOT NULL DEFAULT 0 CHECK (is_explicit IN (0, 1)),
+        metadata_provider    TEXT,
+        metadata_external_id TEXT,
+        cover_image_key      TEXT REFERENCES image_cache(cache_key) ON DELETE SET NULL,
+        added_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (artist_id, title)
+    );
+    CREATE TABLE track (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        file_id          INTEGER NOT NULL UNIQUE REFERENCES media_file(id) ON DELETE CASCADE,
+        album_id         INTEGER NOT NULL REFERENCES album(id) ON DELETE CASCADE,
+        artist_id        INTEGER REFERENCES artist(id) ON DELETE SET NULL,
+        title            TEXT NOT NULL,
+        sort_title       TEXT NOT NULL,
+        disc_number      INTEGER NOT NULL DEFAULT 1,
+        track_number     INTEGER,
+        duration_ms      INTEGER,
+        is_explicit      INTEGER NOT NULL DEFAULT 0 CHECK (is_explicit IN (0, 1)),
+        lyrics           TEXT,
+        cover_image_key  TEXT REFERENCES image_cache(cache_key) ON DELETE SET NULL,
+        file_modified_at TEXT NOT NULL,
+        added_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE INDEX track_album ON track(album_id);
+
+    CREATE TRIGGER track_prune_delete AFTER DELETE ON track BEGIN
+        DELETE FROM album WHERE NOT EXISTS (SELECT 1 FROM track WHERE album_id = album.id);
+        DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM album WHERE artist_id = artist.id)
+            AND NOT EXISTS (SELECT 1 FROM track WHERE artist_id = artist.id);
+    END;
+    CREATE TRIGGER track_prune_move AFTER UPDATE OF album_id, artist_id ON track BEGIN
+        DELETE FROM album WHERE NOT EXISTS (SELECT 1 FROM track WHERE album_id = album.id);
+        DELETE FROM artist WHERE NOT EXISTS (SELECT 1 FROM album WHERE artist_id = artist.id)
+            AND NOT EXISTS (SELECT 1 FROM track WHERE artist_id = artist.id);
+    END;
+    CREATE TRIGGER album_cache_delete AFTER DELETE ON album BEGIN
+        DELETE FROM metadata_cache WHERE entity_kind = 'album' AND entity_id = old.id;
+    END;
+    ",
+    // Version 13: podcast subscriptions (#80).
+    "
+    CREATE TABLE podcast (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        title           TEXT NOT NULL,
+        sort_title      TEXT NOT NULL,
+        feed_url        TEXT NOT NULL UNIQUE,
+        author          TEXT,
+        language        TEXT,
+        overview        TEXT,
+        is_explicit     INTEGER NOT NULL DEFAULT 0 CHECK (is_explicit IN (0, 1)),
+        cover_image_key TEXT REFERENCES image_cache(cache_key) ON DELETE SET NULL,
+        last_fetched_at TEXT,
+        last_error      TEXT,
+        added_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    CREATE TABLE podcast_episode (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        podcast_id     INTEGER NOT NULL REFERENCES podcast(id) ON DELETE CASCADE,
+        guid           TEXT NOT NULL,
+        title          TEXT NOT NULL,
+        sort_title     TEXT NOT NULL,
+        overview       TEXT,
+        published_at   TEXT,
+        duration_ms    INTEGER,
+        enclosure_url  TEXT NOT NULL,
+        episode_number INTEGER,
+        is_explicit    INTEGER NOT NULL DEFAULT 0 CHECK (is_explicit IN (0, 1)),
+        added_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (podcast_id, guid)
+    );
+    CREATE TRIGGER podcast_cache_delete AFTER DELETE ON podcast BEGIN
+        DELETE FROM metadata_cache WHERE entity_kind = 'podcast' AND entity_id = old.id;
+    END;
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -347,7 +465,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 11);
+        assert_eq!(version(conn), 13);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -379,6 +497,8 @@ mod tests {
             "playlist_entry",
             "watchlist",
             "media_correction",
+            "track",
+            "podcast_episode",
         ] {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
                 r.get::<_, i64>(0)

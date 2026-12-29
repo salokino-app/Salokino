@@ -10,6 +10,9 @@ import { Artwork, seriesTiles, Tiles, type TileStatus } from './browse/Tiles';
 import { useBrowse } from './browse/useBrowse';
 import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
+import { MusicPage } from './music/MusicPage';
+import { MusicResults } from './music/MusicResults';
+import { PodcastsPage } from './podcasts/PodcastsPage';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
 import { MyList } from './lists/MyList';
@@ -406,21 +409,19 @@ function App({
                         onHeading={() => setPage('Series')}
                         onFocus={item => setPreviewId(item.id)}
                       />
-                      {(['Music', 'Podcasts', 'Extensions'] as const).map(
-                        name => (
-                          <h2 key={name}>
-                            <button
-                              data-nav-id={name + '-heading'}
-                              data-label={name + ' ›'}
-                              onClick={() => setPage(name)}
-                            >
-                              {name} ›
-                            </button>
-                          </h2>
-                        ),
-                      )}
                     </>
                   )}
+                  {(['Music', 'Podcasts', 'Extensions'] as const).map(name => (
+                    <h2 key={name}>
+                      <button
+                        data-nav-id={name + '-heading'}
+                        data-label={name + ' ›'}
+                        onClick={() => setPage(name)}
+                      >
+                        {name} ›
+                      </button>
+                    </h2>
+                  ))}
                 </>
               )}
               {library && (
@@ -468,7 +469,7 @@ function App({
                   >
                     <TextField
                       id="library-search"
-                      label="Search films and series"
+                      label="Search films, series and music"
                       kind="search"
                       defaultFocus
                       value={text}
@@ -494,13 +495,16 @@ function App({
                               onOpen={open}
                             />
                           )}
-                          {count === 0 && <p>No matches.</p>}
+                          {count === 0 && <p>No films or series found.</p>}
+                          <MusicResults text={text} revision={revision} />
                         </>
                       )}
                     </div>
                   </div>
                 </>
               )}
+              {page === 'Music' && <MusicPage revision={revision} />}
+              {page === 'Podcasts' && <PodcastsPage />}
               {page === 'My list' && (
                 <>
                   <h1>My list</h1>
@@ -511,7 +515,7 @@ function App({
                   />
                 </>
               )}
-              {!library && !['Home', 'Search', 'My list'].includes(page) && (
+              {!library && !['Home', 'Search', 'My list', 'Music', 'Podcasts'].includes(page) && (
                 <>
                   <h1>{page}</h1>
                   <p>Coming soon.</p>

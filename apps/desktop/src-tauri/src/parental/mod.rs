@@ -106,22 +106,16 @@ fn content_of(conn: &Connection, file: i64, kind: &str) -> rusqlite::Result<Cont
             .optional()?;
         return Ok(Content::Video(age.flatten()));
     }
-    // Explicit flags come with the music tables (#77); until then none is known.
-    let tagged: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = 'track')",
-        [],
-        |r| r.get(0),
-    )?;
-    let explicit = tagged
-        && conn
-            .query_row(
-                "SELECT t.is_explicit OR a.is_explicit FROM track t
-                 JOIN album a ON a.id = t.album_id WHERE t.file_id = ?1",
-                [file],
-                |r| r.get(0),
-            )
-            .optional()?
-            .unwrap_or(false);
+    // An audio file that is not indexed yet has no known flag.
+    let explicit = conn
+        .query_row(
+            "SELECT t.is_explicit OR a.is_explicit FROM track t
+             JOIN album a ON a.id = t.album_id WHERE t.file_id = ?1",
+            [file],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false);
     Ok(Content::Audio { explicit })
 }
 

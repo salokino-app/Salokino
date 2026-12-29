@@ -48,7 +48,7 @@ The second command builds the module and writes, in `extensions/examples/tally/d
 * `tally-1.0.0.zip`, the package;
 * `index.json`, the catalogue, with the SHA-256 of the ZIP.
 
-The ZIP has no timestamps, so the same sources and toolchain give the same digest. To check it, compare the `sha256` of `index.json` with `sha256sum` (Linux), `shasum -a 256` (macOS) or `Get-FileHash` (PowerShell).
+The ZIP has no timestamps, but the module can differ between machines and folders, so publish the ZIP and the `index.json` of the same build together. To check the digest, compare the `sha256` of `index.json` with `sha256sum` (Linux), `shasum -a 256` (macOS) or `Get-FileHash` (PowerShell).
 
 ## 2. Install and configure
 
@@ -62,7 +62,7 @@ On **Home**, the Tally tile shows the count. **Add to the tally** raises it by t
 
 ## 3. Publish an update
 
-An update is a new package with the same `id` and a higher `version`. This one adds a button that pauses playback, which needs a new permission.
+An update is a new package with the same `id` and a higher `version`. This one adds a button that pauses what is playing, for example music while you browse, which needs a new permission.
 
 In `extensions/examples/tally/manifest.json`:
 

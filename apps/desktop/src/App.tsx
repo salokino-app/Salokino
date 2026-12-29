@@ -8,6 +8,7 @@ import { Detail } from './browse/Detail';
 import { FilterBar, type Filters } from './browse/Filters';
 import { Artwork, seriesTiles, Tiles, type TileStatus } from './browse/Tiles';
 import { useBrowse } from './browse/useBrowse';
+import { Sources } from './browse/Sources';
 import { Widgets } from './browse/Widgets';
 import { onExtensionsChanged } from './api/extensions';
 import { useWatch } from './browse/useWatch';
@@ -56,6 +57,7 @@ function App({
     title: string;
     fromStart?: boolean;
     attached?: boolean;
+    source?: { extension: string; item: string };
   } | null>(null);
   const [notice, setNotice] = useState('');
   const watch = useWatch();
@@ -241,6 +243,7 @@ function App({
           title={playing.title}
           fromStart={playing.fromStart}
           attached={playing.attached}
+          source={playing.source}
           onBack={closePlayer}
         />
       </main>
@@ -418,21 +421,29 @@ function App({
                         onHeading={() => setPage('Series')}
                         onFocus={item => setPreviewId(item.id)}
                       />
-                      {(['Music', 'Podcasts', 'Extensions'] as const).map(
-                        name => (
-                          <h2 key={name}>
-                            <button
-                              data-nav-id={name + '-heading'}
-                              data-label={name + ' ›'}
-                              onClick={() => setPage(name)}
-                            >
-                              {name} ›
-                            </button>
-                          </h2>
-                        ),
-                      )}
+                      {(['Music', 'Podcasts'] as const).map(name => (
+                        <h2 key={name}>
+                          <button
+                            data-nav-id={name + '-heading'}
+                            data-label={name + ' ›'}
+                            onClick={() => setPage(name)}
+                          >
+                            {name} ›
+                          </button>
+                        </h2>
+                      ))}
                     </>
                   )}
+                  {/* Reachable with an empty library: sources bring their own titles. */}
+                  <h2>
+                    <button
+                      data-nav-id="Extensions-heading"
+                      data-label="Extensions ›"
+                      onClick={() => setPage('Extensions')}
+                    >
+                      Extensions ›
+                    </button>
+                  </h2>
                 </>
               )}
               {library && (
@@ -514,12 +525,29 @@ function App({
                   </div>
                 </>
               )}
-              {!library && page !== 'Home' && page !== 'Search' && (
+              {page === 'Extensions' && (
                 <>
-                  <h1>{page}</h1>
-                  <p>Coming soon.</p>
+                  <h1>Extensions</h1>
+                  <Sources
+                    onPlay={(extension, item) =>
+                      setPlaying({
+                        path: `extension:${extension}/${item.id}`,
+                        title: item.title,
+                        source: { extension, item: item.id },
+                      })
+                    }
+                  />
                 </>
               )}
+              {!library &&
+                page !== 'Home' &&
+                page !== 'Search' &&
+                page !== 'Extensions' && (
+                  <>
+                    <h1>{page}</h1>
+                    <p>Coming soon.</p>
+                  </>
+                )}
             </>
           )}
           <Announcer id={revision} message={announcement} />

@@ -158,6 +158,12 @@ impl Installed {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Widget {
     pub id: String,
     pub name: String,

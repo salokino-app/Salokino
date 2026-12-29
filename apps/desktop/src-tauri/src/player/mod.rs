@@ -10,7 +10,10 @@ mod tracks;
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
 };
 
@@ -25,6 +28,10 @@ use tracks::{LoadState, RawTrack, TrackKind, TrackStatus, Tracks};
 
 /// Event emitted when an observed playback property changes.
 pub const PLAYER_STATE_EVENT: &str = "player-state";
+
+/// Counts the loads and stops asked for, so that a slow one can tell that it
+/// has been overtaken.
+static LOAD_REQUESTS: AtomicU64 = AtomicU64::new(0);
 
 /// Holds the libmpv instance once it has been attached to the main window.
 #[derive(Default)]
@@ -336,6 +343,7 @@ pub fn detach(app: &AppHandle) {
 // library check is a single indexed lookup, cheap enough for that thread.
 #[tauri::command]
 pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Result<(), String> {
+    LOAD_REQUESTS.fetch_add(1, Ordering::SeqCst);
     let shared = Arc::clone(&app.state::<Player>().2);
     with_playback(&app, |p, l, m| {
         // A choice made in the previous video must not carry over.
@@ -343,6 +351,27 @@ pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Re
         let _ = m.set_property("sid", "auto");
         let previous = shared.lock().unwrap().replace_with(&path);
         let loaded = p.load(&app, l, m, &path, from_start.unwrap_or(false));
+        if loaded.is_err() {
+            *shared.lock().unwrap() = previous;
+        }
+        loaded
+    })
+}
+
+pub(crate) fn load_request() -> u64 {
+    LOAD_REQUESTS.load(Ordering::SeqCst)
+}
+
+/// Plays an address that a content source resolved and the extension host
+/// checked, recorded under `key`. A child profile is refused: the item is not
+/// in the library, so parental control cannot rate it.
+pub(crate) fn load_remote(app: &AppHandle, key: &str, url: &str) -> Result<(), String> {
+    let shared = Arc::clone(&app.state::<Player>().2);
+    with_playback(app, |p, l, m| {
+        let _ = m.set_property("aid", "auto");
+        let _ = m.set_property("sid", "auto");
+        let previous = shared.lock().unwrap().replace_with(url);
+        let loaded = p.start(app, l, m, key, url, false);
         if loaded.is_err() {
             *shared.lock().unwrap() = previous;
         }
@@ -553,6 +582,7 @@ fn current_tracks_checked(player: &State<Player>) -> Result<Tracks, String> {
 /// Stops playback and unloads the file.
 #[tauri::command]
 pub fn player_stop(app: AppHandle) -> Result<(), String> {
+    LOAD_REQUESTS.fetch_add(1, Ordering::SeqCst);
     with_playback(&app, |p, l, m| {
         p.finish(&app, l, m)?;
         m.command("stop", &[]).map_err(|e| e.to_string())?;

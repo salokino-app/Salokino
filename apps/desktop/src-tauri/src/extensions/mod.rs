@@ -17,8 +17,8 @@ use std::{
 };
 
 use media_core::extensions::{
-    Application, CallError, ErrorCode, Extension, Limits, Manifest, Permission, Runtime,
-    SystemClock,
+    Application, CallError, ErrorCode, Extension, Kind, Limits, Manifest, MediaLink, Permission,
+    Runtime, SourcePage, SystemClock,
     package::{self, CatalogEntry, Package, PackageError},
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -27,7 +27,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{library::Library, player::Current};
 use adapters::{AppPlayer, Playback, Player, Profiles};
-pub use view::{CatalogItem, Installed, Preview, Widget};
+pub use view::{CatalogItem, Installed, Preview, Source, Widget};
 
 /// Emitted when an extension is installed, changed or stopped; the payload is a
 /// sentence to announce, or empty.
@@ -566,6 +566,43 @@ impl Extensions {
             tile,
             error,
         })
+    }
+
+    /// The running content sources.
+    pub fn sources(&self) -> Result<Vec<Source>, String> {
+        let conn = self.conn()?;
+        Ok(rows(&conn)?
+            .into_iter()
+            .filter(|row| row.enabled)
+            .filter_map(|row| {
+                let (manifest, _) = self.read_installed(&row.install_path).ok()?;
+                (manifest.kind == Kind::ContentSource).then_some(Source {
+                    id: row.id,
+                    name: row.name,
+                })
+            })
+            .collect())
+    }
+
+    /// The items of a content source that the active profile may see.
+    pub fn source_list(
+        &self,
+        id: &str,
+        query: Option<&str>,
+        cursor: Option<&str>,
+    ) -> Result<SourcePage, String> {
+        let name = existing(&self.conn()?, id)?.name;
+        let outcome = self.0.runtime.source_list(id, query, cursor);
+        let stopped = self.account(id)?;
+        outcome.map_err(|error| stopped.unwrap_or_else(|| explain(&name, &error)))
+    }
+
+    /// The media of an item, checked for the active profile.
+    pub fn source_resolve(&self, id: &str, item: &str) -> Result<MediaLink, String> {
+        let name = existing(&self.conn()?, id)?.name;
+        let outcome = self.0.runtime.source_resolve(id, item);
+        let stopped = self.account(id)?;
+        outcome.map_err(|error| stopped.unwrap_or_else(|| explain(&name, &error)))
     }
 
     /// Downloads the picture of a tile, under the extension's grants.

@@ -1,13 +1,15 @@
 //! Commands of the manager, admin only, and of the home tiles.
 use std::path::PathBuf;
 
+use media_core::extensions::{Attribution, SourcePage};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Runtime, State};
 
-use super::{CHANGED_EVENT, CatalogItem, Extensions, Installed, Preview, Widget};
+use super::{CHANGED_EVENT, CatalogItem, Extensions, Installed, Preview, Source, Widget};
 use crate::{
     auth::{Auth, Permission},
     library::Library,
+    player,
 };
 
 /// Runs `work` off the main thread: it reads files, compiles and calls guests.
@@ -178,6 +180,59 @@ pub async fn extension_widget_action(
 ) -> Result<Widget, String> {
     require_profile(&library)?;
     run(&extensions, move |e| e.widget_action(&id, &action)).await
+}
+
+#[tauri::command]
+pub async fn extension_sources(
+    library: State<'_, Library>,
+    extensions: State<'_, Extensions>,
+) -> Result<Vec<Source>, String> {
+    require_profile(&library)?;
+    run(&extensions, |e| e.sources()).await
+}
+
+#[tauri::command]
+pub async fn extension_source_list(
+    library: State<'_, Library>,
+    extensions: State<'_, Extensions>,
+    id: String,
+    query: Option<String>,
+    cursor: Option<String>,
+) -> Result<SourcePage, String> {
+    require_profile(&library)?;
+    run(&extensions, move |e| {
+        e.source_list(&id, query.as_deref(), cursor.as_deref())
+    })
+    .await
+}
+
+/// Resolves an item and plays it. The interface never provides the address:
+/// only what the extension returned, after the host's checks, is opened.
+/// Returns the attribution to show.
+#[tauri::command]
+pub async fn extension_source_play(
+    app: AppHandle,
+    library: State<'_, Library>,
+    extensions: State<'_, Extensions>,
+    id: String,
+    item: String,
+) -> Result<Attribution, String> {
+    require_profile(&library)?;
+    let profile = library.active_profile();
+    let request = player::load_request();
+    let (source, wanted) = (id.clone(), item.clone());
+    let link = run(&extensions, move |e| e.source_resolve(&source, &wanted)).await?;
+    // The viewer may have stopped, started something else or left meanwhile.
+    if library.active_profile() != profile || player::load_request() != request {
+        return Ok(link.attribution);
+    }
+    player::load_remote(&app, &remote_key(&id, &item), &link.url)?;
+    Ok(link.attribution)
+}
+
+/// What an item of a source is called in progress and history.
+fn remote_key(id: &str, item: &str) -> String {
+    format!("extension:{id}/{item}")
 }
 
 #[tauri::command]

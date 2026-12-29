@@ -227,3 +227,14 @@
 .widgets img {
   max-width: 100%;
 }
+.source-items {
+  padding: 0;
+  list-style: none;
+}
+.source-items li {
+  max-width: 70ch;
+  margin-bottom: 1.5rem;
+}
+.source-items img {
+  max-width: 12em;
+}

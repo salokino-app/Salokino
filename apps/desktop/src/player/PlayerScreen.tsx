@@ -19,6 +19,7 @@ import {
   type PlayerState,
   type Tracks,
 } from '../api/player';
+import { extensionSourcePlay } from '../api/extensions';
 import { formatTime, titleFromPath } from './format';
 import { LONG_SEEK, SHORT_SEEK, playerAction } from './keys';
 import { applyAction, describeChange, type SubtitleAction } from './subtitles';
@@ -44,12 +45,15 @@ export function PlayerScreen({
   title,
   fromStart = false,
   attached = false,
+  source,
   onBack,
 }: {
   path: string;
   title: string;
   fromStart?: boolean;
   attached?: boolean;
+  /** An item of a content source, resolved and loaded by Rust. */
+  source?: { extension: string; item: string };
   onBack: (message?: string) => void;
 }) {
   const [currentTitle, setCurrentTitle] = useState(title);
@@ -91,18 +95,21 @@ export function PlayerScreen({
     let stopped = false;
     // The next episode already announced: countdown updates repeat it.
     let upNext: string | undefined;
+    // The key of a source item is not a name to show.
+    const shownTitle = (value: string) =>
+      value.startsWith('extension:') ? title : titleFromPath(value);
     const apply = (state: PlayerState) => {
       switch (state.name) {
         case 'playing-item':
           started = false;
           setError('');
-          setCurrentTitle(titleFromPath(state.value));
+          setCurrentTitle(shownTitle(state.value));
           setNext(null);
           upNext = undefined;
           setPosition(0);
           setDuration(0);
           position$.current = duration$.current = 0;
-          announce(`Playing ${titleFromPath(state.value)}`);
+          announce(`Playing ${shownTitle(state.value)}`);
           section.current?.focus();
           break;
         case 'up-next':
@@ -168,7 +175,13 @@ export function PlayerScreen({
           started = true;
           return;
         }
-        if (fromStart) await playerLoad(path, true);
+        if (source) {
+          const credit = await extensionSourcePlay(
+            source.extension,
+            source.item,
+          );
+          announce(credit.text);
+        } else if (fromStart) await playerLoad(path, true);
         else await playerLoad(path);
         if (!cancelled) announce(`Playing ${title}`);
       })
@@ -180,7 +193,7 @@ export function PlayerScreen({
       unlisten.then(stop => stop());
       if (!stopped && !attached) void playerStop().catch(() => {});
     };
-  }, [path, title, announce, fromStart, attached, onBack]);
+  }, [path, title, announce, fromStart, attached, source, onBack]);
 
   // The list button that opened the player is gone: without this, focus falls
   // back to the page and screen readers lose their place.

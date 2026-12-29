@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* An Internet Archive extension offers a short list of openly licensed films to browse and play under Extensions, once an admin installs it from its catalogue ([#90](https://github.com/salokino-app/salokino/issues/90)).
 * Admins can install extensions from a package file or a catalogue folder under Settings, accept their permissions, configure, update, disable and uninstall them without restarting; extension tiles appear on the home screen ([#89](https://github.com/salokino-app/salokino/issues/89)).
 * An admin can turn a viewer into a kids profile under Settings, with an age level and a parental PIN. Titles above the level and unrated titles are hidden and cannot be played, and leaving the profile needs the parental PIN ([#75](https://github.com/salokino-app/Salokino/issues/75)).
 * Admins can change the installation default theme, used by profiles without their own choice ([#86](https://github.com/salokino-app/salokino/issues/86)).

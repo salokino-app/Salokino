@@ -45,8 +45,22 @@ impl Playback {
             return Err("This file or its source is unavailable.".into());
         }
         lib.ensure_playable(path)?;
+        self.start(app, lib, mpv, path, path, from_start)
+    }
+
+    /// Plays `media`, kept in progress and history under `key`. The caller has
+    /// checked that `media` may be opened.
+    pub fn start(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        key: &str,
+        media: &str,
+        from_start: bool,
+    ) -> Result<(), String> {
         self.finish(app, lib, mpv)?;
-        let mut session = Session::begin(lib, path, from_start)?;
+        let mut session = Session::begin(lib, key, from_start)?;
         // start is a time in seconds, applied on opening the file, before decoding.
         let start = format!("{:.3}", session.position as f64 / 1000.);
         // The profile's subtitle style, and no offset left from another file.
@@ -63,7 +77,7 @@ impl Playback {
         }
         if let Err(e) = mpv
             .set_property("start", start.as_str())
-            .and_then(|_| mpv.command("loadfile", &[path, "replace"]))
+            .and_then(|_| mpv.command("loadfile", &[media, "replace"]))
         {
             session.save(lib, true)?;
             return Err(e.to_string());
@@ -73,7 +87,7 @@ impl Playback {
         self.last_save = Some(Instant::now());
         self.offered = false;
         self.end_message = None;
-        self.publish(app, PlayerState::PlayingItem(path.into()));
+        self.publish(app, PlayerState::PlayingItem(key.into()));
         mpv.set_property("pause", false).map_err(|e| e.to_string())
     }
 

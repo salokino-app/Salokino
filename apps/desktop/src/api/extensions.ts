@@ -89,3 +89,29 @@ export const onExtensionsChanged = (changed: (message: string) => void) =>
   listen<string>('extensions-changed', event => changed(event.payload));
 export const onWidgetsChanged = (changed: () => void) =>
   listen('extension-widgets', changed);
+
+export interface Source {
+  id: string;
+  name: string;
+}
+
+export interface SourceItem {
+  id: string;
+  title: string;
+  year: number | null;
+  description: string | null;
+  artwork_url: string | null;
+}
+
+export const extensionSources = () => invoke<Source[]>('extension_sources');
+export const extensionSourceList = (id: string) =>
+  invoke<{ items: SourceItem[]; next: string | null }>(
+    'extension_source_list',
+    { id },
+  );
+/** Resolves and plays an item; returns the attribution to show. */
+export const extensionSourcePlay = (id: string, item: string) =>
+  invoke<{ text: string; url: string | null }>('extension_source_play', {
+    id,
+    item,
+  });

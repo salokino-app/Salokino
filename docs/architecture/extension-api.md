@@ -232,4 +232,12 @@ Rename the `.wasm` file from `target/wasm32-unknown-unknown/release/` to the man
 | TVmaze | `network:api.tvmaze.com`, `network:static.tvmaze.com` | `metadata.series`, `http.get` |
 | Sleep timer | `playback.control`, `ui.home-widget` | `widget.render`, `widget.action`, `timer.*`, `timer.fired`, `playback.stop` |
 
+The sources are in [`extensions/`](../../extensions/). `pnpm extensions:package` builds them and writes a catalogue to `extensions/dist/`, which an admin opens from the manager.
+
+A content source is browsed under **Extensions**. Playing an item resolves it in Rust and records progress under `extension:<id>/<item>`; the interface never supplies an address. Child profiles cannot play source items: they are not in the library, and unrated items are restricted.
+
+### Internet Archive
+
+The extension offers only the items listed in [its source](../../extensions/internet-archive/src/lib.rs), each with the licence evidence recorded in the [demo library manifest](../../scripts/demo-library/manifest.json) ([PD-006](../project_decision/006-demo-library.md), proposed): *Tears of Steel* and *Caminandes: Llama Drama*, both CC BY 3.0. The automated tests use synthetic answers modelled on the public API. Still to do by a person, on a machine that reaches archive.org: check each item page and file name and its licence, confirm the redirect destinations, and run the installed package on the TV.
+
 The Internet Archive serves files by redirecting to numbered servers below `archive.org`, which cannot be listed in advance. Its extension needs the subdomain grant for that reason; confirm the current redirect destinations against the live service when building it.

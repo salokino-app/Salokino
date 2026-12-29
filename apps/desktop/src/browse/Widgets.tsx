@@ -36,7 +36,15 @@ function Countdown({ ms }: { ms: number }) {
 }
 
 /** A picture of a tile, downloaded by Rust under the extension's grants. */
-function Picture({ id, url, alt }: { id: string; url: string; alt: string }) {
+export function Picture({
+  id,
+  url,
+  alt,
+}: {
+  id: string;
+  url: string;
+  alt: string;
+}) {
   const [source, setSource] = useState('');
   useEffect(() => {
     let object = '';

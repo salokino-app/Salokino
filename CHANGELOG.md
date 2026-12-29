@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* An admin can correct a title from its page: search TMDB and choose the right match, or type the title, year, summary and age rating. Corrections are kept across restarts, rescans and metadata refreshes, and each page says where its information comes from ([#60](https://github.com/salokino-app/Salokino/issues/60)).
 * Films and series can be saved to a watchlist from their page and found under My list, separately for each profile ([#103](https://github.com/salokino-app/Salokino/issues/103)).
 * Each profile keeps favourites and playlists under My list, added from a film or series page; playlist entries can be reordered, renamed lists and removed entries stay after restart, and entries that are unreachable or restricted are marked and cannot be started ([#76](https://github.com/salokino-app/Salokino/issues/76)).
 * An admin can turn a viewer into a kids profile under Settings, with an age level and a parental PIN. Titles above the level and unrated titles are hidden and cannot be played, and leaving the profile needs the parental PIN ([#75](https://github.com/salokino-app/Salokino/issues/75)).

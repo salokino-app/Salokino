@@ -535,6 +535,16 @@ There is one versioning mechanism: `PRAGMA user_version`. The library and users 
 - FTS5 is rebuilt in the same transaction whenever `library_search_document` changes shape, its tokenizer changes or a migration backfills it. The external-content table is recreated if its column list changes.
 - Migrations never depend on an offline source or provider. They only transform local SQLite data; cached metadata and artwork are preserved across a migration unless the migration explicitly replaces their tables.
 
+## Implemented corrections (#60)
+
+This works on the provisional schema (`media_file`, `media_metadata`), not yet on the tables above.
+
+- From a title's page, an admin (who types the PIN) searches TMDB films or series, chooses a result (with the season and episode for a series), or types the title, year, summary and age level. Typed values need no TMDB key.
+- Schema version 11 adds `media_correction`: a file with a row there is skipped by recognition, so the values in `media_metadata` survive restarts, rescans and refreshes. It records that the match was chosen and which fields were typed. Choosing another match drops typed values. `tmdb_id` 0 marks information typed for a file with no match.
+- A title's page shows where its information comes from. "Remove the correction" recognises the file again from its name.
+- Corrections are per file: there is no series-wide override yet, and the order of the next episode still follows file names.
+- Demo: with `TMDB_API_KEY` set, add a folder holding `Big.Buck.Bunny.2008.1080p.mp4` (unrecognised: search and choose), `VID_20240101_123456.mp4` (no result: type a title), then rescan and check that both corrections remain.
+
 ## Open points
 
 - Download-job schema: how a job links to a profile, local copies, status, byte counts and cleanup are still open ([Offline downloads](offline-downloads.md), [#81](https://github.com/salokino-app/Salokino/issues/81)). The library model covers files on configured sources; the download model will manage local copies and the links from those copies to library items.

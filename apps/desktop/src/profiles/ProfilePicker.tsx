@@ -1,9 +1,23 @@
 import { useState } from 'react';
 import { Announcer } from '../Announcer';
+import { authRecover } from '../api/auth';
+import {
+  profileCreate,
+  profileSelect,
+  type Profile,
+  type Profiles,
+} from '../api/profiles';
 import { errorMessage } from '../api/secrets';
-import { profileCreate, profileSelect, type Profiles } from '../api/profiles';
 import { TextField } from '../input/TextField';
 import { NavScreen } from '../nav/NavScreen';
+import { FormDialog } from '../settings/FormDialog';
+import { NEW_PIN, sameTwice } from '../settings/pinFields';
+import { RecoveryCode } from '../settings/RecoveryCode';
+
+type Dialog =
+  | { type: 'pin' | 'recover'; profile: Profile }
+  | { type: 'code'; code: string; id: number; pin: string }
+  | null;
 
 /**
  * "Who's watching?" (ADR-017). With no profile yet, it creates the first one,
@@ -20,9 +34,14 @@ export function ProfilePicker({
   onBack?: () => void;
 }) {
   const [name, setName] = useState('');
+  const [pin, setPin] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [dialog, setDialog] = useState<Dialog>(null);
   const [error, setError] = useState({ attempt: 0, message: '' });
   const profiles = data.profiles.filter(profile => !profile.isDisabled);
-  const first = data.profiles.length === 0;
+  // Stays on the creation form while its recovery code is shown.
+  const first =
+    data.profiles.length === 0 || (dialog?.type === 'code' && name !== '');
   const focused = data.activeId ?? data.lastActiveId ?? profiles[0]?.id;
 
   const fail = (reason: unknown) =>
@@ -30,12 +49,29 @@ export function ProfilePicker({
       attempt: previous.attempt + 1,
       message: errorMessage(reason),
     }));
-  const select = (id: number) =>
-    void profileSelect(id).then(onSelected).catch(fail);
-  const create = () =>
-    void profileCreate(name, 'admin')
-      .then(profile => select(profile.id))
+  const select = (id: number, entry: string | null = null) =>
+    profileSelect(id, entry).then(onSelected);
+  const open = (profile: Profile) => {
+    if (profile.hasPin && profile.id !== data.activeId)
+      setDialog({ type: 'pin', profile });
+    else void select(profile.id).catch(fail);
+  };
+  const create = () => {
+    if (pin !== repeat) return fail('The two PINs differ.');
+    void profileCreate(name, 'admin', pin)
+      .then(({ profile, recoveryCode }) =>
+        setDialog({
+          type: 'code',
+          code: recoveryCode ?? '',
+          id: profile.id,
+          pin,
+        }),
+      )
       .catch(fail);
+  };
+  /** Closes `shown` without closing a dialog that already replaced it. */
+  const close = (shown: Dialog) => () =>
+    setDialog(current => (current === shown ? null : current));
 
   return (
     <main className="profiles" role="application" aria-label="Media centre">
@@ -51,6 +87,18 @@ export function ProfilePicker({
               value={name}
               onChange={setName}
               defaultFocus
+            />
+            <TextField
+              label="Admin PIN (4 digits)"
+              kind="pin"
+              value={pin}
+              onChange={setPin}
+            />
+            <TextField
+              label="Repeat the PIN"
+              kind="pin"
+              value={repeat}
+              onChange={setRepeat}
               attempt={error.attempt}
               error={error.message}
             />
@@ -69,13 +117,17 @@ export function ProfilePicker({
                   className="profiles__tile"
                   data-nav-id={'profile-' + profile.id}
                   data-nav-default={profile.id === focused ? '' : undefined}
-                  onClick={() => select(profile.id)}
+                  onClick={() => open(profile)}
                 >
                   <span aria-hidden="true" className="profiles__avatar">
                     {Array.from(profile.name)[0].toUpperCase()}
                   </span>
                   <span>{profile.name}</span>
-                  {profile.id === data.activeId && <small>in use</small>}
+                  {profile.id === data.activeId ? (
+                    <small>in use</small>
+                  ) : (
+                    profile.hasPin && <small>PIN</small>
+                  )}
                 </button>
               ))}
             </div>
@@ -88,6 +140,54 @@ export function ProfilePicker({
               />
             )}
           </>
+        )}
+        {dialog?.type === 'pin' && (
+          <FormDialog
+            key="pin"
+            title={`Enter ${dialog.profile.name}'s PIN`}
+            fields={[{ label: 'PIN', kind: 'pin' }]}
+            submitLabel="Open"
+            onClose={close(dialog)}
+            onSubmit={([entry]) => select(dialog.profile.id, entry)}
+            extra={
+              dialog.profile.role === 'admin'
+                ? {
+                    label: 'Forgot the PIN?',
+                    onClick: () =>
+                      setDialog({ type: 'recover', profile: dialog.profile }),
+                  }
+                : undefined
+            }
+          />
+        )}
+        {dialog?.type === 'recover' && (
+          <FormDialog
+            key="recover"
+            title={`New PIN for ${dialog.profile.name}`}
+            fields={[{ label: 'Recovery code' }, ...NEW_PIN]}
+            submitLabel="Set PIN"
+            onClose={close(dialog)}
+            onSubmit={async ([code, next, again]) => {
+              const entry = sameTwice(next, again);
+              const fresh = await authRecover(dialog.profile.id, code, entry);
+              setDialog({
+                type: 'code',
+                code: fresh,
+                id: dialog.profile.id,
+                pin: entry,
+              });
+            }}
+          />
+        )}
+        {dialog?.type === 'code' && (
+          <RecoveryCode
+            key="code"
+            code={dialog.code}
+            onClose={() => {
+              setDialog(null);
+              void select(dialog.id, dialog.pin).catch(fail);
+            }}
+          />
         )}
       </NavScreen>
     </main>

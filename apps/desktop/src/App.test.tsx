@@ -143,7 +143,7 @@ it('opens Sources from an empty Home and restores the opener on Back', async () 
     await screen.findByRole('heading', { name: 'Your library is empty' }),
   ).toBeVisible();
   activate(button('Settings'));
-  expect(screen.getByRole('heading', { name: 'Sources' })).toHaveFocus();
+  expect(screen.getByRole('heading', { name: 'Settings' })).toHaveFocus();
   back();
   expect(button('Settings')).toHaveFocus();
 });

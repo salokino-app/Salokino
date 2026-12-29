@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { authRecover } from '../api/auth';
 import * as api from '../api/profiles';
 import type { Profile, Profiles } from '../api/profiles';
 import { forgetFocus } from '../nav/focus';
@@ -15,9 +16,9 @@ vi.mock('../api/profiles', () => ({
     data = { ...data, activeId: id };
   }),
   profileCreate: vi.fn(async (name: string) => {
-    const created = person(1, name);
-    data = { ...data, profiles: [created] };
-    return created;
+    const profile = { ...person(1, name), hasPin: true };
+    data = { ...data, profiles: [profile] };
+    return { profile, recoveryCode: 'ABCD-EFGH' };
   }),
   onProfileChanged: vi.fn(async (refresh: () => void) => {
     changed = refresh;
@@ -25,6 +26,9 @@ vi.mock('../api/profiles', () => ({
   }),
 }));
 let mounts = 0;
+vi.mock('../api/auth', () => ({
+  authRecover: vi.fn(async () => 'NEW-CODE'),
+}));
 vi.mock('../App', async () => {
   const { useState } = await import('react');
   return {
@@ -42,10 +46,28 @@ vi.mock('../App', async () => {
 });
 
 function person(id: number, name: string): Profile {
-  return { id, name, role: 'viewer', kind: 'adult', isDisabled: false };
+  return {
+    id,
+    name,
+    role: 'viewer',
+    kind: 'adult',
+    isDisabled: false,
+    hasPin: false,
+  };
 }
 
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const press = (name: string) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
   vi.clearAllMocks();
   forgetFocus();
   mounts = 0;
@@ -87,9 +109,42 @@ it('creates the first profile and selects it', async () => {
   fireEvent.change(await screen.findByLabelText('Profile name'), {
     target: { value: 'Alex' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Create profile' }));
+  type('Admin PIN (4 digits)', '1234');
+  type('Repeat the PIN', '1234');
+  press('Create profile');
+  expect(await screen.findByText(/ABCD-EFGH/)).toBeInTheDocument();
+  expect(api.profileCreate).toHaveBeenCalledWith('Alex', 'admin', '1234');
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'I wrote it down' }),
+  );
   expect(await screen.findByText('Library of Alex 1')).toBeVisible();
-  expect(api.profileSelect).toHaveBeenCalledWith(1);
+  expect(api.profileSelect).toHaveBeenCalledTimes(1);
+  expect(api.profileSelect).toHaveBeenCalledWith(1, '1234');
+});
+
+it('asks the PIN of a locked profile and recovers a forgotten one', async () => {
+  data.profiles = [{ ...person(1, 'Alex'), role: 'admin', hasPin: true }];
+  vi.mocked(api.profileSelect).mockRejectedValueOnce({
+    code: 'pin_incorrect',
+    message: 'Wrong PIN or code.',
+  });
+  render(<Root />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Alex PIN' }));
+  type('PIN', '0000');
+  press('Open');
+  expect(await screen.findByText('Wrong PIN or code.')).toBeInTheDocument();
+
+  press('Forgot the PIN?');
+  type('Recovery code', 'ABCD');
+  type('New PIN (4 digits)', '5678');
+  type('Repeat the PIN', '5678');
+  press('Set PIN');
+  expect(await screen.findByText(/NEW-CODE/)).toBeInTheDocument();
+  expect(authRecover).toHaveBeenCalledWith(1, 'ABCD', '5678');
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'I wrote it down' }),
+  );
+  expect(await screen.findByText('Library of Alex 1')).toBeVisible();
 });
 
 it('reports a refused switch and stays on the picker', async () => {

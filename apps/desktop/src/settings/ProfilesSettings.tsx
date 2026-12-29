@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Announcer } from '../Announcer';
+import { authSetPin } from '../api/auth';
 import {
   profileCreate,
   profileDelete,
@@ -10,10 +11,11 @@ import {
 } from '../api/profiles';
 import { errorMessage } from '../api/secrets';
 import { FormDialog } from './FormDialog';
+import { NEW_PIN, sameTwice } from './pinFields';
 
 type Dialog =
   | { type: 'add' }
-  | { type: 'rename' | 'delete'; profile: Profile }
+  | { type: 'rename' | 'delete' | 'pin'; profile: Profile }
   | null;
 
 /** Accounts of this installation: names, roles, disabling and deletion. */
@@ -92,6 +94,16 @@ export function ProfilesSettings() {
             >
               {profile.isDisabled ? 'Enable' : 'Disable'}
             </button>
+            {/* Your own PIN is above: it asks for the current one. */}
+            {profile.id !== data.activeId && (
+              <button
+                type="button"
+                aria-label={`Set the PIN of ${profile.name}`}
+                onClick={() => setDialog({ type: 'pin', profile })}
+              >
+                Set PIN
+              </button>
+            )}
             <button
               type="button"
               aria-label={`Delete ${profile.name}`}
@@ -127,6 +139,18 @@ export function ProfilesSettings() {
             const { id, role, isDisabled } = dialog.profile;
             await profileUpdate(id, name, role, isDisabled);
             done('Profile renamed.')();
+          }}
+        />
+      )}
+      {dialog?.type === 'pin' && (
+        <FormDialog
+          title={`New PIN for ${dialog.profile.name}`}
+          fields={NEW_PIN}
+          submitLabel="Save"
+          onClose={close}
+          onSubmit={async ([pin, repeat]) => {
+            await authSetPin(dialog.profile.id, sameTwice(pin, repeat));
+            done(`PIN of ${dialog.profile.name} saved.`)();
           }}
         />
       )}

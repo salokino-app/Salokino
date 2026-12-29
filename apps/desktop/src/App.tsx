@@ -14,7 +14,8 @@ import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
-import { SourcesSettings } from './settings/SourcesSettings';
+import { SettingsScreen } from './settings/SettingsScreen';
+import type { Profile } from './api/profiles';
 import './browse/browse.css';
 
 const tabs = [
@@ -39,7 +40,7 @@ function App({
   profile,
   onSwitchProfile,
 }: {
-  profile?: { name: string };
+  profile?: Profile;
   onSwitchProfile?: () => void;
 }) {
   const [page, setPage] = useState<Page>('Home');
@@ -285,7 +286,7 @@ function App({
           onBack={closeSettings}
           className="browse"
         >
-          <SourcesSettings onBack={closeSettings} />
+          <SettingsScreen profile={profile} onBack={closeSettings} />
         </NavScreen>
       ) : (
         <NavScreen
@@ -336,7 +337,8 @@ function App({
                         </>
                       ) : (
                         catalog &&
-                        !catalog.error && (
+                        !catalog.error &&
+                        profile?.role !== 'viewer' && (
                           <button
                             data-nav-id="add-source"
                             onClick={() => setSettings(true)}

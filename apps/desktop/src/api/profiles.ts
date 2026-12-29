@@ -9,6 +9,8 @@ export interface Profile {
   role: Role;
   kind: 'adult' | 'child';
   isDisabled: boolean;
+  /** Opening the profile asks for a PIN. */
+  hasPin: boolean;
 }
 
 export interface Profiles {
@@ -20,10 +22,19 @@ export interface Profiles {
 }
 
 export const profileList = () => invoke<Profiles>('profile_list');
-export const profileSelect = (id: number) =>
-  invoke<void>('profile_select', { id });
-export const profileCreate = (name: string, role: Role) =>
-  invoke<Profile>('profile_create', { name, role });
+export const profileSelect = (id: number, pin: string | null = null) =>
+  invoke<void>('profile_select', { id, pin });
+/** An admin needs a PIN and gets a recovery code, returned only here. */
+export const profileCreate = (
+  name: string,
+  role: Role,
+  pin: string | null = null,
+) =>
+  invoke<{ profile: Profile; recoveryCode: string | null }>('profile_create', {
+    name,
+    role,
+    pin,
+  });
 export const profileUpdate = (
   id: number,
   name: string,

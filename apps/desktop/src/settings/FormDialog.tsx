@@ -20,6 +20,7 @@ export function FormDialog({
   submitLabel,
   onSubmit,
   onClose,
+  extra,
 }: {
   title: string;
   description?: string;
@@ -27,6 +28,8 @@ export function FormDialog({
   submitLabel: string;
   onSubmit: (values: string[]) => Promise<unknown>;
   onClose: () => void;
+  /** Another way out, shown beside Cancel. */
+  extra?: { label: string; onClick: () => void };
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { show, close } = useModalDialog(dialog);
@@ -34,11 +37,21 @@ export function FormDialog({
   const [error, setError] = useState({ attempt: 0, message: '' });
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => show(), [show]);
+  // Showing an open dialog again would forget which element opened it.
+  useEffect(() => {
+    if (!dialog.current?.open) show();
+  }, [show]);
 
+  // Both `finish` and the close event of the dialog report the closing.
+  const closed = useRef(false);
+  const report = () => {
+    if (closed.current) return;
+    closed.current = true;
+    onClose();
+  };
   const finish = () => {
     close();
-    onClose();
+    report();
   };
   const submit = () => {
     if (busy) return;
@@ -59,7 +72,7 @@ export function FormDialog({
       ref={dialog}
       className="a11y__dialog"
       aria-label={title}
-      onClose={onClose}
+      onClose={report}
     >
       <h2>{title}</h2>
       {description && <p>{description}</p>}
@@ -88,6 +101,17 @@ export function FormDialog({
         <button type="button" onClick={finish}>
           Cancel
         </button>
+        {extra && (
+          <button
+            type="button"
+            onClick={() => {
+              finish();
+              extra.onClick();
+            }}
+          >
+            {extra.label}
+          </button>
+        )}
         <button type="button" aria-busy={busy} onClick={submit}>
           {submitLabel}
         </button>

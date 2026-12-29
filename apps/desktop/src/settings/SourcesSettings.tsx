@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Announcer } from '../Announcer';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
@@ -16,9 +10,6 @@ import {
   type ScanEvent,
   type Source,
 } from '../api/library';
-import { AutoplaySetting } from './AutoplaySetting';
-import { CredentialStorage } from './CredentialStorage';
-import { ProfilesSettings } from './ProfilesSettings';
 import { SourceCredential } from './SourceCredential';
 
 /** One line summarising a scan event, shown and announced to screen readers. */
@@ -35,16 +26,12 @@ export function describeScan(event: ScanEvent, name: string): string {
   return `${name}: scanning, ${event.scanned} files found`;
 }
 
-export function SourcesSettings({ onBack }: { onBack: () => void }) {
+export function SourcesSettings() {
   const [sources, setSources] = useState<Source[]>([]);
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
   const [error, setError] = useState('');
   const [scans, setScans] = useState<Record<number, ScanEvent>>({});
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  // The screen replaced the one holding the focus: announce it by focusing its title.
-  useEffect(() => heading.current?.focus(), []);
 
   const refresh = useCallback(() => {
     librarySources()
@@ -100,14 +87,8 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
     action.then(refresh).catch((reason: unknown) => setError(String(reason)));
 
   return (
-    <section className="settings" aria-label="Sources settings">
-      <h2 ref={heading} tabIndex={-1}>
-        Sources
-      </h2>
-      <button type="button" onClick={onBack}>
-        Back
-      </button>
-      <AutoplaySetting />
+    <section aria-label="Sources settings">
+      <h3>Sources</h3>
       <form className="settings__form" onSubmit={add}>
         <label>
           Name
@@ -184,11 +165,6 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
       <p>
         Removing a source only removes it from the library; the files stay on
         the disk.
-      </p>
-      <ProfilesSettings />
-      <CredentialStorage />
-      <p>
-        This product uses the TMDB API but is not endorsed or certified by TMDB.
       </p>
     </section>
   );

@@ -14,7 +14,7 @@ function luminance(hex) {
 }
 
 function ratio(a, b) {
-  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  const [low, high] = [luminance(a), luminance(b)].toSorted((x, y) => x - y);
   return (high + 0.05) / (low + 0.05);
 }
 

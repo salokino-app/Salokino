@@ -34,6 +34,7 @@ use super::{
     error::{ApiError, Body, json_body},
     identity::Identity,
     pairing::{self, PairError, Pairing},
+    share,
 };
 use crate::{auth::Auth, library::Library};
 
@@ -43,6 +44,8 @@ pub const PORT: u16 = 8443;
 const EVENT_BUFFER: usize = 64;
 const MAX_BODY: usize = 16 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// A song takes longer to arrive; silence in it is timed on its own.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const SOCKETS_PER_DEVICE: usize = 4;
 /// Pairing and unauthenticated requests one address may make per minute.
 const UNAUTHENTICATED_PER_MINUTE: u32 = 20;
@@ -131,6 +134,10 @@ pub struct Api {
     pub pairing: Arc<Pairing>,
     pub hub: Hub,
     pub heartbeat: Heartbeat,
+    /// Which addresses a shared link may lead to.
+    pub link_policy: fn(IpAddr) -> bool,
+    /// Held while a song is received: one at a time bounds the disk use.
+    pub upload: Arc<tokio::sync::Mutex<()>>,
     /// Called after a phone paired, so the TV can refresh its list.
     pub paired: Arc<dyn Fn() + Send + Sync>,
     requests: Arc<Mutex<HashMap<IpAddr, (Instant, u32)>>>,
@@ -151,6 +158,8 @@ impl Api {
             pairing: Arc::default(),
             hub: Hub::default(),
             heartbeat: Heartbeat::default(),
+            link_policy: share::public_or_local,
+            upload: Arc::default(),
             paired: Arc::new(|| {}),
             requests: Arc::default(),
             sockets: Arc::default(),
@@ -212,6 +221,11 @@ async fn guard(
     mut request: Request,
     next: Next,
 ) -> Response {
+    let limit = if request.uri().path() == "/api/v1/share/song" {
+        UPLOAD_TIMEOUT
+    } else {
+        REQUEST_TIMEOUT
+    };
     let work = async {
         if request.uri().path() == "/api/v1/pair" {
             api.limit(address.ip())?;
@@ -228,7 +242,7 @@ async fn guard(
         }
         Ok::<_, ApiError>(next.run(request).await)
     };
-    match time::timeout(REQUEST_TIMEOUT, work).await {
+    match time::timeout(limit, work).await {
         Ok(Ok(response)) => response,
         Ok(Err(error)) => error.into_response(),
         Err(_) => ApiError::new(

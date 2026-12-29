@@ -194,7 +194,8 @@ impl Playback {
         }
         // Music never draws over the interface, even with embedded artwork.
         mpv.set_property("vid", "no").map_err(|e| e.to_string())?;
-        mpv.set_property("start", "none")
+        mpv.set_property("demuxer-lavf-o", "")
+            .and_then(|_| mpv.set_property("start", "none"))
             .and_then(|_| mpv.command("loadfile", &[&item.location, "replace"]))
             .map_err(|e| e.to_string())?;
         self.expect_queue_file();
@@ -270,6 +271,10 @@ impl Playback {
         lib: &Library,
         mpv: &Mpv,
     ) -> Result<(), String> {
+        if self.shared().is_some() {
+            let error = PlayerState::Error("The shared media could not be played.".into());
+            return self.end_shared(app, mpv, error);
+        }
         if self.queue.discard_current().is_some() {
             self.notify_skipped(app, 1);
         }

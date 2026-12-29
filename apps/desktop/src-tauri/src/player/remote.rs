@@ -21,7 +21,10 @@ use super::{
     queue::{EditError, Entry, MediaKind},
     stop_playback, with_playback,
 };
-use crate::remote::control::{Key, Loaded, Playback, Transport, Tv};
+use crate::remote::{
+    control::{Key, Loaded, Media, Playback, Transport, Tv},
+    share::Shared,
+};
 
 /// Event asking the interface to act on a key of the phone.
 const REMOTE_KEY_EVENT: &str = "remote-key";
@@ -97,6 +100,18 @@ impl Tv for RemotePlayer {
                         Loaded::Video(path.to_owned()),
                         Some(library.remote_media(path)),
                     )
+                })
+                .or_else(|| {
+                    let shared = session.shared()?;
+                    Some((
+                        Loaded::Shared,
+                        Some(Media {
+                            origin: shared.origin.as_str(),
+                            media_kind: None,
+                            media_id: None,
+                            title: shared.title.clone(),
+                        }),
+                    ))
                 })
                 .or_else(|| {
                     let entry = session.queue.current()?;
@@ -185,6 +200,12 @@ impl Tv for RemotePlayer {
 
     fn play_now(&self, kind: MediaKind, id: i64) -> Result<(), String> {
         music::play_now(&self.app, kind, id)
+    }
+
+    fn play_shared(&self, shared: Shared) -> Result<(), String> {
+        with_playback(&self.app, |p, library, mpv| {
+            p.play_shared(&self.app, library, mpv, shared)
+        })
     }
 
     fn press(&self, key: Key) -> bool {

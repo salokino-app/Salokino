@@ -78,6 +78,18 @@ impl Library {
         }
     }
 
+    /// Where songs sent by a phone are kept for a while.
+    pub(crate) fn received_dir(&self) -> PathBuf {
+        self.db_path.with_file_name("received")
+    }
+
+    /// Whether `profile` may play what has no rating.
+    pub(crate) fn allows_unrated(&self, profile: i64) -> bool {
+        self.open().is_ok_and(|conn| {
+            Access::load(&conn, profile).is_ok_and(|a| a.allows(Content::Video(None)))
+        })
+    }
+
     /// Records that titles or lists changed.
     pub(crate) fn changed(&self) {
         self.revision.fetch_add(1, Ordering::Relaxed);

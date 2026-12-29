@@ -17,7 +17,7 @@ tauri-build = { version = "2", features = [] }
 regex = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2"
-tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "net", "rt", "sync", "time"] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -37,7 +37,7 @@ zeroize = { version = "1", features = ["serde"] }
 lofty = "0.26.0"
 rss = { version = "2.1.2", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["std"] }
-axum = { version = "0.8", features = ["ws"] }
+axum = { version = "0.8", features = ["multipart", "ws"] }
 axum-server = { version = "0.8", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "crypto"] }

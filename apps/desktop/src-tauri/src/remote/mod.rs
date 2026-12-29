@@ -9,6 +9,7 @@ mod error;
 pub mod identity;
 pub mod pairing;
 pub mod server;
+pub mod share;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -57,6 +58,8 @@ fn run(app: &AppHandle, api: &Api) -> Result<Running, String> {
     let listener = server::listen(server::PORT).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let api = api.clone();
+    // Partial and expired songs of an earlier run.
+    share::clean(&api.library.received_dir());
     let (name, fingerprint) = (identity.name.clone(), identity.fingerprint());
     // The server runs on Tauri's tokio runtime.
     let handle = tauri::async_runtime::block_on(async move {

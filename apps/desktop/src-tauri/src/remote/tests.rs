@@ -14,7 +14,7 @@ use hyper::{Request, body::Bytes, header};
 use hyper_util::rt::TokioIo;
 use rustls::{RootCertStore, pki_types::ServerName};
 use serde_json::{Value, json};
-use tokio::{net::TcpStream, time};
+use tokio::{io::AsyncWriteExt, net::TcpStream, time};
 use tokio_rustls::{TlsConnector, client::TlsStream};
 use tokio_tungstenite::{
     WebSocketStream,
@@ -24,12 +24,14 @@ use tokio_tungstenite::{
         protocol::{CloseFrame, frame::coding::CloseCode},
     },
 };
+use wiremock::{Mock, MockServer, ResponseTemplate, matchers::path};
 
 use super::{
     control::{self, Key, Loaded, Media, Playback, Transport, Tv as Screen},
     identity::Identity,
     pairing,
     server::{self, Api, Heartbeat},
+    share::Shared,
 };
 use crate::{
     auth::{Auth, Client},
@@ -49,6 +51,7 @@ pub(crate) struct FakeTv {
     pub keys: Mutex<Vec<Key>>,
     pub answers: Mutex<bool>,
     pub queue: Mutex<Queue>,
+    pub shared: Mutex<Vec<Shared>>,
 }
 
 impl Default for FakeTv {
@@ -58,6 +61,7 @@ impl Default for FakeTv {
             keys: Mutex::default(),
             answers: Mutex::new(true),
             queue: Mutex::default(),
+            shared: Mutex::default(),
         }
     }
 }
@@ -164,6 +168,22 @@ impl Screen for FakeTv {
         drop(queue);
         self.start_queue().map(|_| ())
     }
+    fn play_shared(&self, shared: Shared) -> Result<(), String> {
+        self.shared.lock().unwrap().push(shared.clone());
+        self.change(|p| {
+            *p = Playback {
+                state: Transport::Playing,
+                loaded: Some(Loaded::Shared),
+                media: Some(Media {
+                    origin: shared.origin.as_str(),
+                    media_kind: None,
+                    media_id: None,
+                    title: shared.title,
+                }),
+                ..Playback::idle(p.volume)
+            }
+        })
+    }
     fn press(&self, key: Key) -> bool {
         self.keys.lock().unwrap().push(key);
         *self.answers.lock().unwrap()
@@ -226,7 +246,7 @@ impl Tv {
         path: &str,
         token: Option<&str>,
         content_type: &str,
-        body: &str,
+        body: impl AsRef<[u8]>,
     ) -> (u16, header::HeaderMap, Value) {
         let (mut sender, connection) =
             hyper::client::conn::http1::handshake(TokioIo::new(self.connect().await))
@@ -244,7 +264,7 @@ impl Tv {
             request = request.header(header::CONTENT_TYPE, content_type);
         }
         let request = request
-            .body(Full::new(Bytes::from(body.to_owned())))
+            .body(Full::new(Bytes::copy_from_slice(body.as_ref())))
             .unwrap();
         let response = sender.send_request(request).await.unwrap();
         let status = response.status().as_u16();
@@ -1094,4 +1114,202 @@ async fn lists_belong_to_the_profile_and_changes_are_announced() {
         until(&mut socket, "source.status").await["data"],
         json!({"source_id": "1", "status": "offline"})
     );
+}
+
+const SECRET_FILE: &str = "file:///etc/passwd";
+
+/// A short mono PCM WAV.
+fn wav() -> Vec<u8> {
+    let samples = [0u8; 1600];
+    let mut file = b"RIFF".to_vec();
+    file.extend((36 + samples.len() as u32).to_le_bytes());
+    file.extend(b"WAVEfmt ");
+    for field in [16u32, 0x0001_0001, 8000, 16000, 0x0010_0002] {
+        file.extend(field.to_le_bytes());
+    }
+    file.extend(b"data");
+    file.extend((samples.len() as u32).to_le_bytes());
+    file.extend(samples);
+    file
+}
+
+fn form(part: &str, name: &str, content: &[u8]) -> Vec<u8> {
+    let mut body = format!(
+        "--x\r\nContent-Disposition: form-data; name=\"{part}\"; filename=\"{name}\"\r\nContent-Type: audio/wav\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(content);
+    body.extend(b"\r\n--x--\r\n");
+    body
+}
+
+async fn upload(tv: &Tv, token: Option<&str>, body: Vec<u8>) -> (u16, Value) {
+    let (status, _, body) = tv
+        .send(
+            "POST",
+            "/share/song",
+            token,
+            "multipart/form-data; boundary=x",
+            body,
+        )
+        .await;
+    (status, body)
+}
+
+fn received(tv: &Tv) -> Vec<String> {
+    std::fs::read_dir(tv.dir.path().join("received"))
+        .into_iter()
+        .flatten()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// An adult (1) and a child (2), the adult active.
+async fn sharing(configure: impl FnOnce(&mut Api)) -> (Tv, String) {
+    let tv = Tv::start(configure).await;
+    audio_library(tv.dir.path());
+    tv.api.library.profile.set(1);
+    let token = tv.pair().await;
+    (tv, token)
+}
+
+#[tokio::test]
+async fn a_song_is_stored_under_a_safe_name_and_played() {
+    let (tv, token) = sharing(|_| {}).await;
+    let (status, body) = upload(&tv, Some(&token), form("file", "../../My song.wav", &wav())).await;
+    assert_eq!((status, body), (200, json!({"state": "playing"})));
+    let shared = tv.screen.shared.lock().unwrap()[0].clone();
+    assert_eq!(
+        (shared.origin.as_str(), shared.title.as_str()),
+        ("upload", "My song")
+    );
+    let files = received(&tv);
+    assert_eq!(files.len(), 1);
+    assert!(files[0].ends_with(".wav") && !files[0].contains("song"));
+    assert!(shared.location.ends_with(&files[0]));
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(
+        state["media"],
+        json!({"origin": "upload", "media_kind": null, "media_id": null, "title": "My song"})
+    );
+}
+
+#[tokio::test]
+async fn refused_uploads_leave_nothing_behind() {
+    let (tv, token) = sharing(|_| {}).await;
+    assert_eq!(
+        upload(&tv, None, form("file", "a.wav", &wav())).await.0,
+        401
+    );
+    for (body, expected) in [
+        (form("file", "a.wav", b"This is plain text."), 415),
+        (form("file", "a.mp3", b"ID3 but nothing else"), 415),
+        (form("other", "a.wav", &wav()), 422),
+        (form("file", "a.wav", &vec![0; (100 << 20) + 1]), 413),
+    ] {
+        let (status, body) = upload(&tv, Some(&token), body).await;
+        assert_eq!(status, expected, "{body}");
+    }
+    assert_eq!(
+        tv.post_json("POST", "/share/song", Some(&token), json!({}))
+            .await
+            .0,
+        415
+    );
+    assert_eq!(received(&tv), Vec::<String>::new());
+    assert!(tv.screen.shared.lock().unwrap().is_empty());
+
+    tv.api.library.profile.set(2);
+    let (status, body) = upload(&tv, Some(&token), form("file", "a.wav", &wav())).await;
+    assert_eq!(
+        (status, &body["error"]["code"]),
+        (403, &json!("profile_restricted"))
+    );
+    assert_eq!(received(&tv), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn an_interrupted_upload_is_discarded() {
+    let (tv, token) = sharing(|_| {}).await;
+    let mut socket = tv.connect().await;
+    let head = format!(
+        "POST /api/v1/share/song HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: multipart/form-data; boundary=x\r\nContent-Length: 100000\r\n\r\n",
+        tv.identity.name
+    );
+    socket.write_all(head.as_bytes()).await.unwrap();
+    let body = form("file", "a.wav", &wav());
+    socket.write_all(&body[..body.len() - 20]).await.unwrap();
+    socket.flush().await.unwrap();
+    let wait = async |files: usize| {
+        for _ in 0..200 {
+            if received(&tv).len() == files {
+                return;
+            }
+            time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("still {:?}", received(&tv));
+    };
+    wait(1).await;
+    drop(socket);
+    wait(0).await;
+    assert!(tv.screen.shared.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn links_are_checked_hop_by_hop_before_the_player_gets_them() {
+    let media = MockServer::start().await;
+    let answer = async |route: &str, response: ResponseTemplate| {
+        Mock::given(path(route))
+            .respond_with(response)
+            .mount(&media)
+            .await;
+    };
+    let typed = |kind: &str| ResponseTemplate::new(200).set_body_raw(Vec::new(), kind);
+    let to = |target: &str| ResponseTemplate::new(302).insert_header("location", target);
+    answer("/film.mp4", typed("video/mp4")).await;
+    answer("/page", typed("text/html; charset=utf-8")).await;
+    answer("/moved", to("/film.mp4")).await;
+    answer("/to-file", to(SECRET_FILE)).await;
+    answer("/loop", to("/loop")).await;
+    answer("/gone", ResponseTemplate::new(404)).await;
+
+    // The test server is on the loopback, which the real policy refuses.
+    let (tv, token) = sharing(|api| api.link_policy = |_| true).await;
+    let send = async |url: String| {
+        tv.post_json("POST", "/share/link", Some(&token), json!({"url": url}))
+            .await
+    };
+    for (url, expected) in [
+        (format!("{}/film.mp4", media.uri()), 200),
+        (format!("{}/moved", media.uri()), 200),
+        (format!("{}/page", media.uri()), 422),
+        (format!("{}/to-file", media.uri()), 422),
+        (format!("{}/loop", media.uri()), 422),
+        (format!("{}/gone", media.uri()), 503),
+        (SECRET_FILE.into(), 422),
+        ("http://127.0.0.1:1/a.mp4".into(), 503),
+    ] {
+        let (status, body) = send(url.clone()).await;
+        assert_eq!(status, expected, "{url} {body}");
+    }
+    let shared = tv.screen.shared.lock().unwrap().clone();
+    assert_eq!(shared.len(), 2);
+    assert!(shared[1].location.ends_with("/film.mp4"));
+    assert_eq!(shared[1].title, "Link from 127.0.0.1");
+
+    let (status, _, _) = tv
+        .send("POST", "/share/link", None, "application/json", "{}")
+        .await;
+    assert_eq!(status, 401);
+    tv.api.library.profile.set(2);
+    assert_eq!(send(format!("{}/film.mp4", media.uri())).await.0, 403);
+
+    // With the real policy the TV does not fetch from itself.
+    let (strict, token) = sharing(|_| {}).await;
+    let url = json!({"url": format!("{}/film.mp4", media.uri())});
+    let (status, _) = strict
+        .post_json("POST", "/share/link", Some(&token), url)
+        .await;
+    assert_eq!(status, 422);
 }

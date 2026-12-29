@@ -19,6 +19,7 @@ use super::{
     catalog,
     error::{ApiError, Body, json_body},
     server::Api,
+    share::{self, Shared},
 };
 use crate::{
     auth::Client,
@@ -53,6 +54,8 @@ pub struct Media {
 pub enum Loaded {
     Video(String),
     Queued(MediaKind, i64),
+    /// Sent by a phone: nobody rated it.
+    Shared,
 }
 
 impl Loaded {
@@ -60,6 +63,7 @@ impl Loaded {
         match self {
             Self::Video(path) => library.allows_video(profile, path),
             Self::Queued(kind, id) => music::allowed(library, profile, *kind, *id),
+            Self::Shared => library.allows_unrated(profile),
         }
     }
 }
@@ -126,6 +130,8 @@ pub trait Tv: Send + Sync {
     fn queue_remove(&self, entry_id: &str) -> Result<Result<(), EditError>, String>;
     /// Plays an item now; the upcoming entries stay.
     fn play_now(&self, kind: MediaKind, id: i64) -> Result<(), String>;
+    /// Plays something a phone sent; the upcoming entries stay.
+    fn play_shared(&self, shared: Shared) -> Result<(), String>;
     /// Delivers a key to the focused screen; `false` when it does not answer.
     fn press(&self, key: Key) -> bool;
 }
@@ -557,6 +563,7 @@ pub fn routes() -> Router<Api> {
         )
         .route("/state", get(state))
         .merge(catalog::routes())
+        .merge(share::routes())
 }
 
 /// The publisher shared by the watcher and the routes.

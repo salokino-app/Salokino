@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* A sleep timer extension adds a home tile that stops playback after 15, 30, 60 or 90 minutes ([#92](https://github.com/salokino-app/salokino/issues/92)).
 * A TVmaze extension adds summaries, cast and episode information to series pages, with its CC BY-SA credit, without replacing what the library already records ([#91](https://github.com/salokino-app/salokino/issues/91)).
 * An Internet Archive extension offers a short list of openly licensed films to browse and play under Extensions, once an admin installs it from its catalogue ([#90](https://github.com/salokino-app/salokino/issues/90)).
 * Admins can install extensions from a package file or a catalogue folder under Settings, accept their permissions, configure, update, disable and uninstall them without restarting; extension tiles appear on the home screen ([#89](https://github.com/salokino-app/salokino/issues/89)).

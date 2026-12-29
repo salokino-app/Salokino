@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 
-const EXTENSIONS = ['internet-archive', 'tvmaze'];
+const EXTENSIONS = ['internet-archive', 'tvmaze', 'sleep-timer'];
 const root = fileURLToPath(new URL('..', import.meta.url));
 const output = resolve(process.argv[2] ?? join(root, 'extensions/dist'));
 const target = resolve(root, process.env.CARGO_TARGET_DIR ?? 'target');

@@ -2,7 +2,7 @@
 # wasm32 and kept out of the application's workspace.
 [workspace]
 resolver = "3"
-members = ["sdk", "internet-archive", "tvmaze"]
+members = ["sdk", "internet-archive", "tvmaze", "sleep-timer"]
 
 [profile.release]
 opt-level = "s"

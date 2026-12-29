@@ -4,13 +4,14 @@
 //! which this project's build machines cannot reach.
 use std::{
     collections::HashSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock, Mutex},
+    time::{Duration, Instant},
 };
 
 use media_core::extensions::{
-    Application, CallError, ErrorCode, Extension, HostError, Library, LibraryItem, Limits,
+    Application, CallError, Clock, ErrorCode, Extension, HostError, Library, LibraryItem, Limits,
     Playback, PlaybackState, PlaybackStatus, Profiles, Runtime, SystemClock, package,
 };
 use serde_json::{Map, json};
@@ -90,6 +91,31 @@ struct Host {
 /// local server.
 async fn install(id: &str, permissions: Option<&[&str]>, hosts: &[&str]) -> Host {
     let server = MockServer::start().await;
+    let data = tempfile::tempdir().unwrap();
+    let app = Arc::new(App);
+    let runtime = load(
+        id,
+        permissions,
+        data.path(),
+        Application {
+            profiles: app.clone(),
+            library: app.clone(),
+            playback: app,
+            clock: Arc::new(SystemClock),
+        },
+    );
+    for host in hosts {
+        runtime.route_for_tests(host, *server.address());
+    }
+    Host {
+        runtime,
+        server,
+        _data: data,
+    }
+}
+
+/// A runtime running the packaged extension `id`.
+fn load(id: &str, permissions: Option<&[&str]>, data: &Path, application: Application) -> Runtime {
     let index = std::fs::read(CATALOGUE.join("index.json")).unwrap();
     let entry = package::read_catalog(&index)
         .unwrap()
@@ -102,19 +128,7 @@ async fn install(id: &str, permissions: Option<&[&str]>, hosts: &[&str]) -> Host
         Some(names) => names.iter().map(|name| name.parse().unwrap()).collect(),
         None => package.manifest.permissions.iter().cloned().collect(),
     };
-    let data = tempfile::tempdir().unwrap();
-    let app = Arc::new(App);
-    let runtime = Runtime::new(
-        data.path().to_owned(),
-        Application {
-            profiles: app.clone(),
-            library: app.clone(),
-            playback: app,
-            clock: Arc::new(SystemClock),
-        },
-        Limits::default(),
-    )
-    .unwrap();
+    let runtime = Runtime::new(data.to_owned(), application, Limits::default()).unwrap();
     runtime
         .load(Extension {
             manifest: package.manifest,
@@ -124,14 +138,7 @@ async fn install(id: &str, permissions: Option<&[&str]>, hosts: &[&str]) -> Host
             consecutive_failures: 0,
         })
         .unwrap();
-    for host in hosts {
-        runtime.route_for_tests(host, *server.address());
-    }
-    Host {
-        runtime,
-        server,
-        _data: data,
-    }
+    runtime
 }
 
 async fn answer(server: &MockServer, at: &str, response: ResponseTemplate) {
@@ -361,5 +368,200 @@ mod tvmaze {
             error_code(denied.runtime.metadata_series(ID, "nothing", None)),
             ErrorCode::PermissionDenied
         );
+    }
+}
+
+mod sleep_timer {
+    use super::*;
+    use media_core::extensions::{Tile, TileBody};
+
+    const ID: &str = "org.salokino.sleep-timer";
+    const MINUTE: Duration = Duration::from_secs(60);
+
+    /// The active profile, what it plays and a clock the test moves.
+    struct Room {
+        profile: Mutex<i64>,
+        playing: Mutex<bool>,
+        stops: Mutex<Vec<i64>>,
+        now: Mutex<Instant>,
+    }
+
+    impl Room {
+        fn advance(&self, time: Duration) {
+            *self.now.lock().unwrap() += time;
+        }
+
+        fn stops(&self) -> Vec<i64> {
+            self.stops.lock().unwrap().clone()
+        }
+    }
+
+    impl Clock for Room {
+        fn now(&self) -> Instant {
+            *self.now.lock().unwrap()
+        }
+    }
+
+    impl Profiles for Room {
+        fn active(&self) -> i64 {
+            *self.profile.lock().unwrap()
+        }
+
+        fn allows_age(&self, _: i64, _: Option<u8>) -> bool {
+            true
+        }
+    }
+
+    impl Playback for Room {
+        fn state(&self, profile: i64) -> PlaybackState {
+            App.state(profile)
+        }
+
+        fn pause(&self, _: i64, _: Option<&str>) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn resume(&self, _: i64, _: Option<&str>) -> Result<(), HostError> {
+            Ok(())
+        }
+
+        fn stop(&self, profile: i64, _: Option<&str>) -> Result<(), HostError> {
+            if !std::mem::take(&mut *self.playing.lock().unwrap()) {
+                return Err(HostError::new(ErrorCode::NoSession, "nothing plays"));
+            }
+            self.stops.lock().unwrap().push(profile);
+            Ok(())
+        }
+    }
+
+    fn room() -> (Arc<Room>, Runtime, tempfile::TempDir) {
+        let room = Arc::new(Room {
+            profile: Mutex::new(1),
+            playing: Mutex::new(true),
+            stops: Mutex::default(),
+            now: Mutex::new(Instant::now()),
+        });
+        let data = tempfile::tempdir().unwrap();
+        let runtime = start(&room, data.path());
+        (room, runtime, data)
+    }
+
+    fn start(room: &Arc<Room>, data: &Path) -> Runtime {
+        load(
+            ID,
+            None,
+            data,
+            Application {
+                profiles: room.clone(),
+                library: Arc::new(App),
+                playback: room.clone(),
+                clock: room.clone(),
+            },
+        )
+    }
+
+    fn remaining(tile: &Tile) -> Option<u64> {
+        match tile.body {
+            TileBody::Countdown { remaining_ms, .. } => Some(remaining_ms),
+            _ => None,
+        }
+    }
+
+    fn render(runtime: &Runtime) -> Option<u64> {
+        remaining(&runtime.widget_render(ID).unwrap())
+    }
+
+    #[test]
+    fn counts_down_and_stops_playback_once_when_it_expires() {
+        let (room, runtime, _data) = room();
+        let off = runtime.widget_render(ID).unwrap();
+        assert_eq!(off.actions.len(), 4);
+        assert_eq!(off.actions[1].label, "Stop after 30 minutes");
+
+        let set = runtime.widget_action(ID, "30").unwrap();
+        assert_eq!(remaining(&set), Some(30 * 60_000));
+        assert_eq!(set.actions[0].id, "cancel");
+        room.advance(29 * MINUTE);
+        assert!(runtime.fire_due_timers().is_empty());
+        assert_eq!(render(&runtime), Some(60_000));
+        assert!(room.stops().is_empty());
+
+        room.advance(MINUTE);
+        let fired = runtime.fire_due_timers();
+        assert!(matches!(fired.as_slice(), [(_, Ok(()))]), "{fired:?}");
+        assert_eq!(room.stops(), [1]);
+        assert_eq!(render(&runtime), None);
+        *room.playing.lock().unwrap() = true;
+        room.advance(90 * MINUTE);
+        assert!(runtime.fire_due_timers().is_empty());
+        assert_eq!(room.stops(), [1]);
+    }
+
+    #[test]
+    fn nothing_playing_at_expiry_is_not_a_failure() {
+        let (room, runtime, _data) = room();
+        *room.playing.lock().unwrap() = false;
+        runtime.widget_action(ID, "15").unwrap();
+        room.advance(15 * MINUTE);
+        let fired = runtime.fire_due_timers();
+        assert!(matches!(fired.as_slice(), [(_, Ok(()))]), "{fired:?}");
+        assert_eq!(runtime.consecutive_failures(ID), Some(0));
+    }
+
+    /// Sets a timer, tears it down with `teardown` and lets its time pass.
+    fn never_stops_after(teardown: impl FnOnce(&Room, &Runtime, &Path)) {
+        let (room, runtime, data) = room();
+        runtime.widget_action(ID, "15").unwrap();
+        teardown(&room, &runtime, data.path());
+        room.advance(24 * 60 * MINUTE);
+        runtime.fire_due_timers();
+        assert!(room.stops().is_empty());
+    }
+
+    #[test]
+    fn cancelling_removes_the_timer() {
+        never_stops_after(|_, runtime, _| {
+            let off = runtime.widget_action(ID, "cancel").unwrap();
+            assert_eq!(remaining(&off), None);
+        });
+    }
+
+    #[test]
+    fn disabling_and_updating_cancel_the_timer() {
+        never_stops_after(|_, runtime, _| {
+            runtime.disabling(ID).unwrap();
+            runtime.unload(ID);
+        });
+    }
+
+    #[test]
+    fn uninstalling_cancels_the_timer() {
+        never_stops_after(|_, runtime, _| {
+            runtime.unload(ID);
+            runtime.remove_data(ID).unwrap();
+        });
+    }
+
+    #[test]
+    fn leaving_the_profile_cancels_the_timer_for_good() {
+        never_stops_after(|room, runtime, _| {
+            *room.profile.lock().unwrap() = 2;
+            runtime.profile_left(1);
+            assert_eq!(render(runtime), None);
+            *room.profile.lock().unwrap() = 1;
+            assert_eq!(render(runtime), None);
+        });
+    }
+
+    #[test]
+    fn a_restart_starts_without_the_timer() {
+        let (room, runtime, data) = room();
+        runtime.widget_action(ID, "15").unwrap();
+        drop(runtime);
+        let restarted = start(&room, data.path());
+        assert_eq!(render(&restarted), None);
+        room.advance(60 * MINUTE);
+        assert!(restarted.fire_due_timers().is_empty());
+        assert!(room.stops().is_empty());
     }
 }

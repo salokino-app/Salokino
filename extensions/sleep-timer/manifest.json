@@ -1,0 +1,10 @@
+{
+  "id": "org.salokino.sleep-timer",
+  "name": "Sleep timer",
+  "version": "1.0.0",
+  "author": "Salokino",
+  "description": "Stops playback after a time chosen on the home screen.",
+  "type": "widget",
+  "permissions": ["playback.control", "ui.home-widget"],
+  "entry": "sleep_timer.wasm"
+}

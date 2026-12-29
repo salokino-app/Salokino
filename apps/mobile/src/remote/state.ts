@@ -13,6 +13,19 @@ export interface Tracks {
   subtitle_track_id: string | null;
 }
 
+export type MediaKind = 'film' | 'episode' | 'track' | 'podcast_episode';
+
+export interface QueueEntry {
+  entry_id: string;
+  media_kind: MediaKind;
+  media_id: string;
+}
+
+export interface Source {
+  source_id: string;
+  status: string;
+}
+
 export interface TvState {
   revision: number;
   active_profile_id: string | null;
@@ -20,6 +33,10 @@ export interface TvState {
   progress: { position_ms: number; duration_ms: number | null };
   media: { title: string } | null;
   tracks: Tracks;
+  entries: QueueEntry[];
+  sources: Source[];
+  /** Revision of the last change of titles or sources; set by the phone. */
+  changes?: number;
 }
 
 export interface TvEvent {
@@ -48,6 +65,21 @@ export function apply(
     case 'playback.progress':
       next.progress = data as TvState['progress'];
       break;
+    case 'queue.changed':
+      next.entries = (data as { entries: QueueEntry[] }).entries;
+      break;
+    case 'library.changed':
+      next.changes = revision;
+      break;
+    case 'source.status': {
+      const source = data as Source;
+      next.sources = [
+        ...next.sources.filter(s => s.source_id !== source.source_id),
+        source,
+      ];
+      next.changes = revision;
+      break;
+    }
   }
   return next;
 }

@@ -15,6 +15,8 @@ export const RETRY_MS = [1000, 2000, 5000];
 
 export interface Listener {
   onState: (state: TvState) => void;
+  /** The profile changed: nothing shown so far may stay. */
+  onReset: () => void;
   /** The socket closed and is being opened again. */
   onReconnecting: () => void;
   /** Revoked, or not reachable at this address any more. */
@@ -99,6 +101,7 @@ export function follow(
     if (event.event === 'profile.changed') {
       // The other profile's view is dropped, then read again.
       buffer = [];
+      listener.onReset();
       void snapshot();
     } else if (state) {
       state = apply(state, event);

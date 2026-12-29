@@ -368,7 +368,16 @@ fn visible(api: &Api, profile: i64) -> Vec<Entry> {
 
 async fn queue(State(api): State<Api>) -> Result<Json<Value>, ApiError> {
     with_profile(api, |api, profile, _| {
-        Ok(Json(json!({"entries": visible(&api, profile)})))
+        let entries: Vec<_> = visible(&api, profile)
+            .iter()
+            .map(|entry| {
+                let title = queue_rules::remote_media(&api.library, entry).map(|m| m.title);
+                let mut shown = json!(entry);
+                shown["title"] = title.into();
+                shown
+            })
+            .collect();
+        Ok(Json(json!({ "entries": entries })))
     })
     .await
 }

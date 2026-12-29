@@ -34,6 +34,8 @@ const snapshot: TvState = {
     audio_track_id: 'aud_1',
     subtitle_track_id: null,
   },
+  entries: [],
+  sources: [],
 };
 
 let socket: (event: Omit<SocketEvent, 'id'>) => void;

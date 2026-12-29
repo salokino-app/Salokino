@@ -5,6 +5,7 @@
 * The Android app has a remote screen: arrows, OK and Back, play, pause, seek, volume, audio and subtitle selection, with the live state of the TV, haptics and TalkBack labels ([#55](https://github.com/salokino-app/Salokino/issues/55)).
 * The Android remote pairs with the TV by scanning its QR code, or by comparing the certificate fingerprint and typing the code, and reconnects to it securely ([#53](https://github.com/salokino-app/Salokino/issues/53)).
 * The Android remote lists the media centres on your network: they announce themselves with Avahi on Linux and DNS-SD on Windows ([#51](https://github.com/salokino-app/Salokino/issues/51)).
+* The Android remote browses and searches the library, starts or queues titles, edits the queue, stops playback and shows My list, under the same parental rules as the TV ([#82](https://github.com/salokino-app/Salokino/issues/82)).
 * A paired phone can browse and search the library, start and queue titles, edit the queue, and see and change the active profile's favourites and watchlist, under the same parental rules as the TV ([#82](https://github.com/salokino-app/Salokino/issues/82)).
 * A paired phone can stop playback, keeping the queue for the next Play, and follows changes of the queue ([#107](https://github.com/salokino-app/Salokino/issues/107), [#78](https://github.com/salokino-app/Salokino/issues/78)).
 * A paired phone can navigate the media centre, play, pause, seek, set the volume and choose audio and subtitle tracks, and follows what is playing ([#54](https://github.com/salokino-app/Salokino/issues/54)).

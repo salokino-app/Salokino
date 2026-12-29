@@ -238,6 +238,8 @@ tv_curl "$API_URL/queue"
 }
 ```
 
+Each entry of `GET /queue` also has its `title`; `queue.changed` and the snapshot carry the references only.
+
 **Move an entry.** `PUT /queue/entries/{entry_id}/position` takes the desired zero-based position in the resulting queue. Moving the second occurrence to position 0 makes it the next item to play. The remaining entries keep their relative order.
 
 ```bash

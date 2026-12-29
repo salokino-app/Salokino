@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import App from '../src/App';
 
 test('shows the remote control placeholder', async () => {
@@ -12,4 +12,15 @@ test('keeps the title readable at the system text size', async () => {
   const title = screen.getByRole('header');
   expect(title.props.allowFontScaling).not.toBe(false);
   expect(title.props.numberOfLines).toBeUndefined();
+});
+
+test('shows and hides the about text', async () => {
+  await render(<App />);
+  expect(screen.queryByTestId('about-text')).not.toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'About' }));
+  expect(screen.getByTestId('about-text')).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Hide about' }));
+  expect(screen.queryByTestId('about-text')).not.toBeOnTheScreen();
 });

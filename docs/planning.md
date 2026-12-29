@@ -43,9 +43,9 @@ To be validated. Each epic is split into issues that follow the Scrumban rules (
 | 10 | Extensions | Wasmtime host, host API, permissions, lifecycle, CPU and memory limits |
 | 11 | Themes | JSON schema, two complete themes, live switching (CSS variables and layout components) |
 | 12 | TV interface and accessibility | Fullscreen, keyboard navigation, screen readers, axe-core checks |
-| 13 | Tests and quality | Rust tests + wiremock, Vitest, Jest + RNTL, `tauri-driver` end-to-end tests, mobile end-to-end tests (after the decision), performance measurements |
+| 13 | Tests and quality | Rust tests + wiremock, Vitest, Jest + RNTL, `tauri-driver` end-to-end tests, mobile end-to-end tests (Maestro), performance measurements |
 | 14 | CI and delivery | GitHub Actions, AppImage, NSIS, APK, `tauri-action`, releases on tags |
-| 15 | Spikes and open decisions | Rust server framework, Detox vs Maestro, SMB client |
+| 15 | Spikes and open decisions | Rust server framework, SMB client |
 
 ## What the Scrumban rules imply for the backlog
 

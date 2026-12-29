@@ -41,10 +41,31 @@ The brief requires desktop, extension, API, and mobile tests that run without ex
 | Rust core | Rust's built-in test framework, with HTTP mocks (`wiremock`) instead of external services |
 | Desktop frontend | Vitest + React Testing Library |
 | Mobile app | Jest + React Native Testing Library |
+| Mobile end-to-end | Maestro |
 | Accessibility | Orca (Linux), NVDA (Windows), TalkBack / Accessibility Scanner (Android) |
 | Static analysis | rustfmt + Clippy, Oxlint + Oxfmt + `tsc --noEmit`, Android Lint |
 
 * Vitest: native to Vite, which Tauri's frontend templates use; fast, with a Jest-compatible API.
 * Jest + RNTL: already included in the React Native template.
 
-**Open point:** mobile end-to-end tool (Detox or Maestro) is not decided yet.
+
+### Mobile end-to-end tool (issue #45)
+
+This comparison comes from both tools' documentation. Detox was not installed, and the Maestro flow
+in `apps/mobile/.maestro/` has not been run on an emulator or a device yet.
+
+| Criterion | Detox | Maestro |
+|-----------|-------|---------|
+| Setup | npm package, a Jest runner configuration and test code in the Android Gradle project | A separate CLI (needs Java); no change to the app |
+| Tests | JavaScript | YAML flows |
+| Waiting | Synchronizes with the app's activity (gray box) | Retries until the screen matches (black box) |
+| Emulator and CI | Builds a test APK and drives an emulator or device | Drives an already installed APK on an emulator or device |
+| Native screens (permission dialogs, system UI) | Mainly the app under test; system screens are harder | Anything in the Android accessibility tree |
+| Diagnostics on failure | Logs, screenshots and video as configured artifacts | Logs and screenshots of the failed run |
+
+**Selection:** Maestro. It needs no change to the Android build, its flows are short enough for every
+team member to review, and it can handle the system dialogs that pairing and discovery journeys may
+show. The cost is a tool outside pnpm, installed and versioned separately, and no synchronization with
+the app's internal state. Reconsider Detox if flows prove unreliable.
+
+The command and prerequisites are in the [README](../../README.md#end-to-end-tests).

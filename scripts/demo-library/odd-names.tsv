@@ -1,0 +1,11 @@
+# Malformed or ambiguous file names: copied into tests/names/ by the demo setup.
+# Columns, tab-separated: file name, then the expected recognition: "title year",
+# "title season episode", or nothing when the file must stay unidentified.
+Big.Buck.Bunny.2008.1080p.mp4
+VID_20240101_123456.mp4
+1920x1080 demo.mp4
+Sintel (2010 (2).mp4
+(2020).mp4
+Spring (2019) (copy).mp4	Spring	2019
+Caminandes - 1x02 - again.mp4	Caminandes	1	2
+Caminandes S01E04-E05.mp4	Caminandes	1	4

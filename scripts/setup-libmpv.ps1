@@ -6,18 +6,18 @@
 #   mpv.lib       import library used by the linker (the MinGW libmpv.dll.a, renamed)
 #   include/      the libmpv headers
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
 
 # Keep in sync with scripts/setup-libmpv.sh.
 # Pinned build of mpv for Windows (GPL, x86_64), compatible with the GPL-3.0 licence (ADR-023).
-$Version = "20261115-git-3d73d07e6c"
+$Version = "20261227-git-5338090dfa"
 $File = "mpv-dev-x86_64-$Version.7z"
 # zhongfly/mpv-winbuild only keeps about a month of builds, so the archive is
 # mirrored in a release of our (private) repository, read through the gh CLI.
 $MirrorRepo = "salokino-app/Salokino"
-$MirrorTag = "deps-libmpv-20261115"
-$UpstreamUrl = "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-11-15-3d73d07e6c/$File"
-$Sha256 = "70eaceeb9164d1faf127a313e67125077ada8682a61b174be12954a5cece4045"
+$MirrorTag = "deps-libmpv-20261227"
+$UpstreamUrl = "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-27-5338090dfa/$File"
+$Sha256 = "c08577024fb8e4ab89136b33492489ec344af22a433e3542c1ac0c69f1707089"
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Dest = Join-Path $Root "apps/desktop/src-tauri/lib/windows"
@@ -33,12 +33,33 @@ $Archive = Join-Path $TempDir $File
 if (Test-Path $Archive) { Remove-Item $Archive }
 
 Write-Host "Downloading libmpv $Version..."
-if (Get-Command gh -ErrorAction SilentlyContinue) {
-    gh release download $MirrorTag --repo $MirrorRepo --pattern $File --dir $TempDir --clobber
+$Gh = Get-Command gh -ErrorAction SilentlyContinue
+if ($null -ne $Gh) {
+    $OldErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Gh.Source release download $MirrorTag --repo $MirrorRepo --pattern $File --dir $TempDir --clobber
+    } finally {
+        $ErrorActionPreference = $OldErrorActionPreference
+    }
 }
 if (-not (Test-Path $Archive)) {
     Write-Host "Mirror unavailable (is gh installed and logged in?), trying $UpstreamUrl"
-    Invoke-WebRequest -Uri $UpstreamUrl -OutFile $Archive -UseBasicParsing
+    $Curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+    if ($null -eq $Curl) {
+        throw "curl.exe is required to download $File"
+    }
+    $OldErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Curl.Source --fail --location --silent --show-error --retry 3 --output $Archive $UpstreamUrl
+        $CurlExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $OldErrorActionPreference
+    }
+    if ($CurlExit -ne 0) {
+        throw "Could not download $File (curl exit $CurlExit)"
+    }
 }
 
 $Actual = (Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLower()
@@ -51,8 +72,19 @@ if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
 New-Item -ItemType Directory -Force $Dest | Out-Null
 
 # tar.exe ships with Windows 10 and later and reads 7z archives.
-tar -xf $Archive -C $Dest
-if ($LASTEXITCODE -ne 0) { throw "Could not extract $Archive" }
+$tarCommand = Get-Command tar.exe -ErrorAction SilentlyContinue
+if ($null -eq $tarCommand) {
+    throw "tar.exe is required to extract $Archive"
+}
+$oldErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    & $tarCommand.Source -xf $Archive -C $Dest
+    $tarExit = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $oldErrorActionPreference
+}
+if ($tarExit -ne 0) { throw "Could not extract $Archive (tar exit $tarExit)" }
 Remove-Item $Archive
 
 Move-Item (Join-Path $Dest "libmpv.dll.a") (Join-Path $Dest "mpv.lib")

@@ -195,6 +195,7 @@ function Entries({
             item={entry}
             navId={'entry-' + entry.entryId}
             onOpen={() => onPlay(entry)}
+            onRefused={announce}
           >
             <button
               data-nav-id={'up-' + entry.entryId}

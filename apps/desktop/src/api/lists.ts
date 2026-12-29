@@ -39,6 +39,9 @@ export const sameMedia = (a: MediaRef, b: MediaRef) =>
 export const favouritesList = () => invoke<ListItem[]>('favourites_list');
 export const favouriteSet = (media: MediaRef, favourite: boolean) =>
   invoke<void>('favourite_set', { media, favourite });
+export const watchlistList = () => invoke<ListItem[]>('watchlist_list');
+export const watchlistSet = (media: MediaRef, listed: boolean) =>
+  invoke<void>('watchlist_set', { media, listed });
 export const playlistsList = () => invoke<Playlist[]>('playlists_list');
 export const playlistCreate = (name: string) =>
   invoke<number>('playlist_create', { name });

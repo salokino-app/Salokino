@@ -185,3 +185,30 @@ fn restricted_and_missing_entries_are_shown_without_being_playable() {
         [(5, Status::Missing, None), (2, Status::Restricted, None)]
     );
 }
+
+#[test]
+fn the_watchlist_keeps_one_entry_per_profile_and_leaves_other_lists_alone() {
+    let (dir, library) = library();
+    let mut conn = library.open().unwrap();
+    let series = media(MediaKind::Series, 5);
+    for media in [film(1), film(1), series] {
+        set_watchlisted(&conn, 2, media, true).unwrap();
+    }
+    assert!(set_watchlisted(&conn, 2, media(MediaKind::Episode, 3), true).is_err());
+    set_favourite(&conn, 2, film(1), true).unwrap();
+    let conn2 = Library::new(dir.path().join("library.db")).open().unwrap();
+    assert_eq!(watchlist(&conn2, 2).unwrap().len(), 2);
+    assert!(watchlist(&conn2, 1).unwrap().is_empty());
+    set_watchlisted(&conn, 2, film(1), false).unwrap();
+    assert_eq!(favourites(&conn, 2).unwrap().len(), 1);
+    assert!(dir.path().join("1.mp4").is_file());
+
+    std::fs::remove_file(dir.path().join("3.mp4")).unwrap();
+    assert_eq!(watchlist(&conn, 2).unwrap()[0].status, Status::Unavailable);
+    let rules = Rules {
+        max_age_rating: 7,
+        allow_explicit: false,
+    };
+    parental::set(&mut conn, 1, 2, rules, Some("2580")).unwrap();
+    assert_eq!(watchlist(&conn, 2).unwrap()[0].status, Status::Restricted);
+}

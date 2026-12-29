@@ -33,6 +33,23 @@ pub async fn favourite_set(
 }
 
 #[tauri::command]
+pub async fn watchlist_list(library: State<'_, Library>) -> Result<Vec<Item>, String> {
+    run(library, |conn, profile| super::watchlist(conn, profile)).await
+}
+
+#[tauri::command]
+pub async fn watchlist_set(
+    library: State<'_, Library>,
+    media: MediaRef,
+    listed: bool,
+) -> Result<(), String> {
+    run(library, move |conn, profile| {
+        super::set_watchlisted(conn, profile, media, listed)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn playlists_list(library: State<'_, Library>) -> Result<Vec<Playlist>, String> {
     run(library, |conn, profile| super::playlists(conn, profile)).await
 }

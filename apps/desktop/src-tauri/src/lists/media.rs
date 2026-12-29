@@ -107,23 +107,39 @@ fn file(conn: &Connection, id: i64) -> rusqlite::Result<Option<Found>> {
 }
 
 /// A series is there while the library holds one of its recognised episodes,
-/// and has the rating those episodes got from it.
+/// can be reached when one of their files can, and has the rating those
+/// episodes got from it.
 fn series(conn: &Connection, tmdb_id: i64) -> rusqlite::Result<Option<Found>> {
-    let episode = conn
-        .query_row(
+    let episodes: Vec<(i64, String)> = conn
+        .prepare(
             "SELECT m.id, d.title FROM tmdb_response e
              JOIN media_metadata d ON d.media_type = 'episode'
                  AND d.tmdb_id = json_extract(e.body, '$.id')
              JOIN media_file m ON m.id = d.file_id
              WHERE e.request LIKE '%/tv/' || ?1 || '/season/%/episode/%'
-             ORDER BY d.age_rating IS NOT NULL, d.age_rating DESC LIMIT 1",
-            [tmdb_id],
-            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-        )
-        .optional()?;
-    let Some((episode, episode_title)) = episode else {
-        return Ok(None);
-    };
+             ORDER BY d.age_rating IS NOT NULL, d.age_rating DESC",
+        )?
+        .query_map([tmdb_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut series: Option<Found> = None;
+    for (episode, episode_title) in episodes {
+        let Some(found) = file(conn, episode)? else {
+            continue;
+        };
+        match &mut series {
+            None => {
+                series = Some(Found {
+                    title: episode_title,
+                    path: None,
+                    ..found
+                });
+            }
+            Some(series) => series.reachable |= found.reachable,
+        }
+        if series.as_ref().is_some_and(|s| s.reachable) {
+            break;
+        }
+    }
     let name: Option<String> = conn
         .query_row(
             "SELECT json_extract(body, '$.name') FROM tmdb_response
@@ -133,11 +149,11 @@ fn series(conn: &Connection, tmdb_id: i64) -> rusqlite::Result<Option<Found>> {
         )
         .optional()?
         .flatten();
-    Ok(file(conn, episode)?.map(|found| Found {
-        title: name.unwrap_or(episode_title),
-        path: None,
-        reachable: true,
-        content: found.content,
+    Ok(series.map(|mut series| {
+        if let Some(name) = name {
+            series.title = name;
+        }
+        series
     }))
 }
 

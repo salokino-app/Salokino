@@ -52,6 +52,8 @@ pub fn run() {
             parental::commands::parental_remove,
             lists::commands::favourites_list,
             lists::commands::favourite_set,
+            lists::commands::watchlist_list,
+            lists::commands::watchlist_set,
             lists::commands::playlists_list,
             lists::commands::playlist_create,
             lists::commands::playlist_rename,

@@ -18,6 +18,7 @@ let entries: api.PlaylistEntry[];
 
 vi.mock('../api/lists', async importOriginal => ({
   ...(await importOriginal<typeof api>()),
+  watchlistList: vi.fn(async () => []),
   favouritesList: vi.fn(async () => [
     {
       mediaKind: 'film',
@@ -51,9 +52,13 @@ const setup = () => {
 
 it('shows a restricted favourite without letting it be opened', async () => {
   setup();
+  fireEvent.click(screen.getByRole('button', { name: 'Favourites' }));
+  const row = await screen.findByRole('button', { name: 'Restricted title' });
+  expect(row).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(row);
   expect(
-    await screen.findByRole('button', { name: 'Restricted title' }),
-  ).toBeDisabled();
+    screen.getByText('Restricted title: Not available on this profile.'),
+  ).toBeInTheDocument();
   expect(screen.getByText('Not available on this profile')).toBeVisible();
 });
 

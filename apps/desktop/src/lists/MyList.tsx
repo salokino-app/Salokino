@@ -1,13 +1,26 @@
 import { useState } from 'react';
 import type { BrowseItem } from '../api/browse';
-import { sameMedia, titleRef, fileRef, type ListItem } from '../api/lists';
-import { Favourites } from './Favourites';
+import {
+  favouriteSet,
+  favouritesList,
+  fileRef,
+  sameMedia,
+  titleRef,
+  watchlistList,
+  watchlistSet,
+  type ListItem,
+  type MediaRef,
+} from '../api/lists';
 import { Playlists } from './Playlists';
+import { TitleList } from './TitleList';
 import './lists.css';
 
-const sections = ['Favourites', 'Playlists'] as const;
+const sections = ['Watchlist', 'Favourites', 'Playlists'] as const;
 
-/** The profile's favourites and playlists. */
+const removeFavourite = (media: MediaRef) => favouriteSet(media, false);
+const removeListed = (media: MediaRef) => watchlistSet(media, false);
+
+/** The profile's watchlist, favourites and playlists. */
 export function MyList({
   catalog,
   onOpen,
@@ -19,7 +32,7 @@ export function MyList({
   onPlay: (item: { path: string; title: string }) => void;
 }) {
   const [section, setSection] =
-    useState<(typeof sections)[number]>('Favourites');
+    useState<(typeof sections)[number]>('Watchlist');
   const play = (item: ListItem) => {
     if (item.path) onPlay({ path: item.path, title: item.title ?? '' });
   };
@@ -45,10 +58,16 @@ export function MyList({
           </button>
         ))}
       </div>
-      {section === 'Favourites' ? (
-        <Favourites onOpen={open} />
-      ) : (
+      {section === 'Playlists' ? (
         <Playlists onPlay={play} />
+      ) : (
+        <TitleList
+          key={section}
+          name={section}
+          load={section === 'Watchlist' ? watchlistList : favouritesList}
+          remove={section === 'Watchlist' ? removeListed : removeFavourite}
+          onOpen={open}
+        />
       )}
     </>
   );

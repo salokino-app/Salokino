@@ -1,4 +1,4 @@
-//! Favourites and playlists (#76). Every function acts for one profile and
+//! Favourites, playlists (#76) and the watchlist (#103). Every function acts for one profile and
 //! never touches another's rows; the remote API and the queue call the same ones.
 
 pub mod commands;
@@ -39,19 +39,70 @@ fn items(conn: &Connection, profile: i64, refs: Vec<(String, i64)>) -> rusqlite:
         .collect()
 }
 
-/// Favourites, newest first.
-pub fn favourites(conn: &Connection, profile: i64) -> Result<Vec<Item>, String> {
+/// The two lists of single titles; each table holds a title once.
+#[derive(Clone, Copy)]
+enum Shelf {
+    Favourites,
+    Watchlist,
+}
+
+impl Shelf {
+    fn table(self) -> &'static str {
+        match self {
+            Self::Favourites => "favorite",
+            Self::Watchlist => "watchlist",
+        }
+    }
+}
+
+fn shelf(conn: &Connection, shelf: Shelf, profile: i64) -> Result<Vec<Item>, String> {
     let refs = conn
-        .prepare(
-            "SELECT media_kind, media_id FROM favorite WHERE profile_id = ?1
+        .prepare(&format!(
+            "SELECT media_kind, media_id FROM {} WHERE profile_id = ?1
              ORDER BY created_at DESC, rowid DESC",
-        )
+            shelf.table()
+        ))
         .and_then(|mut stmt| {
             stmt.query_map([profile], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect()
         })
         .map_err(sql)?;
     items(conn, profile, refs).map_err(sql)
+}
+
+fn keep(
+    conn: &Connection,
+    shelf: Shelf,
+    profile: i64,
+    media: MediaRef,
+    keep: bool,
+) -> Result<(), String> {
+    let table = shelf.table();
+    let kind = media.media_kind.as_str();
+    if keep {
+        ensure_visible(conn, profile, media)?;
+        conn.execute(
+            &format!(
+                "INSERT OR IGNORE INTO {table} (profile_id, media_kind, media_id)
+                 VALUES (?1, ?2, ?3)"
+            ),
+            params![profile, kind, media.media_id],
+        )
+    } else {
+        conn.execute(
+            &format!(
+                "DELETE FROM {table} WHERE profile_id = ?1 AND media_kind = ?2 AND media_id = ?3"
+            ),
+            params![profile, kind, media.media_id],
+        )
+    }
+    .map(|_| ())
+    .map_err(sql)
+}
+
+/// Favourites, newest first.
+pub fn favourites(conn: &Connection, profile: i64) -> Result<Vec<Item>, String> {
+    shelf(conn, Shelf::Favourites, profile)
 }
 
 /// Adds or removes a favourite. Adding twice keeps one.
@@ -61,22 +112,26 @@ pub fn set_favourite(
     media: MediaRef,
     favourite: bool,
 ) -> Result<(), String> {
-    let kind = media.media_kind.as_str();
-    if favourite {
-        ensure_visible(conn, profile, media)?;
-        conn.execute(
-            "INSERT OR IGNORE INTO favorite (profile_id, media_kind, media_id)
-             VALUES (?1, ?2, ?3)",
-            params![profile, kind, media.media_id],
-        )
-    } else {
-        conn.execute(
-            "DELETE FROM favorite WHERE profile_id = ?1 AND media_kind = ?2 AND media_id = ?3",
-            params![profile, kind, media.media_id],
-        )
+    keep(conn, Shelf::Favourites, profile, media, favourite)
+}
+
+/// The watchlist, newest first (#103).
+pub fn watchlist(conn: &Connection, profile: i64) -> Result<Vec<Item>, String> {
+    shelf(conn, Shelf::Watchlist, profile)
+}
+
+/// Saves a film or a series for later, or removes it. Favourites, playlists and
+/// files are left alone.
+pub fn set_watchlisted(
+    conn: &Connection,
+    profile: i64,
+    media: MediaRef,
+    listed: bool,
+) -> Result<(), String> {
+    if !matches!(media.media_kind, MediaKind::Film | MediaKind::Series) {
+        return Err("Only films and series go on the watchlist.".into());
     }
-    .map(|_| ())
-    .map_err(sql)
+    keep(conn, Shelf::Watchlist, profile, media, listed)
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]

@@ -218,6 +218,19 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM playlist_entry WHERE media_kind IN ('film', 'episode') AND media_id = old.id;
     END;
     ",
+    // Version 10: the watchlist (#103).
+    "
+    CREATE TABLE watchlist (
+        profile_id INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind IN ('film', 'series')),
+        media_id   INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (profile_id, media_kind, media_id)
+    );
+    CREATE TRIGGER media_file_watchlist_delete AFTER DELETE ON media_file BEGIN
+        DELETE FROM watchlist WHERE media_kind = 'film' AND media_id = old.id;
+    END;
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -322,7 +335,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 9);
+        assert_eq!(version(conn), 10);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -352,6 +365,7 @@ mod tests {
             "parental_control",
             "favorite",
             "playlist_entry",
+            "watchlist",
         ] {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
                 r.get::<_, i64>(0)

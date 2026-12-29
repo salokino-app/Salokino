@@ -1,20 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Announcer } from '../Announcer';
-import { favouriteSet, favouritesList, type ListItem } from '../api/lists';
+import type { ListItem, MediaRef } from '../api/lists';
 import { itemName, MediaRow } from './MediaRow';
 import { useNotice } from './useNotice';
 
-export function Favourites({ onOpen }: { onOpen: (item: ListItem) => void }) {
+/** Favourites or the watchlist: titles that can be opened or taken off. */
+export function TitleList({
+  name,
+  load,
+  remove,
+  onOpen,
+}: {
+  name: string;
+  load: () => Promise<ListItem[]>;
+  remove: (media: MediaRef) => Promise<void>;
+  onOpen: (item: ListItem) => void;
+}) {
   const [items, setItems] = useState<ListItem[]>();
   const { notice, announce, fail } = useNotice();
   const refresh = useCallback(() => {
-    favouritesList().then(setItems).catch(fail);
-  }, [fail]);
+    load().then(setItems).catch(fail);
+  }, [load, fail]);
   useEffect(refresh, [refresh]);
 
   return (
-    <section aria-label="Favourites">
-      {items?.length === 0 && <p>No favourites yet.</p>}
+    <section aria-label={name}>
+      {items?.length === 0 && <p>{name} is empty.</p>}
       <ul className="media-list">
         {items?.map(item => {
           const id = `${item.mediaKind}-${item.mediaId}`;
@@ -22,16 +33,17 @@ export function Favourites({ onOpen }: { onOpen: (item: ListItem) => void }) {
             <MediaRow
               key={id}
               item={item}
-              navId={'favourite-' + id}
+              navId={name + '-' + id}
+              onRefused={announce}
               onOpen={() => onOpen(item)}
             >
               <button
-                data-nav-id={'unfavourite-' + id}
-                aria-label={`Remove ${itemName(item)} from favourites`}
+                data-nav-id={'remove-' + name + '-' + id}
+                aria-label={`Remove ${itemName(item)} from ${name}`}
                 onClick={() =>
-                  void favouriteSet(item, false)
+                  void remove(item)
                     .then(() => {
-                      announce(`${itemName(item)} removed from favourites.`);
+                      announce(`${itemName(item)} removed from ${name}.`);
                       refresh();
                     })
                     .catch(fail)

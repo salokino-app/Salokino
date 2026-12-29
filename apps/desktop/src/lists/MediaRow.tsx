@@ -17,19 +17,26 @@ export function MediaRow({
   item,
   navId,
   onOpen,
+  onRefused,
   children,
 }: {
   item: ListItem;
   navId: string;
   onOpen: () => void;
+  /** Says why an entry that cannot be started was not. */
+  onRefused: (message: string) => void;
   children: ReactNode;
 }) {
   return (
     <li>
       <button
         data-nav-id={navId}
-        disabled={item.status !== 'available'}
-        onClick={onOpen}
+        aria-disabled={item.status !== 'available'}
+        onClick={() =>
+          item.status === 'available'
+            ? onOpen()
+            : onRefused(`${itemName(item)}: ${STATUS[item.status]}.`)
+        }
       >
         {itemName(item)}
       </button>

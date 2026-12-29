@@ -5,8 +5,9 @@ import {
   favouriteSet,
   favouritesList,
   fileRef,
-  sameMedia,
   titleRef,
+  watchlistList,
+  watchlistSet,
 } from '../api/lists';
 import { AddToPlaylist } from './AddToPlaylist';
 import { useNotice } from './useNotice';
@@ -23,6 +24,7 @@ export function ItemActions({
   target: BrowseItem;
 }) {
   const [favourite, setFavourite] = useState(false);
+  const [listed, setListed] = useState(false);
   const [adding, setAdding] = useState(false);
   const { notice, announce, fail } = useNotice();
   const { mediaKind, mediaId } = titleRef(item);
@@ -30,11 +32,13 @@ export function ItemActions({
 
   useEffect(() => {
     let active = true;
+    const holds = (all: { mediaKind: string; mediaId: number }[]) =>
+      all.some(f => f.mediaKind === mediaKind && f.mediaId === mediaId);
     favouritesList()
-      .then(all => {
-        if (active)
-          setFavourite(all.some(f => sameMedia(f, { mediaKind, mediaId })));
-      })
+      .then(all => active && setFavourite(holds(all)))
+      .catch(fail);
+    watchlistList()
+      .then(all => active && setListed(holds(all)))
       .catch(fail);
     return () => {
       active = false;
@@ -51,8 +55,19 @@ export function ItemActions({
       })
       .catch(fail);
 
+  const toggleListed = () =>
+    watchlistSet({ mediaKind, mediaId }, !listed)
+      .then(() => {
+        setListed(!listed);
+        announce(`${name} ${listed ? 'removed from' : 'added to'} watchlist.`);
+      })
+      .catch(fail);
+
   return (
     <>
+      <button data-nav-id="watchlist" onClick={() => void toggleListed()}>
+        {listed ? 'Remove from watchlist' : 'Add to watchlist'}
+      </button>
       <button data-nav-id="favourite" onClick={() => void toggle()}>
         {favourite ? 'Remove from favourites' : 'Add to favourites'}
       </button>

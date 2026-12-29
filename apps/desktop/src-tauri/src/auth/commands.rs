@@ -180,6 +180,11 @@ mod tests {
                 profiles::commands::profile_delete,
                 crate::parental::commands::parental_set,
                 crate::parental::commands::parental_remove,
+                library::correct::correction_get,
+                library::correct::correction_search,
+                library::correct::correction_choose,
+                library::correct::correction_save,
+                library::correct::correction_reset,
                 auth_set_pin,
                 auth_sign_in,
                 auth_sign_out,
@@ -214,6 +219,20 @@ mod tests {
                 json!({"profileId": 2, "maxAgeRating": 12, "allowExplicit": false, "pin": "2222"}),
             ),
             ("parental_remove", json!({"profileId": 2})),
+            ("correction_get", json!({"fileId": 1})),
+            (
+                "correction_search",
+                json!({"catalogue": "movie", "query": " "}),
+            ),
+            (
+                "correction_choose",
+                json!({"fileId": 1, "tmdbId": 1, "region": "US"}),
+            ),
+            (
+                "correction_save",
+                json!({"fileId": 1, "edit": {"title": "x", "ageRating": 0}}),
+            ),
+            ("correction_reset", json!({"fileId": 1, "region": "US"})),
             ("library_remove_source", json!({"sourceId": 1})),
             ("profile_delete", json!({"id": 2})),
         ];

@@ -231,6 +231,18 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM watchlist WHERE media_kind = 'film' AND media_id = old.id;
     END;
     ",
+    // Version 11: corrections made by an admin (#60). The corrected values are
+    // in `media_metadata`; a row here keeps recognition from replacing them.
+    // `tmdb_id` 0 there means information typed without a provider match.
+    "
+    CREATE TABLE media_correction (
+        file_id               INTEGER PRIMARY KEY REFERENCES media_file(id) ON DELETE CASCADE,
+        chosen_match          INTEGER NOT NULL DEFAULT 0 CHECK (chosen_match IN (0, 1)),
+        edited                TEXT NOT NULL DEFAULT '',
+        updated_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -335,7 +347,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 10);
+        assert_eq!(version(conn), 11);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -366,6 +378,7 @@ mod tests {
             "favorite",
             "playlist_entry",
             "watchlist",
+            "media_correction",
         ] {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
                 r.get::<_, i64>(0)

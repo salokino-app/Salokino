@@ -1,5 +1,5 @@
 //! Offline browse/search projection over scanned files and optional #28 metadata.
-use super::{Library, blocking, filename};
+use super::{Library, blocking, correct::provenance};
 use crate::parental::{Access, Content};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,8 @@ pub struct BrowseItem {
     series_summary: Option<String>,
     season: Option<i32>,
     episode: Option<i32>,
+    /// Where the shown information comes from; none for a bare file.
+    provenance: Option<&'static str>,
 }
 
 /// Series name, series id and genres come from the TMDB responses #28 caches:
@@ -50,12 +52,12 @@ pub struct BrowseItem {
 /// request URL of its own detail response, the only link between the two.
 /// Season and episode numbers are not read from here, see [`episode_numbers`].
 const METADATA: &str = "WITH episodes AS (
-        SELECT json_extract(body,'$.id') AS id,
+        SELECT json_extract(body,'$.id') AS id, request,
                substr(request,1,instr(request,'/season/')-1) AS series_url
         FROM tmdb_response WHERE request LIKE '%/tv/%/season/%/episode/%'
     )
-    SELECT d.file_id, d.year, d.summary, d.poster_name, d.age_rating, json_extract(c.body,'$.genres') AS genres,
-           json_extract(c.body,'$.name') AS series, e.series_url AS series_id,
+    SELECT d.file_id, d.year, d.summary, d.poster_name, d.age_rating, d.tmdb_id, json_extract(c.body,'$.genres') AS genres,
+           json_extract(c.body,'$.name') AS series, e.series_url AS series_id, e.request,
            json_extract(c.body,'$.overview') AS series_summary
     FROM media_metadata d
     LEFT JOIN episodes e ON d.media_type='episode' AND e.id=d.tmdb_id
@@ -63,15 +65,14 @@ const METADATA: &str = "WITH episodes AS (
         THEN e.series_url || '?append_to_response=content_ratings'
         ELSE 'https://api.themoviedb.org/3/movie/' || d.tmdb_id || '?append_to_response=release_dates' END";
 
-/// Season and episode of a recognised episode, from the same filename parser
-/// #28 used to ask TMDB for it.
-fn episode_numbers(relative_path: &str) -> (Option<i32>, Option<i32>) {
-    match filename::parse(Path::new(&relative_path.replace('\\', "/"))) {
-        Some(filename::Name::Episode {
-            season, episode, ..
-        }) => (Some(season.into()), Some(episode.into())),
-        _ => (None, None),
-    }
+/// Season and episode from the episode request of TMDB, which also holds
+/// after an admin chose them for a file named differently.
+fn episode_numbers(request: &str) -> (Option<i32>, Option<i32>) {
+    let number = |marker: &str| {
+        let rest = request.split_once(marker)?.1;
+        rest.split(['/', '?']).next()?.parse().ok()
+    };
+    (number("/season/"), number("/episode/"))
 }
 
 fn match_expression(text: &str) -> String {
@@ -107,9 +108,10 @@ pub(super) fn browse(
         coalesce(t.title,t.filename) AS title,d.year,d.summary,d.poster_name,
         d.series,d.series_id,d.series_summary,
         (SELECT json_group_array(value->>'name') FROM json_each(d.genres)) AS genres,
-        d.age_rating
+        d.age_rating,d.request,d.tmdb_id,c.chosen_match,c.edited
         FROM media_file f JOIN source s ON s.id=f.source_id JOIN browse_title t ON t.rowid=f.id
-        LEFT JOIN metadata d ON d.file_id=f.id WHERE f.kind='video'
+        LEFT JOIN metadata d ON d.file_id=f.id
+        LEFT JOIN media_correction c ON c.file_id=f.id WHERE f.kind='video'
         AND (?1 IS NULL OR s.id=?1) AND (?2 IS NULL OR d.year=?2)
         AND (?3 IS NULL OR EXISTS (SELECT 1 FROM json_each(d.genres) WHERE value->>'name'=?3 COLLATE NOCASE))
         {search} ORDER BY {order}");
@@ -129,10 +131,12 @@ pub(super) fn browse(
             let genres: String = r.get(12)?;
             let series_id: Option<String> = r.get(10)?;
             let (season, episode) = match series_id {
-                Some(_) => episode_numbers(&r.get::<_, String>(2)?),
+                Some(_) => episode_numbers(&r.get::<_, String>(14)?),
                 None => (None, None),
             };
+            let provenance = provenance(r.get(15)?, r.get(16)?, r.get(17)?);
             Ok(Some(BrowseItem {
+                provenance,
                 id: r.get(0)?,
                 path: Path::new(&r.get::<_, String>(1)?).join(r.get::<_, String>(2)?),
                 source_id: r.get(3)?,

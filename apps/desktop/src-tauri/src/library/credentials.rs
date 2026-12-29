@@ -31,6 +31,7 @@ pub(crate) fn authorize(
 ) -> Result<(), SecretError> {
     library
         .authorize(auth, permission)
+        .map(|_| ())
         .map_err(SecretError::Forbidden)
 }
 

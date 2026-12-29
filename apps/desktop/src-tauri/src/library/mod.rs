@@ -3,6 +3,7 @@
 //! thread and report through the `library-scan` event.
 
 pub mod browse;
+pub mod correct;
 pub mod credentials;
 mod filename;
 mod migrations;
@@ -87,9 +88,8 @@ impl Library {
 
     /// Refuses the desktop interface unless its admin session allows
     /// `permission`.
-    pub(crate) fn authorize(&self, auth: &Auth, permission: Permission) -> Result<(), String> {
-        auth.authorize(&self.open()?, Client::Tv, self.active_profile(), permission)?;
-        Ok(())
+    pub(crate) fn authorize(&self, auth: &Auth, permission: Permission) -> Result<i64, String> {
+        Ok(auth.authorize(&self.open()?, Client::Tv, self.active_profile(), permission)?)
     }
 
     /// What the active profile may see, with the connection it was read on.
@@ -528,7 +528,8 @@ fn recognise_source(
     let files = conn
         .prepare(
             "SELECT m.id, s.path, m.path FROM media_file m JOIN source s ON s.id=m.source_id
-         WHERE s.id=?1 AND m.kind='video' ORDER BY m.id",
+         WHERE s.id=?1 AND m.kind='video'
+         AND m.id NOT IN (SELECT file_id FROM media_correction) ORDER BY m.id",
         )?
         .query_map([source_id], |r| {
             Ok(VideoFile {

@@ -7,11 +7,15 @@ mod linux;
 pub mod music;
 mod playback;
 pub mod queue;
+mod subtitles;
 mod tracks;
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
 };
 
@@ -20,11 +24,16 @@ use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::Serialize;
+pub use subtitles::SubtitleStyle;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tracks::{LoadState, RawTrack, TrackKind, TrackStatus, Tracks};
 
 /// Event emitted when an observed playback property changes.
 pub const PLAYER_STATE_EVENT: &str = "player-state";
+
+/// Counts the loads and stops asked for, so that a slow one can tell that it
+/// has been overtaken.
+static LOAD_REQUESTS: AtomicU64 = AtomicU64::new(0);
 
 /// Holds the libmpv instance once it has been attached to the main window.
 #[derive(Default)]
@@ -39,6 +48,57 @@ pub struct UpNext {
     session: i64,
     path: String,
     seconds: u64,
+}
+
+/// The playing item, for the extension host.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Current {
+    pub session: i64,
+    pub profile: i64,
+    /// The name shown to extensions granted `playback.events`.
+    pub title: Option<String>,
+    pub paused: bool,
+    pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Control {
+    Pause,
+    Resume,
+    Stop,
+}
+
+pub(crate) fn current_playback(app: &AppHandle) -> Option<Current> {
+    with_playback(app, |p, lib, mpv| Ok(p.current_item(lib, mpv)))
+        .ok()
+        .flatten()
+}
+
+/// Acts only if `owner` accepts what is playing, checked under the same lock
+/// as the command. `false` when it does not.
+pub(crate) fn control_playback(
+    app: &AppHandle,
+    owner: impl FnOnce(&Current) -> bool,
+    control: Control,
+) -> Result<bool, String> {
+    with_playback(app, |p, lib, mpv| {
+        if !p
+            .current_item(lib, mpv)
+            .is_some_and(|current| owner(&current))
+        {
+            return Ok(false);
+        }
+        match control {
+            Control::Pause => mpv.set_property("pause", true).map_err(|e| e.to_string())?,
+            Control::Resume => mpv
+                .set_property("pause", false)
+                .map_err(|e| e.to_string())?,
+            Control::Stop if p.queue_current() => p.stop_queue(app, mpv)?,
+            Control::Stop => p.stop(app, lib, mpv, "Playback stopped by an extension.")?,
+        }
+        Ok(true)
+    })
 }
 
 /// A playback property change sent to the frontend.
@@ -295,6 +355,7 @@ pub fn detach(app: &AppHandle) {
 // library check is a single indexed lookup, cheap enough for that thread.
 #[tauri::command]
 pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Result<(), String> {
+    LOAD_REQUESTS.fetch_add(1, Ordering::SeqCst);
     let shared = Arc::clone(&app.state::<Player>().2);
     with_playback(&app, |p, l, m| {
         // A choice made in the previous video must not carry over.
@@ -302,6 +363,37 @@ pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Re
         let _ = m.set_property("sid", "auto");
         let previous = shared.lock().unwrap().replace_with(&path);
         let loaded = p.load(&app, l, m, &path, from_start.unwrap_or(false));
+        if loaded.is_err() {
+            *shared.lock().unwrap() = previous;
+        }
+        loaded
+    })
+}
+
+/// Records that the viewer asked for something else to play.
+pub(super) fn overtake() {
+    LOAD_REQUESTS.fetch_add(1, Ordering::SeqCst);
+}
+
+pub(crate) fn load_request() -> u64 {
+    LOAD_REQUESTS.load(Ordering::SeqCst)
+}
+
+/// Plays an address that a content source resolved and the extension host
+/// checked, recorded under `key`. The item is not in the library, so parental
+/// control judges it by the age level the source gave it.
+pub(crate) fn load_remote(
+    app: &AppHandle,
+    key: &str,
+    url: &str,
+    age_rating: Option<u8>,
+) -> Result<(), String> {
+    let shared = Arc::clone(&app.state::<Player>().2);
+    with_playback(app, |p, l, m| {
+        let _ = m.set_property("aid", "auto");
+        let _ = m.set_property("sid", "auto");
+        let previous = shared.lock().unwrap().replace_with(url);
+        let loaded = p.start(app, l, m, key, url, false, Some(age_rating));
         if loaded.is_err() {
             *shared.lock().unwrap() = previous;
         }
@@ -327,6 +419,13 @@ pub fn player_choose_next(app: AppHandle, session: i64, play: bool) -> Result<()
 /// Saves and stops playback, then makes `id` the active profile. The caller
 /// has checked that the profile may be selected.
 pub(crate) fn switch_active_profile(app: &AppHandle, id: i64) -> Result<(), String> {
+    // Timers of the profile being left are cancelled, even if it comes back.
+    if let Some(left) = app.state::<Library>().active_profile()
+        && left != id
+        && let Some(extensions) = app.try_state::<crate::extensions::Extensions>()
+    {
+        extensions.profile_left(left);
+    }
     let player = app.state::<Player>();
     if player.0.lock().unwrap().is_none() {
         // Without libmpv there is no playback to stop.
@@ -342,14 +441,18 @@ fn read_tracks(mpv: &Mpv) -> Tracks {
     let raw: Vec<RawTrack> = (0..count)
         .filter_map(|i| {
             let field = |name: &str| mpv.get_property::<String>(&format!("track-list/{i}/{name}"));
+            let flag = |name: &str| {
+                mpv.get_property::<bool>(&format!("track-list/{i}/{name}"))
+                    .unwrap_or(false)
+            };
             Some(RawTrack {
                 kind: field("type").ok()?,
                 id: field("id").ok()?.parse().ok()?,
                 lang: field("lang").ok(),
                 title: field("title").ok(),
-                selected: mpv
-                    .get_property::<bool>(&format!("track-list/{i}/selected"))
-                    .unwrap_or(false),
+                selected: flag("selected"),
+                visual_impaired: flag("visual-impaired"),
+                hearing_impaired: flag("hearing-impaired"),
             })
         })
         .collect();
@@ -436,6 +539,58 @@ pub fn player_set_subtitle_track(
     with_mpv(&player, |mpv| mpv.set_property("sid", id))
 }
 
+/// The subtitle appearance of the profile and the offset of the current file.
+#[derive(Debug, Serialize)]
+pub struct SubtitleSettings {
+    #[serde(flatten)]
+    style: SubtitleStyle,
+    delay_ms: i64,
+}
+
+fn subtitle_settings(mpv: &Mpv, library: &Library) -> Result<SubtitleSettings, String> {
+    let delay: f64 = mpv.get_property("sub-delay").unwrap_or(0.0);
+    Ok(SubtitleSettings {
+        style: library.subtitle_style(library.active_profile())?,
+        delay_ms: (delay * 1000.0).round() as i64,
+    })
+}
+
+#[tauri::command]
+pub fn player_subtitle_settings(app: AppHandle) -> Result<SubtitleSettings, String> {
+    with_playback(&app, |_, library, mpv| subtitle_settings(mpv, library))
+}
+
+/// Saves the style for the active profile and applies it without reloading.
+#[tauri::command]
+pub fn player_set_subtitle_style(
+    app: AppHandle,
+    style: SubtitleStyle,
+) -> Result<SubtitleSettings, String> {
+    with_playback(&app, |_, library, mpv| {
+        let profile = library.active_profile().ok_or("Choose a profile first.")?;
+        library.save_subtitle_style(profile, style)?;
+        style.apply(mpv)?;
+        subtitle_settings(mpv, library)
+    })
+}
+
+/// Shows subtitles later (positive) or earlier (negative) in the current file.
+#[tauri::command]
+pub fn player_set_subtitle_delay(
+    app: AppHandle,
+    delay_ms: i64,
+) -> Result<SubtitleSettings, String> {
+    if delay_ms.abs() > subtitles::MAX_DELAY_MS {
+        return Err("the subtitle offset is limited to one minute".into());
+    }
+    current_tracks_checked(&app.state::<Player>())?;
+    with_playback(&app, |_, library, mpv| {
+        mpv.set_property("sub-delay", delay_ms as f64 / 1000.0)
+            .map_err(|e| e.to_string())?;
+        subtitle_settings(mpv, library)
+    })
+}
+
 /// The tracks, refused while no file is loaded (`invalid_state` in the API).
 fn current_tracks_checked(player: &State<Player>) -> Result<Tracks, String> {
     let tracks = with_mpv(player, |mpv| Ok(current_tracks(player, mpv)))?;
@@ -449,6 +604,7 @@ fn current_tracks_checked(player: &State<Player>) -> Result<Tracks, String> {
 /// Stops playback and unloads the file.
 #[tauri::command]
 pub fn player_stop(app: AppHandle) -> Result<(), String> {
+    LOAD_REQUESTS.fetch_add(1, Ordering::SeqCst);
     with_playback(&app, |p, l, m| {
         p.finish(&app, l, m)?;
         p.queue.stop();

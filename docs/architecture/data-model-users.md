@@ -278,6 +278,7 @@ Each token contains 256 random bits. Hashing its encoded value with SHA-256 lets
 | `installed_at`            | TEXT    | No       | First installation.                                                             | `2026-11-28T20:15:00Z`                  |
 | `updated_at`              | TEXT    | No       | Last update, enable or disable.                                                 | `2026-11-28T20:15:00Z`                  |
 | `installed_by_profile_id` | INTEGER | Yes      | Admin who installed it.                                                         | `1`                                     |
+| `settings`                | TEXT    | No       | Configured values as a JSON object; missing keys take the manifest default.     | `{"unit":"minutes"}`                    |
 
 ### `extension_permission`
 
@@ -287,7 +288,7 @@ One row per granted permission; anything without a row is refused ([ADR-018](../
 | ----------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `extension_id`          | TEXT    | No       | Foreign key to `installed_extension`; part of the primary key.                                                | `org.salokino.weather` |
 | `permission`            | TEXT    | No       | `network`, `library.read`, `playback.control`, `playback.events`, `storage` or `ui.home-widget`; part of key. | `network`              |
-| `scope`                 | TEXT    | No       | Domain for `network`, empty string otherwise; part of the key.                                                | `api.open-meteo.com`   |
+| `scope`                 | TEXT    | No       | Domain or `*.` domain for `network`, else empty; part of the key.                                              | `api.open-meteo.com`   |
 | `granted_at`            | TEXT    | No       | When the admin accepted it.                                                                                   | `2026-11-28T20:15:00Z` |
 | `granted_by_profile_id` | INTEGER | Yes      | Admin who accepted it.                                                                                        | `1`                    |
 
@@ -445,6 +446,10 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 ### Implemented watchlist (#103)
 
 - Schema version 10 creates `watchlist` (`profile_id`, `media_kind` `film` or `series`, `media_id`, `created_at`; the first three are the key), with the same references, states and parental rule as favourites. Removing an entry changes nothing else.
+
+### Implemented series information (#91)
+
+`extension_series` caches an information provider's answers: `series_key` (the title, lower case), `extension_id` (deleted with the extension), `payload` (the series as JSON; empty when nothing matched) and `fetched_at`.
 
 ## Indexes
 

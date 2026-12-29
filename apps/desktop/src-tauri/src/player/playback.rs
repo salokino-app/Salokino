@@ -24,7 +24,7 @@ pub(super) struct Playback {
     end_message: Option<String>,
     pub(super) queue: Queue,
     /// Token of the queue item loaded in mpv; negative, unlike session ids.
-    queued: Option<i64>,
+    pub(super) queued: Option<i64>,
     last_token: i64,
 }
 struct Countdown {
@@ -49,6 +49,23 @@ impl Playback {
             return Err("This file or its source is unavailable.".into());
         }
         lib.ensure_playable(path)?;
+        self.start(app, lib, mpv, path, path, from_start, None)
+    }
+
+    /// Plays `media`, kept in progress and history under `key`. The caller has
+    /// checked that `media` may be opened. `remote` is the age level of an item
+    /// that is not in the library.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        key: &str,
+        media: &str,
+        from_start: bool,
+        remote: Option<Option<u8>>,
+    ) -> Result<(), String> {
         self.finish(app, lib, mpv)?;
         // A video replaces the music; the upcoming entries stay.
         if self.queue.current().is_some() {
@@ -57,12 +74,27 @@ impl Playback {
             self.publish_queue(app);
         }
         let _ = mpv.set_property("vid", "auto");
-        let mut session = Session::begin(lib, path, from_start)?;
+        let mut session = match remote {
+            None => Session::begin(lib, key, from_start)?,
+            Some(age_rating) => Session::begin_remote(lib, key, age_rating)?,
+        };
         // start is a time in seconds, applied on opening the file, before decoding.
         let start = format!("{:.3}", session.position as f64 / 1000.);
+        // The profile's subtitle style, and no offset left from another file.
+        // Playback goes on without them if mpv refuses.
+        if let Err(e) = lib
+            .subtitle_style(lib.active_profile())
+            .and_then(|style| style.apply(mpv))
+            .and_then(|()| {
+                mpv.set_property("sub-delay", 0.0)
+                    .map_err(|e| e.to_string())
+            })
+        {
+            eprintln!("subtitle appearance: {e}");
+        }
         if let Err(e) = mpv
             .set_property("start", start.as_str())
-            .and_then(|_| mpv.command("loadfile", &[path, "replace"]))
+            .and_then(|_| mpv.command("loadfile", &[media, "replace"]))
         {
             session.save(lib, true)?;
             return Err(e.to_string());
@@ -72,7 +104,7 @@ impl Playback {
         self.last_save = Some(Instant::now());
         self.offered = false;
         self.end_message = None;
-        self.publish(app, PlayerState::PlayingItem(path.into()));
+        self.publish(app, PlayerState::PlayingItem(key.into()));
         mpv.set_property("pause", false).map_err(|e| e.to_string())
     }
 
@@ -235,6 +267,33 @@ impl Playback {
             }
         }))
     }
+    /// What is playing, as extensions may see it.
+    pub(super) fn current_item(&self, lib: &Library, mpv: &Mpv) -> Option<super::Current> {
+        let Some(s) = self.session.as_ref() else {
+            return self.current_queued(lib, mpv);
+        };
+        Some(super::Current {
+            session: s.id,
+            profile: s.profile,
+            title: Path::new(&s.path)
+                .file_stem()
+                .map(|name| name.to_string_lossy().chars().take(500).collect()),
+            paused: mpv.get_property::<bool>("pause").unwrap_or(false),
+            position_ms: u64::try_from(s.position).unwrap_or(0),
+            duration_ms: s.duration.and_then(|d| u64::try_from(d).ok()),
+        })
+    }
+    /// Saves, stops and leaves the player screen with `message`.
+    pub(super) fn stop(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        message: &str,
+    ) -> Result<(), String> {
+        self.return_to_library(app, lib, mpv, message.into())
+    }
+
     pub fn snapshot(&self) -> Vec<PlayerState> {
         let mut states = Vec::new();
         if let Some(s) = &self.session {

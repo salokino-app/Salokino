@@ -170,6 +170,39 @@ impl Playback {
         Err("There is no previous item.".into())
     }
 
+    /// Music or a podcast playing from the queue, as extensions may see it.
+    /// Its session is the negative token of the loaded entry.
+    pub(super) fn current_queued(&self, lib: &Library, mpv: &Mpv) -> Option<super::Current> {
+        let session = self.queued?;
+        let entry = self.queue.current()?;
+        let profile = lib.active_profile()?;
+        let item = item(lib, profile, entry.media_kind, entry.media_id)
+            .ok()
+            .flatten()?;
+        let milliseconds = |name: &str| {
+            mpv.get_property::<f64>(name)
+                .ok()
+                .map(|seconds| (seconds.max(0.) * 1000.).round() as u64)
+        };
+        Some(super::Current {
+            session,
+            profile,
+            title: Some(item.title.chars().take(500).collect()),
+            paused: mpv.get_property::<bool>("pause").unwrap_or(false),
+            position_ms: milliseconds("time-pos").unwrap_or(0),
+            duration_ms: milliseconds("duration"),
+        })
+    }
+
+    /// Stops the queue for an extension and says why.
+    pub(super) fn stop_queue(&mut self, app: &AppHandle, mpv: &Mpv) -> Result<(), String> {
+        self.queue.stop();
+        self.unload(app, mpv)?;
+        self.publish_queue(app);
+        let _ = app.emit(QUEUE_NOTICE_EVENT, "Playback stopped by an extension.");
+        Ok(())
+    }
+
     /// Stops mpv after the queue ran out or its current entry left.
     fn unload(&mut self, app: &AppHandle, mpv: &Mpv) -> Result<(), String> {
         self.release_queue();
@@ -264,6 +297,7 @@ pub fn queue_play_items(
     media_ids: Vec<i64>,
     start: usize,
 ) -> Result<(), String> {
+    super::overtake();
     with_playback(&app, |p, lib, mpv| {
         let first = *media_ids.get(start).ok_or("Nothing to play.")?;
         check_visible(lib, media_kind, first)?;
@@ -362,6 +396,7 @@ fn play(app: &AppHandle, selection: Selection) -> Result<Selection, String> {
     if selection.items.is_empty() {
         return Err("Nothing in this list can be played from the queue.".into());
     }
+    super::overtake();
     with_playback(app, |p, lib, mpv| {
         p.queue
             .replace(&selection.items, 0)
@@ -398,6 +433,7 @@ pub fn queue_add(app: AppHandle, media_kind: MediaKind, media_id: i64) -> Result
 /// Starts the first queue entry when nothing from the queue is playing.
 #[tauri::command]
 pub fn queue_start(app: AppHandle) -> Result<(), String> {
+    super::overtake();
     with_playback(&app, |p, lib, mpv| {
         if p.queue.current().is_some() {
             return mpv.set_property("pause", false).map_err(|e| e.to_string());
@@ -412,11 +448,13 @@ pub fn queue_start(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn queue_next_item(app: AppHandle) -> Result<(), String> {
+    super::overtake();
     with_playback(&app, |p, lib, mpv| p.queue_next(&app, lib, mpv, false))
 }
 
 #[tauri::command]
 pub fn queue_previous_item(app: AppHandle) -> Result<(), String> {
+    super::overtake();
     with_playback(&app, |p, lib, mpv| p.queue_previous(&app, lib, mpv))
 }
 

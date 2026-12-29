@@ -10,13 +10,19 @@ import {
   playerSnapshot,
   playerSetAudioTrack,
   playerSetSubtitleTrack,
+  playerSetSubtitleStyle,
+  playerSetSubtitleDelay,
+  playerSubtitleSettings,
+  type SubtitleSettings,
   playerStop,
   playerTogglePause,
   type PlayerState,
   type Tracks,
 } from '../api/player';
+import { extensionSourcePlay } from '../api/extensions';
 import { formatTime, titleFromPath } from './format';
 import { LONG_SEEK, SHORT_SEEK, playerAction } from './keys';
+import { applyAction, describeChange, type SubtitleAction } from './subtitles';
 import { TrackMenu, type TrackKind } from './TrackMenu';
 
 const NO_TRACKS: Tracks = {
@@ -39,12 +45,15 @@ export function PlayerScreen({
   title,
   fromStart = false,
   attached = false,
+  source,
   onBack,
 }: {
   path: string;
   title: string;
   fromStart?: boolean;
   attached?: boolean;
+  /** An item of a content source, resolved and loaded by Rust. */
+  source?: { extension: string; item: string };
   onBack: (message?: string) => void;
 }) {
   const [currentTitle, setCurrentTitle] = useState(title);
@@ -59,6 +68,7 @@ export function PlayerScreen({
   const barVisible = bar.visible;
   const [tracks, setTracks] = useState<Tracks>(NO_TRACKS);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subtitles, setSubtitles] = useState<SubtitleSettings>();
   // Spoken by screen readers. Only discrete events go here, never the clock,
   // which changes several times per second.
   const [announcement, setAnnouncementState] = useState({ message: '', id: 0 });
@@ -85,18 +95,21 @@ export function PlayerScreen({
     let stopped = false;
     // The next episode already announced: countdown updates repeat it.
     let upNext: string | undefined;
+    // The key of a source item is not a name to show.
+    const shownTitle = (value: string) =>
+      value.startsWith('extension:') ? title : titleFromPath(value);
     const apply = (state: PlayerState) => {
       switch (state.name) {
         case 'playing-item':
           started = false;
           setError('');
-          setCurrentTitle(titleFromPath(state.value));
+          setCurrentTitle(shownTitle(state.value));
           setNext(null);
           upNext = undefined;
           setPosition(0);
           setDuration(0);
           position$.current = duration$.current = 0;
-          announce(`Playing ${titleFromPath(state.value)}`);
+          announce(`Playing ${shownTitle(state.value)}`);
           section.current?.focus();
           break;
         case 'up-next':
@@ -162,7 +175,13 @@ export function PlayerScreen({
           started = true;
           return;
         }
-        if (fromStart) await playerLoad(path, true);
+        if (source) {
+          const credit = await extensionSourcePlay(
+            source.extension,
+            source.item,
+          );
+          announce(credit.text);
+        } else if (fromStart) await playerLoad(path, true);
         else await playerLoad(path);
         if (!cancelled) announce(`Playing ${title}`);
       })
@@ -174,7 +193,7 @@ export function PlayerScreen({
       unlisten.then(stop => stop());
       if (!stopped && !attached) void playerStop().catch(() => {});
     };
-  }, [path, title, announce, fromStart, attached, onBack]);
+  }, [path, title, announce, fromStart, attached, source, onBack]);
 
   // The list button that opened the player is gone: without this, focus falls
   // back to the page and screen readers lose their place.
@@ -278,8 +297,11 @@ export function PlayerScreen({
   );
 
   const openMenu = useCallback(() => {
-    if (tracks.status === 'ready') setMenuOpen(true);
-    else announce('Audio and subtitles are not available yet');
+    if (tracks.status === 'ready') {
+      setMenuOpen(true);
+      // Without them the menu only lists the tracks.
+      playerSubtitleSettings().then(setSubtitles).catch(console.error);
+    } else announce('Audio and subtitles are not available yet');
   }, [tracks.status, announce]);
 
   // Changes the track without restarting playback. mpv then reports the new
@@ -304,6 +326,26 @@ export function PlayerScreen({
         });
     },
     [announce],
+  );
+
+  const changeSubtitles = useCallback(
+    (action: SubtitleAction) => {
+      if (!subtitles) return;
+      const change = applyAction(subtitles, action);
+      ('style' in change
+        ? playerSetSubtitleStyle(change.style)
+        : playerSetSubtitleDelay(change.delayMs)
+      )
+        .then(updated => {
+          setSubtitles(updated);
+          announce(describeChange(action, updated));
+        })
+        .catch((reason: unknown) => {
+          console.error(reason);
+          announce('Could not change the subtitle appearance');
+        });
+    },
+    [subtitles, announce],
   );
 
   useEffect(() => {
@@ -438,7 +480,9 @@ export function PlayerScreen({
       {menuOpen ? (
         <TrackMenu
           tracks={tracks}
+          subtitles={subtitles}
           onChoose={chooseTrack}
+          onStyle={changeSubtitles}
           onClose={() => setMenuOpen(false)}
         />
       ) : null}

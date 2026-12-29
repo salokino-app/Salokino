@@ -1,9 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { authSignOut } from '../api/auth';
 import type { Profile } from '../api/profiles';
+import type { AccessibilityPreferences } from '../theme/useAccessibility';
+import type { Appearance } from '../theme/useTheme';
+import { AccessibilitySetting } from './AccessibilitySetting';
 import { AdminArea } from './AdminArea';
+import { AppearanceSetting } from './AppearanceSetting';
 import { AutoplaySetting } from './AutoplaySetting';
 import { CredentialStorage } from './CredentialStorage';
+import { DefaultThemeSetting } from './DefaultThemeSetting';
+import { ExtensionsSettings } from './ExtensionsSettings';
 import { MyPin } from './MyPin';
 import { PodcastsSettings } from './PodcastsSettings';
 import { ProfilesSettings } from './ProfilesSettings';
@@ -13,9 +19,13 @@ import { SourcesSettings } from './SourcesSettings';
 export function SettingsScreen({
   profile,
   onBack,
+  appearance,
+  accessibility,
 }: {
   profile?: Profile;
   onBack: () => void;
+  appearance?: Appearance;
+  accessibility?: AccessibilityPreferences;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -38,11 +48,15 @@ export function SettingsScreen({
         Back
       </button>
       <AutoplaySetting />
+      {appearance && <AppearanceSetting appearance={appearance} />}
+      {accessibility && <AccessibilitySetting preferences={accessibility} />}
       {profile && <MyPin profile={profile} />}
       {profile?.role === 'admin' && (
         <AdminArea hasPin={profile.hasPin}>
+          {appearance && <DefaultThemeSetting appearance={appearance} />}
           <SourcesSettings />
           <PodcastsSettings />
+          <ExtensionsSettings />
           <ProfilesSettings />
           <CredentialStorage />
         </AdminArea>

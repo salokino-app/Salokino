@@ -1,0 +1,10 @@
+{
+  "id": "org.salokino.tvmaze",
+  "name": "TVmaze series information",
+  "version": "1.0.0",
+  "author": "Salokino",
+  "description": "Summaries, cast and episode information for series, from TVmaze (CC BY-SA).",
+  "type": "information-provider",
+  "permissions": ["network:api.tvmaze.com", "network:static.tvmaze.com"],
+  "entry": "tvmaze.wasm"
+}

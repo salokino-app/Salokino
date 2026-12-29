@@ -8,6 +8,9 @@ import { Detail } from './browse/Detail';
 import { FilterBar, type Filters } from './browse/Filters';
 import { Artwork, seriesTiles, Tiles, type TileStatus } from './browse/Tiles';
 import { useBrowse } from './browse/useBrowse';
+import { Sources } from './browse/Sources';
+import { Widgets } from './browse/Widgets';
+import { onExtensionsChanged } from './api/extensions';
 import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
 import { MusicPage } from './music/MusicPage';
@@ -22,6 +25,8 @@ import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
 import type { Profile } from './api/profiles';
+import { useAccessibility } from './theme/useAccessibility';
+import { useTheme } from './theme/useTheme';
 import './browse/browse.css';
 
 const tabs = [
@@ -59,9 +64,14 @@ function App({
     title: string;
     fromStart?: boolean;
     attached?: boolean;
+    source?: { extension: string; item: string };
   } | null>(null);
   const [notice, setNotice] = useState('');
   const watch = useWatch();
+  const appearance = useTheme();
+  const accessibility = useAccessibility();
+  const layout = appearance.view?.theme?.layout;
+  const gridHome = layout?.home === 'grid';
   const [previewId, setPreviewId] = useState<number>();
   const [text, setText] = useState('');
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
@@ -82,10 +92,14 @@ function App({
         if (event.state === 'done') refresh();
       }),
       onRecognition(refresh),
+      // A sentence when the host stopped an extension.
+      onExtensionsChanged(message => {
+        if (message) setNotice(message);
+      }),
     ];
     return () => {
       subscriptions.forEach(sub => {
-        void sub.then(stop => stop()).catch(console.error);
+        void sub.then(stop => stop()).catch(() => {});
       });
     };
   }, [refresh]);
@@ -223,7 +237,7 @@ function App({
       focus('[aria-current="page"]');
     else if (page === 'Home') {
       const first = target
-        ?.closest('.poster-row')
+        ?.closest('.poster-row, .poster-grid')
         ?.querySelector<HTMLElement>('button');
       if (first && first !== target) focusElement(first);
       else focus('[data-nav-id="tab-Home"]');
@@ -242,6 +256,7 @@ function App({
           title={playing.title}
           fromStart={playing.fromStart}
           attached={playing.attached}
+          source={playing.source}
           onBack={closePlayer}
         />
       </main>
@@ -291,7 +306,14 @@ function App({
           : page;
 
   return (
-    <main className="browse-app" role="application" aria-label="Media centre">
+    <main
+      className={
+        'browse-app' +
+        (layout?.navigation === 'side' ? ' browse-app--side' : '')
+      }
+      role="application"
+      aria-label="Media centre"
+    >
       {correcting !== null ? (
         <NavScreen
           key="correction"
@@ -308,7 +330,12 @@ function App({
           onBack={closeSettings}
           className="browse"
         >
-          <SettingsScreen profile={profile} onBack={closeSettings} />
+          <SettingsScreen
+            profile={profile}
+            onBack={closeSettings}
+            appearance={appearance}
+            accessibility={accessibility}
+          />
         </NavScreen>
       ) : (
         <NavScreen
@@ -336,6 +363,7 @@ function App({
           ) : (
             <>
               {nav}
+              {appearance.warning && <p role="alert">{appearance.warning}</p>}
               {result?.error && (
                 <p role="alert">
                   Library error: {result.error}{' '}
@@ -344,19 +372,28 @@ function App({
               )}
               {page === 'Home' && (
                 <>
-                  <header className="preview">
-                    {preview && <Artwork item={preview} />}
+                  {/* The grid home has no preview panel of the focused title. */}
+                  <header
+                    className={
+                      gridHome && preview ? 'visually-hidden' : 'preview'
+                    }
+                  >
+                    {preview && !gridHome && <Artwork item={preview} />}
                     <div>
                       {preview ? (
-                        <>
-                          <h1>{preview.title}</h1>
-                          <p>
-                            {[preview.year, ...preview.genres]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                          <p>{preview.summary}</p>
-                        </>
+                        gridHome ? (
+                          <h1>Home</h1>
+                        ) : (
+                          <>
+                            <h1>{preview.title}</h1>
+                            <p>
+                              {[preview.year, ...preview.genres]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                            <p>{preview.summary}</p>
+                          </>
+                        )
                       ) : catalog ? (
                         <EmptyHome
                           onAddSource={
@@ -370,9 +407,11 @@ function App({
                       )}
                     </div>
                   </header>
+                  <Widgets />
                   {items.length > 0 && (
                     <>
                       <Tiles
+                        grid={gridHome}
                         status={status}
                         label="Continue watching"
                         items={continuing}
@@ -381,6 +420,7 @@ function App({
                         onFocus={item => setPreviewId(item.id)}
                       />
                       <Tiles
+                        grid={gridHome}
                         status={status}
                         label="Recently added"
                         items={items.slice(0, 20)}
@@ -388,6 +428,7 @@ function App({
                         onFocus={item => setPreviewId(item.id)}
                       />
                       <Tiles
+                        grid={gridHome}
                         status={status}
                         label="Films"
                         items={films.slice(0, 20)}
@@ -396,6 +437,7 @@ function App({
                         onFocus={item => setPreviewId(item.id)}
                       />
                       <Tiles
+                        grid={gridHome}
                         status={item => status(item, true)}
                         label="Series"
                         series
@@ -406,7 +448,7 @@ function App({
                       />
                     </>
                   )}
-                  {(['Music', 'Podcasts', 'Extensions'] as const).map(name => (
+                  {(['Music', 'Podcasts'] as const).map(name => (
                     <h2 key={name}>
                       <button
                         data-nav-id={name + '-heading'}
@@ -417,6 +459,16 @@ function App({
                       </button>
                     </h2>
                   ))}
+                  {/* Reachable with an empty library: sources bring their own titles. */}
+                  <h2>
+                    <button
+                      data-nav-id="Extensions-heading"
+                      data-label="Extensions ›"
+                      onClick={() => setPage('Extensions')}
+                    >
+                      Extensions ›
+                    </button>
+                  </h2>
                 </>
               )}
               {library && (
@@ -435,6 +487,7 @@ function App({
                     <Tiles
                       status={item => status(item, page === 'Series')}
                       grid
+                      hideHeading
                       label={page}
                       series={page === 'Series'}
                       items={page === 'Films' ? films : series}
@@ -498,6 +551,20 @@ function App({
                   </div>
                 </>
               )}
+              {page === 'Extensions' && (
+                <>
+                  <h1>Extensions</h1>
+                  <Sources
+                    onPlay={(extension, item) =>
+                      setPlaying({
+                        path: `extension:${extension}/${item.id}`,
+                        title: item.title,
+                        source: { extension, item: item.id },
+                      })
+                    }
+                  />
+                </>
+              )}
               {page === 'Music' && <MusicPage revision={revision} />}
               {page === 'Podcasts' && <PodcastsPage />}
               {page === 'My list' && (
@@ -511,9 +578,14 @@ function App({
                 </>
               )}
               {!library &&
-                !['Home', 'Search', 'My list', 'Music', 'Podcasts'].includes(
-                  page,
-                ) && (
+                ![
+                  'Home',
+                  'Search',
+                  'My list',
+                  'Music',
+                  'Podcasts',
+                  'Extensions',
+                ].includes(page) && (
                   <>
                     <h1>{page}</h1>
                     <p>Coming soon.</p>

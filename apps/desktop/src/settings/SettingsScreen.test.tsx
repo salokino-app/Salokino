@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authSetPin, authSignIn, authSignOut, authStatus } from '../api/auth';
 import type { Profile } from '../api/profiles';
@@ -25,6 +25,7 @@ vi.mock('../api/watch', () => ({
 vi.mock('./SourcesSettings', () => ({
   SourcesSettings: () => <p>Sources section</p>,
 }));
+vi.mock('./ExtensionsSettings', () => ({ ExtensionsSettings: () => null }));
 vi.mock('./ProfilesSettings', () => ({ ProfilesSettings: () => null }));
 vi.mock('./CredentialStorage', () => ({ CredentialStorage: () => null }));
 
@@ -85,6 +86,38 @@ it('offers a viewer their PIN and no admin section', () => {
   type('Current PIN', '1234');
   press('Remove');
   expect(authSetPin).toHaveBeenCalledWith(1, null, '1234');
+});
+
+it('lets an unlocked admin change the default theme', async () => {
+  vi.mocked(authStatus).mockResolvedValue({ signedIn: true, hasPin: true });
+  const chooseDefault = vi.fn(async () => {});
+  const appearance = {
+    view: {
+      preference: null,
+      theme: null,
+      themes: [
+        { id: 'dark', name: 'Dark' },
+        { id: 'light', name: 'Light' },
+      ],
+      defaultId: 'dark',
+      warning: null,
+    },
+    warning: '',
+    choose: vi.fn(async () => {}),
+    chooseDefault,
+  };
+  render(
+    <SettingsScreen
+      profile={admin}
+      appearance={appearance}
+      onBack={() => {}}
+    />,
+  );
+  const group = await screen.findByRole('group', {
+    name: 'Installation default theme',
+  });
+  fireEvent.click(within(group).getByRole('button', { name: 'Light' }));
+  expect(chooseDefault).toHaveBeenCalledWith('light');
 });
 
 it('credits TMDB', () => {

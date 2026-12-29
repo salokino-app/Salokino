@@ -1,0 +1,12 @@
+[package]
+name = "sleep-timer"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+salokino-guest = { path = "../sdk" }

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { formatTime } from '../player/format';
 import { resumeSeconds } from './useWatch';
 import { Artwork } from './Tiles';
+import { SeriesInformation } from './SeriesInformation';
 
 export function Detail({
   item,
@@ -118,6 +119,11 @@ export function Detail({
           </button>
         </div>
       </div>
+      <SeriesInformation
+        key={target.path}
+        path={target.path}
+        hasSummary={!!(item.seriesId ? item.seriesSummary : item.summary)}
+      />
       {item.seriesId && (
         <>
           <h2>Seasons</h2>

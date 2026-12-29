@@ -1,0 +1,41 @@
+[
+  {
+    "id": "org.salokino.internet-archive",
+    "name": "Internet Archive",
+    "version": "1.0.0",
+    "author": "Salokino",
+    "description": "Public-domain films from the Internet Archive.",
+    "type": "content-source",
+    "permissions": [
+      "network:archive.org",
+      "network:*.archive.org"
+    ],
+    "entry": "source.wasm"
+  },
+  {
+    "id": "org.salokino.tvmaze",
+    "name": "TVmaze",
+    "version": "1.0.0",
+    "author": "Salokino",
+    "description": "Series summaries, cast and episodes from TVmaze.",
+    "type": "information-provider",
+    "permissions": [
+      "network:api.tvmaze.com",
+      "network:static.tvmaze.com"
+    ],
+    "entry": "provider.wasm"
+  },
+  {
+    "id": "org.salokino.sleep-timer",
+    "name": "Sleep Timer",
+    "version": "1.0.0",
+    "author": "Salokino",
+    "description": "Stops playback when the timer expires.",
+    "type": "widget",
+    "permissions": [
+      "playback.control",
+      "ui.home-widget"
+    ],
+    "entry": "timer.wasm"
+  }
+]

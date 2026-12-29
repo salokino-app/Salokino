@@ -1,0 +1,34 @@
+[package]
+name = "media-core"
+version = "0.1.0"
+description = "Services shared by the desktop entry points"
+license = "GPL-3.0-only"
+edition = "2024"
+rust-version = "1.94"
+
+[features]
+# Lets tests of other crates route granted domains to a local mock server.
+test-support = []
+
+[dependencies]
+jsonschema = { version = "0.68", default-features = false }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+url = "2"
+wasmtime = { version = "47", default-features = false, features = ["cranelift", "parallel-compilation", "runtime", "std"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+# Integration tests route the delivered extensions to a local server.
+media-core = { path = ".", features = ["test-support"] }
+tempfile = "3"
+wat = "1"
+wiremock = "0.6"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[[example]]
+name = "measure_extensions"
+required-features = ["test-support"]

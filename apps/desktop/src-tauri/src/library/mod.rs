@@ -2,6 +2,8 @@
 //! files found in them, stored in SQLite (ADR-004). Scans run on a background
 //! thread and report through the `library-scan` event.
 
+pub mod accessibility;
+pub mod appearance;
 pub mod browse;
 pub mod correct;
 pub mod credentials;
@@ -13,6 +15,7 @@ pub mod podcasts;
 mod scan;
 mod tmdb;
 pub mod watch;
+pub(crate) use filename::{Name, parse as parse_name};
 
 use std::{
     collections::HashSet,

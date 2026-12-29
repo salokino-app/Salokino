@@ -8,6 +8,12 @@ use rusqlite::Connection;
 
 const BROWSE_INDEX: &str = include_str!("browse.sql");
 
+/// Subtitle appearance per profile, as validated JSON (#84).
+const SUBTITLE_STYLE: &str = "ALTER TABLE profile ADD COLUMN subtitle_style TEXT;";
+
+/// Text size and motion preferences per profile, as validated JSON (#93).
+const ACCESSIBILITY: &str = "ALTER TABLE profile ADD COLUMN accessibility TEXT;";
+
 /// Migration scripts; the version of the schema is the number applied.
 const MIGRATIONS: &[&str] = &[
     // Version 1: provisional minimal schema, to be aligned with the library
@@ -382,6 +388,45 @@ const MIGRATIONS: &[&str] = &[
         DELETE FROM playlist_entry WHERE media_kind = 'podcast_episode' AND media_id = old.id;
     END;
     ",
+    // Version 15. The theme choice (#86) already has profile.theme_id.
+    SUBTITLE_STYLE,
+    // Version 16.
+    ACCESSIBILITY,
+    // Version 17: installed extensions (#89, data-model-users.md).
+    "
+    CREATE TABLE installed_extension (
+        id                      TEXT PRIMARY KEY,
+        name                    TEXT NOT NULL,
+        version                 TEXT NOT NULL,
+        package_sha256          TEXT NOT NULL,
+        install_path            TEXT NOT NULL,
+        is_enabled              INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
+        disabled_reason         TEXT CHECK (disabled_reason IN ('user', 'failures')),
+        consecutive_failures    INTEGER NOT NULL DEFAULT 0,
+        settings                TEXT NOT NULL DEFAULT '{}',
+        installed_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        installed_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
+    );
+    CREATE TABLE extension_permission (
+        extension_id          TEXT NOT NULL REFERENCES installed_extension(id) ON DELETE CASCADE,
+        permission            TEXT NOT NULL,
+        scope                 TEXT NOT NULL DEFAULT '',
+        granted_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        granted_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL,
+        PRIMARY KEY (extension_id, permission, scope)
+    );
+    ",
+    // Version 18: answers of the information provider (#91), kept apart from
+    // the library's metadata. `payload` is empty when nothing matched.
+    "
+    CREATE TABLE extension_series (
+        series_key   TEXT PRIMARY KEY,
+        extension_id TEXT NOT NULL REFERENCES installed_extension(id) ON DELETE CASCADE,
+        payload      TEXT,
+        fetched_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -486,7 +531,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 14);
+        assert_eq!(version(conn), 18);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -513,6 +558,8 @@ mod tests {
             "watch_progress",
             "watch_history",
             "source_credential",
+            "installed_extension",
+            "extension_permission",
             "parental_control",
             "favorite",
             "playlist_entry",

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Tracks } from '../api/player';
+import { applyAction, describeChange } from './subtitles';
 import { TrackMenu, menuItems } from './TrackMenu';
 
 const tracks: Tracks = {
@@ -80,5 +81,53 @@ describe('TrackMenu', () => {
     expect(
       screen.getByRole('menuitemradio', { name: /Off/, checked: true }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('subtitle appearance', () => {
+  const settings = {
+    size: 'medium',
+    color: 'white',
+    background: 'none',
+    delay_ms: 0,
+  } as const;
+
+  it('cycles the choices and moves the timing by steps', () => {
+    expect(applyAction(settings, 'size')).toEqual({
+      style: { size: 'large', color: 'white', background: 'none' },
+    });
+    expect(
+      applyAction({ ...settings, background: 'black' }, 'background'),
+    ).toEqual({
+      style: { size: 'medium', color: 'white', background: 'none' },
+    });
+    expect(applyAction(settings, 'earlier')).toEqual({ delayMs: -100 });
+    expect(describeChange('later', { ...settings, delay_ms: 200 })).toBe(
+      'Subtitles 0.2 s later',
+    );
+    expect(describeChange('color', { ...settings, color: 'yellow' })).toBe(
+      'Subtitle colour: yellow',
+    );
+  });
+
+  it('is reached with the arrows and activated with Enter', () => {
+    const onStyle = vi.fn();
+    render(
+      <TrackMenu
+        tracks={tracks}
+        subtitles={settings}
+        onChoose={vi.fn()}
+        onStyle={onStyle}
+        onClose={vi.fn()}
+      />,
+    );
+    // From French: Off, English, then the size.
+    for (let step = 0; step < 3; step++)
+      fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(
+      screen.getByRole('menuitem', { name: 'Size: Medium' }),
+    ).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onStyle).toHaveBeenCalledWith('size');
   });
 });

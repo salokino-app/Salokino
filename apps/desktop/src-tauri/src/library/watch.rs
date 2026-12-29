@@ -1,6 +1,6 @@
 //! Profile-owned playback data. Playback sessions retain their starting profile.
 use super::{Library, blocking};
-use crate::parental::Access;
+use crate::parental::{Access, Content};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use std::{
@@ -33,7 +33,7 @@ impl Library {
         Ok(())
     }
 
-    fn require_profile(&self) -> Result<i64, String> {
+    pub(super) fn require_profile(&self) -> Result<i64, String> {
         self.active_profile()
             .ok_or_else(|| "Choose a profile first.".into())
     }
@@ -102,8 +102,29 @@ impl Library {
 impl Session {
     pub fn begin(lib: &Library, path: &str, from_start: bool) -> Result<Self, String> {
         let profile = lib.require_profile()?;
-        let mut conn = lib.open()?;
+        let conn = lib.open()?;
         ensure_allowed(&conn, profile, path)?;
+        Self::open(conn, profile, path, from_start)
+    }
+
+    /// Like [`Session::begin`] for an item of a content source, which has no
+    /// file to rate: parental control applies to the age level of the source.
+    pub fn begin_remote(lib: &Library, key: &str, age_rating: Option<u8>) -> Result<Self, String> {
+        let profile = lib.require_profile()?;
+        let conn = lib.open()?;
+        let access = Access::load(&conn, profile).map_err(sql)?;
+        if !access.allows(Content::Video(age_rating)) {
+            return Err("This title is not available on this profile.".into());
+        }
+        Self::open(conn, profile, key, false)
+    }
+
+    fn open(
+        mut conn: Connection,
+        profile: i64,
+        path: &str,
+        from_start: bool,
+    ) -> Result<Self, String> {
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql)?;

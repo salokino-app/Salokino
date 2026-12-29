@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: the window showing a recovery code closes only with "I wrote it down"; Cancel and Back no longer dismiss it.
 * Fixed: the "Downloaded" choice of the Films and Series filter now lists the titles saved by the profile.
 * Fixed: the About text of the Android app no longer says that remote control is not available.
 * A user guide and a troubleshooting page cover the desktop app and the Android remote ([#98](https://github.com/salokino-app/salokino/issues/98)).

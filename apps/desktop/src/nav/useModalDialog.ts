@@ -6,8 +6,17 @@ import { BACK_KEYS } from './spatial';
  * Opens and closes a `<dialog>` the way a remote needs it (#31): the focus
  * moves into the dialog, Tab and the arrows stay inside, Back closes it, and
  * the focus returns to the element that opened it.
+ *
+ * With `onStay`, Back leaves the dialog open and calls it instead.
  */
-export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
+export function useModalDialog(
+  ref: RefObject<HTMLDialogElement | null>,
+  onStay?: () => void,
+) {
+  const stay = useRef(onStay);
+  useEffect(() => {
+    stay.current = onStay;
+  }, [onStay]);
   const opener = useRef<HTMLElement | null>(null);
 
   const restore = useCallback(() => {
@@ -51,6 +60,7 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>) {
         event.preventDefault();
         // A held key must not close the dialog under this one as well.
         if (event.repeat) return;
+        if (stay.current) return stay.current();
         dialog.close();
         restore();
       }

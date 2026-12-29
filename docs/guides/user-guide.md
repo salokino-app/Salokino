@@ -38,7 +38,7 @@ The first start asks for a name and a 4-digit PIN. This profile is the admin: it
 
 ![The same form with "Alex" typed and the on-screen keyboard of letters, digits, Shift, Space, Erase and Done open under the name field.](images/on-screen-keyboard.png)
 
-A **recovery code** is shown once. Write it down: it replaces a forgotten admin PIN (**Forgot the PIN?** in the PIN window), after which a new code is shown.
+A **recovery code** is shown once. The window stays until you choose **I wrote it down** (Back does not close it). Write the code down: it replaces a forgotten admin PIN (**Forgot the PIN?** in the PIN window), after which a new code is shown.
 
 At every start, and from the profile name in the top bar, **Who's watching?** lists the profiles. Progress, history, lists, playlists, downloads, theme, text size and subtitle appearance belong to the profile.
 

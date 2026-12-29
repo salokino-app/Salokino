@@ -53,7 +53,7 @@ On the first launch, the only possible action is creating the first profile, whi
 
 ### Recovery of a forgotten PIN
 
-- When an admin sets their own PIN (the first launch included), a 16-character recovery code is shown once. Only its Argon2id hash is stored.
+- When an admin sets their own PIN (the first launch included), a 16-character recovery code is shown once. Only its Argon2id hash is stored. The window showing it closes only with "I wrote it down": Back and Escape leave it open.
 - On the PIN screen of an admin profile, the code allows choosing a new PIN. It is used up and replaced by a new one. Wrong codes are limited like wrong PINs.
 - Another admin can set the PIN without the code.
 - A single admin who loses both the PIN and the code cannot recover them in the application; deleting `library.db` starts over, without the library, progress or history.

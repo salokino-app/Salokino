@@ -61,7 +61,6 @@ export interface SmbShare {
   name: string;
   server: string;
   share: string;
-  /** Empty to connect as a guest. */
   username: string;
   password: string;
 }

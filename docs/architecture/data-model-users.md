@@ -442,6 +442,10 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - A listed item is available, unavailable (file or source not reachable), missing (no longer resolves) or restricted. A restricted item has no title or path, and nothing restricted or missing can be added.
 - Favourite albums, artists and podcasts, and playing a whole playlist, come with their library tables and the queue.
 
+### Implemented watchlist (#103)
+
+- Schema version 10 creates `watchlist` (`profile_id`, `media_kind` `film` or `series`, `media_id`, `created_at`; the first three are the key), with the same references, states and parental rule as favourites. Removing an entry changes nothing else.
+
 ## Indexes
 
 | Table            | Index                              | Used for                                    |

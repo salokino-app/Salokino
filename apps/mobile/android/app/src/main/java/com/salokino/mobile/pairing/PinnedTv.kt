@@ -119,3 +119,14 @@ fun url(endpoint: Endpoint, path: String): String {
     if (!path.startsWith("/api/v1/")) throw IOException("not an API path")
     return "https://${endpoint.host}:${endpoint.port}$path"
 }
+
+/**
+ * A client for the event socket: no overall time limit, and pings so that a
+ * connection lost without a word is noticed.
+ */
+fun pinnedSocketClient(endpoint: Endpoint, pin: String): OkHttpClient =
+    pinnedClient(endpoint, pin)
+        .newBuilder()
+        .callTimeout(0, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()

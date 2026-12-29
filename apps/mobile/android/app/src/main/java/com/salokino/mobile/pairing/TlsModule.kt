@@ -9,13 +9,17 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.google.zxing.client.android.Intents
 import com.google.zxing.integration.android.IntentIntegrator
-import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 
 /**
  * HTTPS to the TV with its pinned certificate, the fingerprint probe and the
@@ -27,6 +31,7 @@ class TlsModule(context: ReactApplicationContext) :
 
     private val work = Executors.newCachedThreadPool()
     private var scan: Promise? = null
+    private val sockets = ConcurrentHashMap<Int, WebSocket>()
 
     init {
         context.addActivityEventListener(this)
@@ -77,6 +82,66 @@ class TlsModule(context: ReactApplicationContext) :
         }
     }
 
+    private fun emit(id: Int, type: String, text: String? = null, code: Int = 0) {
+        if (!reactApplicationContext.hasActiveReactInstance()) return
+        val event = Arguments.createMap()
+        event.putInt("id", id)
+        event.putString("type", type)
+        if (text != null) event.putString("text", text)
+        event.putInt("code", code)
+        reactApplicationContext
+            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+            .emit("salokinoSocket", event)
+    }
+
+    /**
+     * Opens `/api/v1/events`. `id` is chosen by the caller and tags the events:
+     * `open`, `message`, then one `closed` with the close code, the HTTP status
+     * of a refused upgrade, or 0.
+     */
+    @ReactMethod
+    fun openEvents(id: Int, tv: ReadableMap, pin: String, token: String) {
+        try {
+            val target = endpoint(tv)
+            val request = Request.Builder()
+                .url(url(target, "/api/v1/events"))
+                .header("Authorization", "Bearer $token")
+                .build()
+            val listener = object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) = emit(id, "open")
+
+                override fun onMessage(webSocket: WebSocket, text: String) =
+                    emit(id, "message", text)
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, null)
+                    if (sockets.remove(id) != null) emit(id, "closed", code = code)
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (sockets.remove(id) != null) {
+                        emit(id, "closed", code = response?.code ?: 0)
+                    }
+                }
+            }
+            sockets[id] = pinnedSocketClient(target, pin).newWebSocket(request, listener)
+        } catch (error: Exception) {
+            emit(id, "closed")
+        }
+    }
+
+    @ReactMethod
+    fun closeEvents(id: Int) {
+        sockets.remove(id)?.cancel()
+    }
+
+    // Required by NativeEventEmitter.
+    @ReactMethod
+    fun addListener(event: String) = Unit
+
+    @ReactMethod
+    fun removeListeners(count: Int) = Unit
+
     /** Resolves with the text of a QR code, or null when the user leaves. */
     @ReactMethod
     fun scanQr(prompt: String, promise: Promise) {
@@ -111,6 +176,8 @@ class TlsModule(context: ReactApplicationContext) :
 
     override fun invalidate() {
         reactApplicationContext.removeActivityEventListener(this)
+        sockets.values.forEach { it.cancel() }
+        sockets.clear()
         work.shutdownNow()
         super.invalidate()
     }

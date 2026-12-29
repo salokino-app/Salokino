@@ -13,9 +13,20 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(player::Player::default())
+        .manage(player::music::Feed::default())
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
             player::player_load,
+            player::music::queue_state,
+            player::music::queue_play_items,
+            player::music::queue_add,
+            player::music::queue_start,
+            player::music::queue_next_item,
+            player::music::queue_previous_item,
+            player::music::queue_move,
+            player::music::queue_remove,
+            player::music::queue_set_shuffle,
+            player::music::queue_set_repeat,
             player::player_toggle_pause,
             player::player_seek,
             player::player_stop,

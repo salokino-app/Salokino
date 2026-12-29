@@ -6,7 +6,7 @@ pub mod tags;
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use tauri::State;
 
@@ -144,6 +144,13 @@ fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Track> {
         explicit: r.get(12)?,
         cover_key: r.get(13)?,
     })
+}
+
+/// One track by id, without the parental filter.
+pub fn track(conn: &Connection, id: i64) -> Result<Option<Track>, String> {
+    conn.query_row(&format!("{TRACKS} WHERE t.id = ?1"), [id], from_row)
+        .optional()
+        .map_err(|e| e.to_string())
 }
 
 /// Tracks visible to `profile` whose title, artist or album contain every word

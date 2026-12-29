@@ -1,5 +1,5 @@
 //! Serializes mpv commands, session writes and the up-next decision.
-use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load};
+use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load, queue::Queue};
 use crate::library::{
     Library,
     watch::{self, Session},
@@ -22,6 +22,10 @@ pub(super) struct Playback {
     offered: bool,
     next: Option<Countdown>,
     end_message: Option<String>,
+    pub(super) queue: Queue,
+    /// Token of the queue item loaded in mpv; negative, unlike session ids.
+    queued: Option<i64>,
+    last_token: i64,
 }
 struct Countdown {
     path: String,
@@ -45,6 +49,13 @@ impl Playback {
             return Err("This file or its source is unavailable.".into());
         }
         self.finish(app, lib, mpv)?;
+        // A video replaces the music; the upcoming entries stay.
+        if self.queue.current().is_some() {
+            self.queue.stop();
+            self.release_queue();
+            self.publish_queue(app);
+        }
+        let _ = mpv.set_property("vid", "auto");
         let mut session = Session::begin(lib, path, from_start)?;
         // start is a time in seconds, applied on opening the file, before decoding.
         let start = format!("{:.3}", session.position as f64 / 1000.);
@@ -64,21 +75,39 @@ impl Playback {
         mpv.set_property("pause", false).map_err(|e| e.to_string())
     }
 
-    fn publish(&self, app: &AppHandle, state: PlayerState) {
+    pub(super) fn publish(&self, app: &AppHandle, state: PlayerState) {
         let _ = app.emit(PLAYER_STATE_EVENT, state);
     }
 
     pub fn started(&mut self) {
         self.observing = self.starts.pop_front();
     }
+    /// Whether mpv's events are about the video or the queue item in charge.
     pub fn current(&self) -> bool {
+        self.video_current() || self.queue_current()
+    }
+    fn video_current(&self) -> bool {
         self.session
             .as_ref()
             .is_some_and(|s| Some(s.id) == self.observing)
     }
+    pub fn queue_current(&self) -> bool {
+        self.queued.is_some() && self.queued == self.observing
+    }
+    pub(super) fn has_video(&self) -> bool {
+        self.session.is_some()
+    }
+    pub(super) fn expect_queue_file(&mut self) {
+        self.last_token -= 1;
+        self.queued = Some(self.last_token);
+        self.starts.push_back(self.last_token);
+    }
+    pub(super) fn release_queue(&mut self) {
+        self.queued = None;
+    }
 
     fn sample(&mut self, mpv: &Mpv) {
-        if !self.current() {
+        if !self.video_current() {
             return;
         }
         let s = self.session.as_mut().unwrap();
@@ -116,7 +145,15 @@ impl Playback {
         mpv: &Mpv,
         force_save: bool,
     ) -> Result<(), String> {
-        if !self.current() {
+        if self.queue_current() {
+            if mpv.get_property::<bool>("eof-reached").unwrap_or(false) {
+                // Ignore further ticks until the next file has started.
+                self.observing = None;
+                return self.queue_next(app, lib, mpv, true);
+            }
+            return Ok(());
+        }
+        if !self.video_current() {
             return Ok(());
         }
         self.sample(mpv);
@@ -251,7 +288,11 @@ impl Playback {
         }
         self.finish(app, lib, mpv)?;
         mpv.command("stop", &[]).map_err(|e| e.to_string())?;
+        // Nothing queued by one profile keeps playing for another.
+        self.release_queue();
+        self.queue.clear();
         lib.profile.set(id);
+        self.publish_queue(app);
         self.publish(app, PlayerState::Profile(id));
         self.publish(app, PlayerState::Returned("Profile changed.".into()));
         let _ = app.emit("watch-changed", id);

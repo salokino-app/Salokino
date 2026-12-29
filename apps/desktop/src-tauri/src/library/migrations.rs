@@ -389,6 +389,31 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE source ADD COLUMN kind TEXT NOT NULL DEFAULT 'local' CHECK (kind IN ('local', 'smb'));
     ALTER TABLE source DROP COLUMN local_kind;
     ",
+    // Version 16: offline download jobs (#81, offline-downloads.md). A job
+    // outlives its media and source rows, so it references neither.
+    "
+    CREATE TABLE download_job (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id   INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+        media_kind   TEXT NOT NULL
+            CHECK (media_kind IN ('film', 'episode', 'track', 'podcast_episode')),
+        media_id     INTEGER NOT NULL,
+        source_id    INTEGER,
+        source_path  TEXT NOT NULL,
+        title        TEXT NOT NULL,
+        status       TEXT NOT NULL
+            CHECK (status IN ('queued', 'downloading', 'complete', 'failed', 'cancelled', 'removed')),
+        total_bytes  INTEGER,
+        done_bytes   INTEGER NOT NULL DEFAULT 0,
+        local_path   TEXT,
+        error        TEXT,
+        created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        completed_at TEXT,
+        UNIQUE (profile_id, source_path)
+    );
+    CREATE INDEX download_job_status ON download_job(status, id);
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -493,7 +518,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 15);
+        assert_eq!(version(conn), 16);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

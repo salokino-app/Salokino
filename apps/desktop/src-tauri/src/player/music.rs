@@ -10,6 +10,7 @@ use tokio::sync::watch;
 use super::queue::{Entry, MediaKind, Repeat, Snapshot};
 use super::{PlayerState, mpv_target, playback::Playback, with_playback};
 use crate::{
+    downloads,
     library::{Library, music, podcasts},
     lists::{self, media},
     parental::Access,
@@ -48,6 +49,19 @@ struct Item {
 }
 
 fn item(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> Result<Option<Item>, String> {
+    let found = original(lib, profile, kind, id)?;
+    let conn = lib.open()?;
+    // A complete copy of one's own stands in for the original.
+    Ok(found.map(|mut item| {
+        if let Some(copy) = downloads::offline_copy(&conn, profile, &item.location) {
+            item.location = copy;
+            item.available = true;
+        }
+        item
+    }))
+}
+
+fn original(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> Result<Option<Item>, String> {
     let conn = lib.open()?;
     let access = Access::load(&conn, profile).map_err(|e| e.to_string())?;
     Ok(match kind {

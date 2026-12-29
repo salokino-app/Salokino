@@ -121,7 +121,7 @@ fn file(conn: &Connection, id: i64) -> rusqlite::Result<Option<Found>> {
                         .to_string_lossy()
                         .into_owned()
                 }),
-                reachable: path.is_file(),
+                reachable: crate::library::is_available(&path.display().to_string()),
                 path: Some(path.display().to_string()),
                 content: Content::Video(r.get(3)?),
             })
@@ -191,7 +191,7 @@ fn track(conn: &Connection, id: i64) -> rusqlite::Result<Option<Found>> {
             let path = Path::new(&r.get::<_, String>(0)?).join(r.get::<_, String>(1)?);
             Ok(Found {
                 title: r.get(2)?,
-                reachable: path.is_file(),
+                reachable: crate::library::is_available(&path.display().to_string()),
                 path: Some(path.display().to_string()),
                 content: Content::Audio {
                     explicit: r.get(3)?,
@@ -224,9 +224,9 @@ fn group(
     Ok((!tracks.is_empty()).then(|| Found {
         title,
         path: None,
-        reachable: tracks
-            .iter()
-            .any(|(root, file, _)| Path::new(root).join(file).is_file()),
+        reachable: tracks.iter().any(|(root, file, _)| {
+            crate::library::is_available(&Path::new(root).join(file).display().to_string())
+        }),
         content: Content::Audio {
             explicit: tracks.iter().all(|(.., explicit)| *explicit),
         },

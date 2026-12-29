@@ -80,6 +80,13 @@ fn mpv_target(path: &str) -> String {
     crate::smb::stream::mpv_url(path).unwrap_or_else(|| path.to_owned())
 }
 
+/// As [`mpv_target`], but the active profile's offline copy when it has one.
+fn playback_target(library: &Library, path: &str) -> String {
+    library
+        .offline_copy(path)
+        .unwrap_or_else(|| mpv_target(path))
+}
+
 /// Creates the libmpv instance, attaches it to the main window and starts
 /// forwarding property changes to the frontend.
 pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
@@ -325,7 +332,10 @@ pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Re
         // A choice made in the previous video must not carry over.
         let _ = m.set_property("aid", "auto");
         let _ = m.set_property("sid", "auto");
-        let previous = shared.lock().unwrap().replace_with(&mpv_target(&path));
+        let previous = shared
+            .lock()
+            .unwrap()
+            .replace_with(&playback_target(&app.state::<Library>(), &path));
         let loaded = p.load(&app, l, m, &path, from_start.unwrap_or(false));
         if loaded.is_err() {
             *shared.lock().unwrap() = previous;

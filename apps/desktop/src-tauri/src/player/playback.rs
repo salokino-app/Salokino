@@ -1,5 +1,8 @@
 //! Serializes mpv commands, session writes and the up-next decision.
-use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load, mpv_target, queue::Queue};
+use super::{
+    PLAYER_STATE_EVENT, PlayerState, is_playable, may_load, mpv_target, playback_target,
+    queue::Queue,
+};
 use crate::{
     library::{
         Library,
@@ -44,11 +47,14 @@ impl Playback {
         path: &str,
         from_start: bool,
     ) -> Result<(), String> {
-        if !may_load(is_playable(path), || lib.contains_file(path)) {
-            return Err(format!("Not in the videos folder or the library: {path}"));
-        }
-        if let Some(why) = lib.unplayable(app, path) {
-            return Err(why);
+        // A complete copy of one's own plays whatever happened to the original.
+        if lib.offline_copy(path).is_none() {
+            if !may_load(is_playable(path), || lib.contains_file(path)) {
+                return Err(format!("Not in the videos folder or the library: {path}"));
+            }
+            if let Some(why) = lib.unplayable(app, path) {
+                return Err(why);
+            }
         }
         lib.ensure_playable(path)?;
         self.finish(app, lib, mpv)?;
@@ -66,7 +72,7 @@ impl Playback {
         let start = format!("{:.3}", session.position as f64 / 1000.);
         if let Err(e) = mpv
             .set_property("start", start.as_str())
-            .and_then(|_| mpv.command("loadfile", &[&mpv_target(path), "replace"]))
+            .and_then(|_| mpv.command("loadfile", &[&playback_target(lib, path), "replace"]))
         {
             session.save(lib, true)?;
             return Err(e.to_string());

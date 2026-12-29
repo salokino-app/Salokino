@@ -9,6 +9,8 @@ export interface Source {
   lastScannedAt: string | null;
   /** A scan of the source is running right now. */
   scanning: boolean;
+  /** A login is saved for this source; it never reaches the interface. */
+  hasCredential: boolean;
 }
 
 export interface MediaItem {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SourcesSettings, describeScan } from './SourcesSettings';
 import * as library from '../api/library';
@@ -20,6 +20,13 @@ vi.mock('../api/library', () => ({
     emitScan = handler;
     return Promise.resolve(() => {});
   }),
+}));
+
+vi.mock('../api/secrets', () => ({
+  errorMessage: String,
+  secretsStatus: vi.fn(() =>
+    Promise.resolve({ keyringAvailable: true, vault: 'none' }),
+  ),
 }));
 
 vi.mock('../api/watch', () => ({
@@ -45,6 +52,7 @@ describe('SourcesSettings', () => {
         mediaCount: 3,
         lastScannedAt: null,
         scanning: false,
+        hasCredential: false,
       },
     ];
   });
@@ -94,7 +102,8 @@ describe('SourcesSettings', () => {
         message: null,
       }),
     );
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    const item = within(screen.getByRole('listitem'));
+    expect(item.getByRole('status')).toBeEmptyDOMElement();
     expect(
       screen.getByText('Films: scanning, 100 files found'),
     ).toBeInTheDocument();
@@ -107,7 +116,7 @@ describe('SourcesSettings', () => {
         message: null,
       }),
     );
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(item.getByRole('status')).toHaveTextContent(
       'Films: 4 files, 1 added, 0 modified, 0 removed',
     );
   });

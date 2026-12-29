@@ -17,6 +17,8 @@ import {
   type Source,
 } from '../api/library';
 import { AutoplaySetting } from './AutoplaySetting';
+import { CredentialStorage } from './CredentialStorage';
+import { SourceCredential } from './SourceCredential';
 
 /** One line summarising a scan event, shown and announced to screen readers. */
 export function describeScan(event: ScanEvent, name: string): string {
@@ -154,6 +156,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
               >
                 Remove
               </button>
+              <SourceCredential source={source} onChanged={refresh} />
               {scanning && (
                 <p>
                   <progress aria-label={`Scanning ${source.name}`} />{' '}
@@ -181,6 +184,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
         Removing a source only removes it from the library; the files stay on
         the disk.
       </p>
+      <CredentialStorage />
       <p>
         This product uses the TMDB API but is not endorsed or certified by TMDB.
       </p>

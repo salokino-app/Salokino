@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: cancelling the next episode could leave its frozen prompt on screen, where Back no longer left the player.
 * The Android app has a remote screen: arrows, OK and Back, play, pause, seek, volume, audio and subtitle selection, with the live state of the TV, haptics and TalkBack labels ([#55](https://github.com/salokino-app/Salokino/issues/55)).
 * The Android remote pairs with the TV by scanning its QR code, or by comparing the certificate fingerprint and typing the code, and reconnects to it securely ([#53](https://github.com/salokino-app/Salokino/issues/53)).
 * The Android remote lists the media centres on your network: they announce themselves with Avahi on Linux and DNS-SD on Windows ([#51](https://github.com/salokino-app/Salokino/issues/51)).

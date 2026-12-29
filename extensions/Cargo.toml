@@ -1,0 +1,11 @@
+# The delivered extensions (PD-001): guests of the extension host, built for
+# wasm32 and kept out of the application's workspace.
+[workspace]
+resolver = "3"
+members = ["sdk", "internet-archive"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true

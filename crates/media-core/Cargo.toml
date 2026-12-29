@@ -22,6 +22,8 @@ wasmtime = { version = "47", default-features = false, features = ["cranelift", 
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
+# Integration tests route the delivered extensions to a local server.
+media-core = { path = ".", features = ["test-support"] }
 tempfile = "3"
 wat = "1"
 wiremock = "0.6"

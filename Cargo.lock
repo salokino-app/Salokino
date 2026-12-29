@@ -2935,6 +2935,7 @@ name = "media-core"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "media-core",
  "semver",
  "serde",
  "serde_json",

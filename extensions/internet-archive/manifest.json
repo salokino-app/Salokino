@@ -1,0 +1,10 @@
+{
+  "id": "org.salokino.internet-archive",
+  "name": "Internet Archive films",
+  "version": "1.0.0",
+  "author": "Salokino",
+  "description": "A short list of openly licensed films hosted by the Internet Archive.",
+  "type": "content-source",
+  "permissions": ["network:archive.org", "network:*.archive.org"],
+  "entry": "internet_archive.wasm"
+}

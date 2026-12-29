@@ -8,6 +8,9 @@ import {
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
+import darkTheme from '../../../themes/dark.json';
+import lightTheme from '../../../themes/light.json';
+import { librarySetTheme, libraryTheme, type Theme } from './api/theme';
 import { libraryBrowse, type BrowseItem } from './api/browse';
 import { watchState, type Progress, type WatchState } from './api/watch';
 import { forgetFocus } from './nav/focus';
@@ -21,14 +24,21 @@ vi.mock('./api/player', () => ({
   onPlayerState: vi.fn(() => Promise.resolve(() => {})),
   playerSnapshot: vi.fn(() => Promise.resolve([])),
 }));
-let emitWatch: () => void = () => {};
+const watchListeners = new Set<() => void>();
+const emitWatch = () => watchListeners.forEach(listener => listener());
 vi.mock('./api/watch', () => ({
   watchState: vi.fn(),
   setAutoplay: vi.fn(async () => {}),
   onWatchChanged: vi.fn(async (refresh: () => void) => {
-    emitWatch = refresh;
-    return () => {};
+    watchListeners.add(refresh);
+    return () => {
+      watchListeners.delete(refresh);
+    };
   }),
+}));
+vi.mock('./api/theme', () => ({
+  libraryTheme: vi.fn(),
+  librarySetTheme: vi.fn(),
 }));
 vi.mock('./api/library', () => ({
   librarySources: vi.fn(async () => []),
@@ -107,10 +117,25 @@ const withWatch = (
   })),
 });
 
+const dark = darkTheme as Theme;
+const light = lightTheme as Theme;
+const themed = (
+  theme: Theme,
+  preference: string | null = null,
+  warning: string | null = null,
+) => ({
+  preference,
+  theme,
+  themes: [dark, light].map(({ id, name }) => ({ id, name })),
+  defaultId: 'dark',
+  warning,
+});
+
 beforeEach(() => {
   forgetFocus();
   vi.clearAllMocks();
   vi.mocked(watchState).mockResolvedValue(none);
+  vi.mocked(libraryTheme).mockResolvedValue(themed(dark));
   vi.mocked(libraryBrowse).mockImplementation(async query =>
     catalog.filter(
       item =>
@@ -312,4 +337,74 @@ it('searches on the TV keyboard and restores the selected season, episode and se
   back();
   expect(button('Atlas')).toHaveFocus();
   expect(screen.getByRole('searchbox')).toHaveValue('at');
+});
+
+it('switches the theme live, keeps the focus and changes the home layout', async () => {
+  vi.mocked(librarySetTheme).mockResolvedValue(themed(light, 'light'));
+  render(<App />);
+  await screen.findByRole('region', { name: 'Recently added' });
+  const main = screen.getByRole('application');
+  expect(main).not.toHaveClass('browse-app--side');
+  activate(button('Settings'));
+  const choice = await screen.findByRole('button', { name: 'Salokino Light' });
+  activate(choice);
+  await waitFor(() => expect(choice).toHaveAttribute('aria-pressed', 'true'));
+  expect(choice).toHaveFocus();
+  expect(librarySetTheme).toHaveBeenCalledWith('light');
+  expect(main).toHaveClass('browse-app--side');
+  expect(
+    document.documentElement.style.getPropertyValue('--color-background'),
+  ).toBe('#FFFFFF');
+  back();
+  expect(button('Settings')).toHaveFocus();
+  expect(
+    await screen.findByRole('heading', { name: 'Home' }),
+  ).toBeInTheDocument();
+  expect(
+    screen
+      .getByRole('region', { name: 'Recently added' })
+      .querySelector('.poster-grid'),
+  ).not.toBeNull();
+});
+
+it('keeps the focused title when a profile switch changes the layout', async () => {
+  render(<App />);
+  const shelf = await screen.findByRole('region', { name: 'Recently added' });
+  const tile = within(shelf).getByRole('button', { name: 'Arrival' });
+  act(() => tile.focus());
+  vi.mocked(libraryTheme).mockResolvedValue(themed(light, 'light'));
+  await act(async () => emitWatch());
+  expect(screen.getByRole('application')).toHaveClass('browse-app--side');
+  expect(tile).toHaveFocus();
+});
+
+it('does not remount the player when the theme changes', async () => {
+  render(<App />);
+  const shelf = await screen.findByRole('region', { name: 'Recently added' });
+  vi.mocked(watchState).mockResolvedValue(
+    withWatch([saved('/disk/movie.mkv', 65_000)]),
+  );
+  await act(async () => emitWatch());
+  activate(
+    within(screen.getByRole('region', { name: 'Continue watching' })).getByRole(
+      'button',
+    ),
+  );
+  const player = button('Playing /disk/movie.mkv resumed');
+  act(() => player.focus());
+  vi.mocked(libraryTheme).mockResolvedValue(themed(light, 'light'));
+  await act(async () => emitWatch());
+  expect(button('Playing /disk/movie.mkv resumed')).toBe(player);
+  expect(player).toHaveFocus();
+  expect(shelf).not.toBeInTheDocument();
+});
+
+it('explains a fallback to the default theme', async () => {
+  vi.mocked(libraryTheme).mockResolvedValue(
+    themed(dark, 'gone', 'The theme "gone" is not available.'),
+  );
+  render(<App />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The theme "gone" is not available.',
+  );
 });

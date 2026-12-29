@@ -62,3 +62,7 @@ Integration points:
 - After rebasing on #28, append the playback migration after its recognition migration. In `library/watch.rs`, `playback_item` is the identity adapter. `video_folders`, `siblings` and `next_episode` provide grouping and ordering. Use #28's `filename::parse` and `media_metadata.file_id` / `media_type` there to distinguish films, skip season zero and order episodes across seasons. Existing file-backed progress must keep its identity.
 - #61 replaces `default_profile` and calls `switch_active_profile` after authorizing a switch. Parental policy belongs in `parental_control_allows_playback`. Automatic candidates pass this check before the countdown and again before loading.
 - #52 can use the same Rust player operations, `player_snapshot`, `player-state`, `library_watch_state` and `watch-changed` as the desktop. Read a snapshot after subscribing. Up-next decisions carry a session ID so a delayed action cannot select another session's episode. Rust owns the countdown and reloads the active profile's autoplay preference at dispatch.
+
+## Theme settings
+
+A later migration adds `playback_profile.theme_id` (the theme of a profile, empty for the installation default) and the `app_setting` table of the [users data model](data-model-users.md#app_setting), of which only `ui.default_theme` is read ([Themes](themes.md)). Its `updated_by_profile_id` has no foreign key until the profile table exists.

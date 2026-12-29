@@ -1,3 +1,27 @@
+/* The default design (themes/dark.json), in use until the theme of the profile
+   is applied, and if none can be. */
+:root {
+  --color-background: #16181c;
+  --color-surface: #2a2e35;
+  --color-surface-focus: #3a3f47;
+  --color-text: #f2f2f2;
+  --color-text-secondary: #9aa1ab;
+  --color-line: #777f8a;
+  --color-focus: #fff;
+  --color-accent: #ffb020;
+  --color-on-accent: #16181c;
+  --color-error: #ff6b6b;
+  --font: 'Inter', system-ui, sans-serif;
+  --body-size: clamp(18px, 1.25vw, 36px);
+  --secondary-size: 0.833em;
+  --row-title-size: 1.333em;
+  --title-size: 2em;
+  --focus-ring: 6px;
+  --focus-offset: 8px;
+  --focus-scale: 1.08;
+  --focus-time: 120ms;
+}
+
 html,
 body,
 #root {
@@ -8,8 +32,8 @@ body,
 body {
   /* Transparent so the libmpv video beneath the webview shows through. */
   background: transparent;
-  color: #f5f5f5;
-  font-family: system-ui, sans-serif;
+  color: var(--color-text);
+  font-family: var(--font);
 }
 
 .app {
@@ -26,19 +50,19 @@ body {
   text-shadow: 0 1px 3px #000;
 }
 
-/* Focus ring readable from the sofa: 6 px white ring and an 8 px gap (#9, #31). */
+/* Focus ring readable from the sofa (#9, #31). */
 :focus-visible {
-  outline: 6px solid #fff;
-  outline-offset: 8px;
+  outline: var(--focus-ring) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
 }
 
 /* The focused tile also grows and its name turns bold (#9 wireframes). */
 [data-nav-id] {
-  transition: transform 120ms ease-out;
+  transition: transform var(--focus-time) ease-out;
 }
 
 [data-nav-id]:focus-visible {
-  transform: scale(1.08);
+  transform: scale(var(--focus-scale));
   font-weight: 700;
 }
 
@@ -69,7 +93,14 @@ body {
   justify-content: flex-end;
 }
 
+/* The bar sits on the picture: always light on a dark scrim. */
+.player__bar {
+  --color-focus: #fff;
+  color: #f2f2f2;
+}
+
 .player {
+  font-size: var(--body-size);
   position: fixed;
   inset: 0;
   cursor: default;
@@ -105,7 +136,7 @@ body {
 .player__progress-fill {
   height: 100%;
   border-radius: 3px;
-  background: #ffd54a;
+  background: #ffb020;
 }
 
 .player__row {
@@ -145,7 +176,7 @@ body {
   max-width: 640px;
   padding: 24px 32px;
   border-radius: 10px;
-  background: rgb(0 0 0 / 85%);
+  background: var(--color-surface);
   text-align: center;
   transform: translate(-50%, -50%);
 }
@@ -202,7 +233,7 @@ body {
 
 .a11y__error {
   margin: 0;
-  color: #ff8a80;
+  color: var(--color-error);
 }
 
 .a11y__actions {
@@ -232,8 +263,22 @@ body {
   margin-bottom: 12px;
 }
 
-.settings__error {
-  color: #ff8a80;
+.settings__error,
+[role='alert'] {
+  color: var(--color-error);
+}
+
+.settings__themes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.settings__themes h3,
+.settings__themes p {
+  width: 100%;
+  margin: 0;
 }
 
 .settings button,
@@ -242,16 +287,26 @@ body {
   padding: 6px 12px;
   border: 2px solid transparent;
   border-radius: 6px;
-  background: #2a2a2a;
+  background: var(--color-surface);
   color: inherit;
   font: inherit;
+}
+
+.settings input {
+  border-color: var(--color-line);
+}
+
+.settings button[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .settings button:focus-visible,
 .settings input:focus-visible,
 .app__screen > button:focus-visible {
-  border-color: #fff;
-  outline: none;
+  border-color: var(--color-focus);
+  outline: var(--focus-ring) solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .text-entry {
@@ -264,10 +319,10 @@ body {
 .entry-keys button {
   min-width: 0;
   padding: 0.6em;
-  border: 2px solid #68717b;
+  border: 2px solid var(--color-line);
   border-radius: 6px;
-  background: #292d32;
-  color: #fff;
+  background: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
 }
 
@@ -282,14 +337,14 @@ body {
 }
 
 .text-entry input[aria-invalid='true'] {
-  border-color: #ff8a80;
+  border-color: var(--color-error);
 }
 
 .entry-keys {
   display: grid;
   gap: 0.5rem;
   padding: 0.6rem;
-  background: #191c20;
+  background: var(--color-surface);
 }
 
 .entry-keys__row {
@@ -309,7 +364,7 @@ body {
   right: 3vw;
   bottom: 20%;
   padding: 1.5rem;
-  background: #171717;
+  background: var(--color-surface);
   border-radius: 8px;
 }
 
@@ -320,7 +375,7 @@ body {
 }
 
 .player__next button:focus-visible {
-  outline: 3px solid #ffd54a;
+  outline: var(--focus-ring) solid var(--color-focus);
 }
 
 .track-menu {
@@ -332,8 +387,8 @@ body {
   overflow-y: auto;
   padding: 16px;
   border-radius: 8px;
-  background: rgb(0 0 0 / 85%);
-  color: #fff;
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 
 .track-menu__title {
@@ -354,8 +409,8 @@ body {
 }
 
 .track-menu__item:focus-visible {
-  border-color: #fff;
-  background: rgb(255 255 255 / 20%);
+  border-color: var(--color-focus);
+  background: var(--color-surface-focus);
   outline: none;
 }
 

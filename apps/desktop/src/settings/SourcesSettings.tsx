@@ -16,7 +16,9 @@ import {
   type ScanEvent,
   type Source,
 } from '../api/library';
+import { AppearanceSetting } from './AppearanceSetting';
 import { AutoplaySetting } from './AutoplaySetting';
+import type { Appearance } from '../theme/useTheme';
 
 /** One line summarising a scan event, shown and announced to screen readers. */
 export function describeScan(event: ScanEvent, name: string): string {
@@ -32,7 +34,13 @@ export function describeScan(event: ScanEvent, name: string): string {
   return `${name}: scanning, ${event.scanned} files found`;
 }
 
-export function SourcesSettings({ onBack }: { onBack: () => void }) {
+export function SourcesSettings({
+  onBack,
+  appearance,
+}: {
+  onBack: () => void;
+  appearance?: Appearance;
+}) {
   const [sources, setSources] = useState<Source[]>([]);
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
@@ -105,6 +113,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
         Back
       </button>
       <AutoplaySetting />
+      {appearance && <AppearanceSetting appearance={appearance} />}
       <form className="settings__form" onSubmit={add}>
         <label>
           Name

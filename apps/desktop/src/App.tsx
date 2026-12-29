@@ -15,6 +15,7 @@ import { focusElement } from './nav/focus';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
 import { SourcesSettings } from './settings/SourcesSettings';
+import { useTheme } from './theme/useTheme';
 import './browse/browse.css';
 
 const tabs = [
@@ -48,6 +49,9 @@ function App() {
   } | null>(null);
   const [notice, setNotice] = useState('');
   const watch = useWatch();
+  const appearance = useTheme();
+  const layout = appearance.view?.theme?.layout;
+  const gridHome = layout?.home === 'grid';
   const [previewId, setPreviewId] = useState<number>();
   const [text, setText] = useState('');
   const [filters, setFilters] = useState<Partial<Record<Page, Filters>>>({});
@@ -203,7 +207,7 @@ function App() {
       focus('[aria-current="page"]');
     else if (page === 'Home') {
       const first = target
-        ?.closest('.poster-row')
+        ?.closest('.poster-row, .poster-grid')
         ?.querySelector<HTMLElement>('button');
       if (first && first !== target) focusElement(first);
       else focus('[data-nav-id="tab-Home"]');
@@ -261,7 +265,14 @@ function App() {
           : page;
 
   return (
-    <main className="browse-app" role="application" aria-label="Media centre">
+    <main
+      className={
+        'browse-app' +
+        (layout?.navigation === 'side' ? ' browse-app--side' : '')
+      }
+      role="application"
+      aria-label="Media centre"
+    >
       {settings ? (
         <NavScreen
           key="settings"
@@ -269,7 +280,7 @@ function App() {
           onBack={closeSettings}
           className="browse"
         >
-          <SourcesSettings onBack={closeSettings} />
+          <SourcesSettings onBack={closeSettings} appearance={appearance} />
         </NavScreen>
       ) : (
         <NavScreen
@@ -292,6 +303,7 @@ function App() {
           ) : (
             <>
               {nav}
+              {appearance.warning && <p role="alert">{appearance.warning}</p>}
               {result?.error && (
                 <p role="alert">
                   Library error: {result.error}{' '}
@@ -300,40 +312,46 @@ function App() {
               )}
               {page === 'Home' && (
                 <>
-                  <header className="preview">
-                    {preview && <Artwork item={preview} />}
+                  {/* The grid home has no preview panel of the focused title. */}
+                  <header
+                    className={
+                      gridHome && preview ? 'visually-hidden' : 'preview'
+                    }
+                  >
+                    {preview && !gridHome && <Artwork item={preview} />}
                     <div>
                       <h1>
-                        {preview?.title ??
+                        {(gridHome && preview ? 'Home' : preview?.title) ??
                           (catalog
                             ? 'Your library is empty'
                             : 'Loading library…')}
                       </h1>
-                      {preview ? (
-                        <>
-                          <p>
-                            {[preview.year, ...preview.genres]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                          <p>{preview.summary}</p>
-                        </>
-                      ) : (
-                        catalog &&
-                        !catalog.error && (
-                          <button
-                            data-nav-id="add-source"
-                            onClick={() => setSettings(true)}
-                          >
-                            Add a source
-                          </button>
-                        )
-                      )}
+                      {preview
+                        ? !gridHome && (
+                            <>
+                              <p>
+                                {[preview.year, ...preview.genres]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                              <p>{preview.summary}</p>
+                            </>
+                          )
+                        : catalog &&
+                          !catalog.error && (
+                            <button
+                              data-nav-id="add-source"
+                              onClick={() => setSettings(true)}
+                            >
+                              Add a source
+                            </button>
+                          )}
                     </div>
                   </header>
                   {items.length > 0 && (
                     <>
                       <Tiles
+                        grid={gridHome}
                         status={status}
                         label="Continue watching"
                         items={continuing}
@@ -342,6 +360,7 @@ function App() {
                         onFocus={item => setPreviewId(item.id)}
                       />
                       <Tiles
+                        grid={gridHome}
                         status={status}
                         label="Recently added"
                         items={items.slice(0, 20)}
@@ -349,6 +368,7 @@ function App() {
                         onFocus={item => setPreviewId(item.id)}
                       />
                       <Tiles
+                        grid={gridHome}
                         status={status}
                         label="Films"
                         items={films.slice(0, 20)}
@@ -357,6 +377,7 @@ function App() {
                         onFocus={item => setPreviewId(item.id)}
                       />
                       <Tiles
+                        grid={gridHome}
                         status={item => status(item, true)}
                         label="Series"
                         series
@@ -398,6 +419,7 @@ function App() {
                     <Tiles
                       status={item => status(item, page === 'Series')}
                       grid
+                      hideHeading
                       label={page}
                       series={page === 'Series'}
                       items={page === 'Films' ? films : series}

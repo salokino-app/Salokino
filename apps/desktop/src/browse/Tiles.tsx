@@ -56,6 +56,7 @@ export function Tiles({
   label,
   items,
   grid,
+  hideHeading,
   series,
   onOpen,
   onFocus,
@@ -66,6 +67,7 @@ export function Tiles({
   label: string;
   items: BrowseItem[];
   grid?: boolean;
+  hideHeading?: boolean;
   series?: boolean;
   onOpen: (item: BrowseItem) => void;
   onFocus?: (item: BrowseItem) => void;
@@ -75,7 +77,7 @@ export function Tiles({
 }) {
   return (
     <section aria-label={label} className="shelf">
-      {!grid && (
+      {!hideHeading && (
         <h2>
           {onHeading ? (
             <button

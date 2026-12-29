@@ -9,7 +9,8 @@ A theme is a JSON file of data ([ADR-011](../adr/011-theme-definition.md)). It s
 | `themes/theme.schema.json` | JSON Schema (draft 2020-12) of version 1 |
 | `themes/dark.json`, `themes/light.json` | The two bundled designs |
 | `themes/examples/valid/`, `themes/examples/invalid/` | Examples checked by the tests |
-| `apps/desktop/src-tauri/src/theme.rs` | Validation in Rust |
+| `apps/desktop/src-tauri/src/theme.rs` | Validation and selection in Rust |
+| `apps/desktop/src/theme/` | Applies a theme to the interface |
 
 ## Format
 
@@ -44,6 +45,17 @@ No string can carry code or a URL: colours are hexadecimal, choices are closed l
 
 `schemaVersion` changes when a property is added, removed or changes meaning. The application reads the versions it knows and rejects any other, so an old application never applies part of a newer theme. A rejected theme is replaced by the default one, with an explanation.
 
+## Selection and switching
+
+The bundled themes are built into the application; no other file is read.
+
+- A profile picks its theme in **Settings › Theme**. The choice is stored in the library database and applies at once, without a restart.
+- A profile without a preference uses the installation default: the `ui.default_theme` row of `app_setting`, else `dark`. No screen changes this default yet, because there is no administrator role yet.
+- The theme is read again when the active profile changes.
+- An unknown or invalid theme is replaced by the default one, and the reason is shown as an alert. If no definition is valid, the interface keeps the built-in style of `styles.css`, which matches `dark`.
+
+The interface receives CSS variables and two layout choices. Switching changes styles only: the player is not reloaded and the focused item stays focused.
+
 ## What themes do not change
 
 These belong to the components, so that no theme can remove them:
@@ -56,7 +68,7 @@ These belong to the components, so that no theme can remove them:
 | Empty state | A sentence in `textSecondary` on `background`, with the action that fills the screen when there is one |
 | Extension widgets | Drawn by the host with the same components: `surface`, `text`, `line`, `focus` and `error` of the active theme ([ADR-018](../adr/018-extension-system-design.md)) |
 | Reduced motion | No focus growth animation and no transition, whatever `motion.focusMs` says |
-| Video controls | Always light on a dark scrim, because they sit on the picture, not on the theme background |
+| Video controls | The bar is always light on a dark scrim, because it sits on the picture. Its panels (tracks, next episode, errors) follow the theme |
 
 ## The two designs
 

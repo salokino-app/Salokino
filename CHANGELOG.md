@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Two themes, chosen per profile in Settings and applied without a restart: Salokino Dark (rows, top bar) and Salokino Light (grid, side menu) ([#86](https://github.com/salokino-app/salokino/issues/86)).
+
 ## Maintaining release notes
 
 * In the pull request that introduces a user-facing change, add a short entry under **Unreleased**. Describe what changed for users and link to the pull request or issue.

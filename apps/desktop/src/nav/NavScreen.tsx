@@ -112,6 +112,10 @@ export function NavScreen({
 
     /** The surviving item closest to the lost one: its slot, else a neighbour. */
     const nearest = (items: HTMLElement[]): HTMLElement | undefined => {
+      // The same item, rendered anew, for example by another layout.
+      const id = last?.dataset.navId;
+      const same = id && items.find(item => item.dataset.navId === id);
+      if (same) return same;
       const index = last ? previous.indexOf(last) : -1;
       if (index < 0) return undefined;
       for (let step = 1; step < previous.length; step++) {

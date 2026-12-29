@@ -36,7 +36,7 @@ Conventions follow [Data model: users](data-model-users.md): `INTEGER` identifie
 
 The background worker runs after a successful scan when the desktop process has a nonblank `TMDB_API_KEY`. It matches the parsed title against TMDB titles and original titles. Episodes use their own title, air year and synopsis, and share the series poster and certification. The webview supplies the region from its locale. When the region or its classification is missing, the worker looks for a US certification. The original label and country are retained. The nullable `age_rating` stores the ADR-017 bands (0, 7, 12, 16, 18). The provisional US mapping groups G/TV-G/TV-Y at 0, PG/TV-PG/TV-Y7/TV-Y7-FV at 7, PG-13/TV-14 at 12, R at 16, and NC-17/TV-MA at 18. French U/TP maps to 0. Numeric minimum ages through 18 round up to the next band. Missing and unmapped classifications stay unrated.
 
-Posters are saved under `posters/` beside `library.db`. Files with the same TMDB poster name share the download. Responses and artwork survive source removal and are reused on subsequent scans. A rescan retries failed requests. The async `library_media` command reads from SQLite, returns the local poster path and falls back to the original filename for any file without a match.
+Posters are saved under `posters/` beside `library.db`. Files with the same TMDB poster name share the download. Responses and artwork survive source removal and are reused on subsequent scans. A rescan retries failed requests. Tiles show 185-pixel-wide copies kept under `thumbnails/`, made on first display. The async `library_media` command reads from SQLite, returns the local poster path and falls back to the original filename for any file without a match.
 
 ## Scan
 

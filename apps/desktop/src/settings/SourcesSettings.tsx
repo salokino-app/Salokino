@@ -10,6 +10,7 @@ import {
   type ScanEvent,
   type Source,
 } from '../api/library';
+import { SmbSource } from './SmbSource';
 import { SourceCredential } from './SourceCredential';
 
 /** One line summarising a scan event, shown and announced to screen readers. */
@@ -106,6 +107,7 @@ export function SourcesSettings() {
           Add source
         </button>
       </form>
+      <SmbSource onAdded={refresh} />
       {error && (
         <Announcer
           id={0}
@@ -160,7 +162,7 @@ export function SourcesSettings() {
         })}
       </ul>
       {sources.length === 0 && (
-        <p>No source yet. Choose a folder to start your library.</p>
+        <p>No source yet. Add a folder or a share to start your library.</p>
       )}
       <p>
         Removing a source only removes it from the library; the files stay on

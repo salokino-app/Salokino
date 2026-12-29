@@ -16,8 +16,8 @@ Conventions follow [Data model: users](data-model-users.md): `INTEGER` identifie
 | ------------ | ----------------- | ------- | ---- | --------------------------------------------------- |
 | `source`     | `id`              | INTEGER | No   | Primary key.                                        |
 |              | `name`            | TEXT    | No   | Name given by the user.                             |
-|              | `kind`            | TEXT    | No   | `local` only for now.                               |
-|              | `path`            | TEXT    | No   | Canonical absolute folder path, unique.             |
+|              | `kind`            | TEXT    | No   | `local`, or `smb` since version 8.                  |
+|              | `path`            | TEXT    | No   | Canonical absolute folder path, or `smb://server[:port]/share`; unique. |
 |              | `created_at`      | TEXT    | No   | When the source was added.                          |
 |              | `last_scanned_at` | TEXT    | Yes  | End of the last successful scan.                    |
 | `media_file` | `id`              | INTEGER | No   | Primary key.                                        |
@@ -48,6 +48,10 @@ A rescan compares the folder with the `media_file` rows of the source: a new pat
 - Scan state: files that disappear are deleted here; #12 may want a `missing` state and a source-offline state instead ([ADR-020](../adr/020-network-share-discovery-and-failures.md)).
 - Issue #12 will define shared film, series, season, episode and track identities, cache retention and search indexing.
 - Media references from [Data model: users](data-model-users.md) (`media_kind` + `media_id`) cannot point to `media_file` until the playable entities exist.
+
+## SMB sources (#58)
+
+An SMB source stores `smb://server[:port]/share` as its path, never a user name or password; the login is a `source_credential` reference. Its files are listed over SMB2/3 with `/`-separated relative paths and go through the same add, update and remove rules as a folder. libmpv reads them through the `salokino-smb://` stream callbacks registered by `smb/stream.rs` ([ADR-005](../adr/005-network-media-source-protocol.md)). Subtitle files next to a video on a share are not loaded yet.
 
 ## Profile playback (#74)
 

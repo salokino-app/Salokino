@@ -57,6 +57,34 @@ export function libraryAddSource(name: string, path: string): Promise<Source> {
   return invoke<Source>('library_add_source', { name, path, region: region() });
 }
 
+export interface SmbShare {
+  name: string;
+  server: string;
+  share: string;
+  /** Empty to connect as a guest. */
+  username: string;
+  password: string;
+}
+
+/** Adds an SMB share as a source; the scan starts in the background. */
+export function libraryAddSmbSource(share: SmbShare): Promise<Source> {
+  return invoke<Source>('library_add_smb_source', {
+    ...share,
+    region: region(),
+  });
+}
+
+export interface SmbServer {
+  name: string;
+  /** What to enter as the server. */
+  address: string;
+}
+
+/** Searches the local network for SMB servers; best effort. */
+export function libraryDiscoverSmb(): Promise<SmbServer[]> {
+  return invoke<SmbServer[]>('library_discover_smb');
+}
+
 export function libraryRescanSource(sourceId: number): Promise<void> {
   return invoke('library_rescan_source', { sourceId, region: region() });
 }

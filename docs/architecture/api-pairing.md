@@ -95,3 +95,12 @@ Pairing errors use the API's JSON error envelope. For example, an incorrect proo
 | TV restarts | Pending windows close. On startup the TV loads its saved certificate, key and paired-device records and advertises again. | Rediscover and reconnect with the saved pin and token. If pairing was interrupted, start a new window. |
 | Certificate changes or hostname verification fails | TLS verification ends the connection before an HTTP request or WSS handshake reaches the API. | Withhold all credentials. Check the selected TV. After an intentional certificate replacement, revoke the old device entry on the TV and pair afresh using its screen. |
 | Token is invalid or revoked | Return `401 invalid_token` on requests and handshakes. Revocation closes active event sockets with `1008`. | Discard the unusable token and pending event state. Pair again with a fresh window. |
+
+## Implementation notes (#52)
+
+The desktop server is in `apps/desktop/src-tauri/src/remote`. Choices this contract leaves open:
+
+- The certificate and its private key are kept in `remote-identity.json` in the application data folder, readable by the user only, so the TV can restart unattended. Deleting the file and restarting creates a new identity; every phone must then pair again.
+- The server listens on port 8443, or on a free port when it is taken, on IPv4 and IPv6. A firewall must allow incoming TCP connections to it.
+- Only an admin who has entered their PIN can open a pairing window or revoke a phone, under Settings. Closing the window on the TV invalidates its proofs.
+- One address may make 20 pairing or unauthenticated requests per minute, then receives `429 too_many_attempts` with `Retry-After`. Request bodies are limited to 16 KiB, and a device to four event connections.

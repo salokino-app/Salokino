@@ -6,6 +6,8 @@ export type Repeat = 'off' | 'one' | 'all';
 
 export interface QueueEntry {
   entryId: string;
+  mediaKind: MediaKind;
+  mediaId: number;
   title: string;
   subtitle: string;
   available: boolean;

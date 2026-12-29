@@ -14,6 +14,7 @@ import {
 import { formatTime } from '../player/format';
 import { SHORT_SEEK } from '../player/keys';
 import { usePlayback } from './usePlayback';
+import { Lyrics } from './Lyrics';
 import { useQueue } from './useQueue';
 import './music.css';
 
@@ -93,6 +94,9 @@ export function NowPlaying() {
           Repeat: {repeat}
         </button>
       </div>
+      {current?.mediaKind === 'track' && (
+        <Lyrics trackId={current.mediaId} position={position} />
+      )}
       {error.message && <p role="alert">{error.message}</p>}
       {entries.length > 0 && (
         <>

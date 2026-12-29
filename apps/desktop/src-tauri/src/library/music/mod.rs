@@ -2,6 +2,7 @@
 //! (docs/architecture/data-model-library.md).
 
 pub mod enrich;
+pub mod lyrics;
 pub mod tags;
 
 use std::path::{Path, PathBuf};
@@ -188,7 +189,7 @@ pub async fn music_tracks(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use lofty::tag::ItemKey;
 
     use super::{tags::fixtures, *};

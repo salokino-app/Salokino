@@ -5,6 +5,8 @@ import { NowPlaying } from './NowPlaying';
 
 const entry = (n: number, title: string) => ({
   entryId: 'entry_' + n,
+  mediaKind: 'track',
+  mediaId: n,
   title,
   subtitle: 'Singer',
   available: true,
@@ -27,6 +29,7 @@ vi.mock('../api/player', () => ({
   onPlayerState: vi.fn(async () => () => {}),
   playerSnapshot: vi.fn(async () => []),
 }));
+vi.mock('../api/music', () => ({ musicLyrics: vi.fn(async () => null) }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => {}) }));
 
 it('shows the current item and edits the upcoming entries', async () => {

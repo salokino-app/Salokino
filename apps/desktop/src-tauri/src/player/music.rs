@@ -188,6 +188,8 @@ impl Playback {
 #[serde(rename_all = "camelCase")]
 pub struct EntryView {
     entry_id: String,
+    media_kind: MediaKind,
+    media_id: i64,
     title: String,
     subtitle: String,
     available: bool,
@@ -209,12 +211,16 @@ fn view(lib: &Library, snapshot: Snapshot) -> Result<QueueView, String> {
         Ok(match found {
             Some(item) => EntryView {
                 entry_id: entry.entry_id,
+                media_kind: entry.media_kind,
+                media_id: entry.media_id,
                 title: item.title,
                 subtitle: item.subtitle,
                 available: item.available,
             },
             None => EntryView {
                 entry_id: entry.entry_id,
+                media_kind: entry.media_kind,
+                media_id: entry.media_id,
                 title: "Unavailable item".into(),
                 subtitle: String::new(),
                 available: false,

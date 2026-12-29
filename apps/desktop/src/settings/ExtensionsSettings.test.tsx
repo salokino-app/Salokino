@@ -63,9 +63,9 @@ it('shows the permissions of an update and installs only once allowed', async ()
   });
   render(<ExtensionsSettings />);
   press('Install from a file');
-  expect(
-    await screen.findByText('New: Pause, resume and stop playback'),
-  ).toBeVisible();
+  const added = await screen.findByText('New: Pause, resume and stop playback');
+  // The dialog opens in an effect, just after its content is mounted.
+  await waitFor(() => expect(added).toBeVisible());
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   expect(extensionInstall).not.toHaveBeenCalled();
   press('Allow and install');

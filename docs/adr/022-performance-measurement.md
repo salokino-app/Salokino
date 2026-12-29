@@ -28,3 +28,7 @@ Definition of "scan time":
   * memory under 300 MB on the home screen and under 500 MB while playing and browsing;
   * startup to the home screen under 5 s.
 * TODO: validate the budgets after measurements.
+
+## Measurements
+
+The first measurements, in a Linux container rather than on target hardware, are in [Performance](../operations/performance.md). Scan, start and focus budgets were met; the memory budgets were not. No budget is changed until Linux and Windows computers have been measured.

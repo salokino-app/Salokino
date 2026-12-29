@@ -24,6 +24,10 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 * [Subtitles and audio description](architecture/subtitles.md): appearance controls, persistence and track labels.
 * [Themes](architecture/themes.md): the data-only theme format, its validation and the two proposed designs.
 
+## Operations
+
+* [Performance](operations/performance.md): how scanning, responsiveness and memory are measured, and the latest results.
+
 ## Design
 
 * [Wireframes](design/README.md): every screen of the TV app and of the phone remote, with the keys of each screen.

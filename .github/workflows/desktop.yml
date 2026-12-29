@@ -75,14 +75,26 @@ jobs:
       - name: Rust checks
         if: runner.os == 'Linux'
         run: pnpm lint:rust
+      - name: Write the notices the installer ships
+        run: node scripts/licences.mjs --only desktop --notices apps/desktop/src-tauri/notices
       - name: Build installer
-        run: pnpm --filter desktop-app tauri build --bundles ${{ matrix.bundle }}
+        run: pnpm --filter desktop-app tauri build --bundles ${{ matrix.bundle }} --config src-tauri/tauri.notices.conf.json
       - name: Check the AppImage ships libmpv.so.2
         if: runner.os == 'Linux'
         working-directory: ${{ runner.temp }}
         run: |
           "$GITHUB_WORKSPACE"/target/release/bundle/appimage/*.AppImage --appimage-extract > /dev/null
           test -e squashfs-root/usr/lib/libmpv.so.2
+          test -e squashfs-root/usr/lib/Salokino/THIRD-PARTY-NOTICES.txt
+          node "$GITHUB_WORKSPACE"/scripts/licences.mjs --appdir squashfs-root
+      - name: Keep the list of native libraries of the AppImage
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-linux-libraries
+          path: docs/legal/native-linux.md
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.bundle }}

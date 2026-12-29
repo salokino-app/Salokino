@@ -2,22 +2,29 @@
 //! api-reference.md): pairing, the HTTPS and WSS server and its devices.
 
 pub mod commands;
+pub mod control;
 mod error;
 pub mod identity;
 pub mod pairing;
 pub mod server;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use axum::Router;
 use axum_server::Handle;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::library::Library;
+use crate::{
+    auth::Auth,
+    library::Library,
+    player::remote::{PendingKeys, RemotePlayer},
+};
 use identity::Identity;
 use server::Api;
+
+/// How often the player is read while a phone listens.
+const WATCH_EVERY: Duration = Duration::from_millis(250);
 
 /// Event emitted when a phone is paired or revoked.
 pub const DEVICES_CHANGED_EVENT: &str = "remote-devices-changed";
@@ -44,7 +51,8 @@ fn run(app: &AppHandle, api: &Api) -> Result<Running, String> {
     let (name, fingerprint) = (identity.name.clone(), identity.fingerprint());
     // The server runs on Tauri's tokio runtime.
     let handle = tauri::async_runtime::block_on(async move {
-        server::serve(api, Router::new(), &identity, listener).map_err(|e| e.to_string())
+        tokio::spawn(control::watch(api.clone(), WATCH_EVERY));
+        server::serve(api, control::routes(), &identity, listener).map_err(|e| e.to_string())
     })?;
     Ok(Running {
         name,
@@ -57,7 +65,14 @@ fn run(app: &AppHandle, api: &Api) -> Result<Running, String> {
 /// Starts the server. The application works without it, so a failure is kept
 /// for the settings screen.
 pub fn start(app: &AppHandle) {
-    let mut api = Api::new(app.state::<Library>().inner().clone());
+    let pending = PendingKeys::default();
+    let tv = Arc::new(RemotePlayer::new(app.clone(), pending.clone()));
+    app.manage(pending);
+    let mut api = Api::new(
+        app.state::<Library>().inner().clone(),
+        app.state::<Auth>().inner().clone(),
+        tv,
+    );
     let handle = app.clone();
     api.paired = Arc::new(move || {
         let _ = handle.emit(DEVICES_CHANGED_EVENT, ());

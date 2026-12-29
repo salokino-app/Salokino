@@ -30,11 +30,12 @@ use tokio::{sync::broadcast, time};
 use zeroize::Zeroizing;
 
 use super::{
+    control::{SharedPublisher, Tv},
     error::{ApiError, Body, json_body},
     identity::Identity,
     pairing::{self, PairError, Pairing},
 };
-use crate::library::Library;
+use crate::{auth::Auth, library::Library};
 
 /// Preferred port; another one is taken when it is busy.
 pub const PORT: u16 = 8443;
@@ -48,7 +49,6 @@ const UNAUTHENTICATED_PER_MINUTE: u32 = 20;
 
 /// What the event hub sends to every socket, in order.
 #[derive(Clone, Debug)]
-#[allow(dead_code)] // Events are published from #54 on.
 pub enum Signal {
     Event(Arc<str>),
     Revoked(i64),
@@ -56,7 +56,6 @@ pub enum Signal {
 }
 
 /// Publishes to the connected phones.
-#[allow(dead_code)] // Events are published from #54 on.
 #[derive(Clone)]
 pub struct Hub {
     sender: broadcast::Sender<Signal>,
@@ -73,7 +72,6 @@ impl Default for Hub {
     }
 }
 
-#[allow(dead_code)]
 impl Hub {
     fn lock(&self) -> MutexGuard<'_, u64> {
         self.revision.lock().unwrap_or_else(PoisonError::into_inner)
@@ -92,6 +90,11 @@ impl Hub {
 
     pub fn revision(&self) -> u64 {
         *self.lock()
+    }
+
+    /// The sockets subscribed right now.
+    pub fn listeners(&self) -> usize {
+        self.sender.receiver_count()
     }
 
     pub fn revoke(&self, device: i64) {
@@ -122,6 +125,9 @@ impl Default for Heartbeat {
 #[derive(Clone)]
 pub struct Api {
     pub library: Library,
+    pub auth: Auth,
+    pub tv: Arc<dyn Tv>,
+    pub publisher: SharedPublisher,
     pub pairing: Arc<Pairing>,
     pub hub: Hub,
     pub heartbeat: Heartbeat,
@@ -136,9 +142,12 @@ pub struct Api {
 pub struct DeviceId(pub i64);
 
 impl Api {
-    pub fn new(library: Library) -> Self {
+    pub fn new(library: Library, auth: Auth, tv: Arc<dyn Tv>) -> Self {
         Self {
             library,
+            auth,
+            tv,
+            publisher: Arc::default(),
             pairing: Arc::default(),
             hub: Hub::default(),
             heartbeat: Heartbeat::default(),

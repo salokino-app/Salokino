@@ -26,6 +26,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use crate::{
     auth::{Auth, Client, Permission},
     profiles::ActiveProfile,
+    remote::control::Media,
     secrets::{OsKeyring, Secrets},
 };
 
@@ -91,11 +92,60 @@ impl Library {
         Ok(())
     }
 
+    /// How the remote API names the playing file: by its library reference
+    /// when it has one, never by its path.
+    pub(crate) fn remote_media(&self, path: &str) -> Media {
+        let found = self.open().ok().and_then(|conn| media_of(&conn, path));
+        let parsed = filename::parse(Path::new(path));
+        let stem = Path::new(path)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let (id, title, media_type) = match found {
+            Some((id, title, media_type)) => (Some(id.to_string()), title, media_type),
+            None => (None, None, None),
+        };
+        let episode = matches!(parsed, Some(filename::Name::Episode { .. }));
+        Media {
+            origin: "library",
+            // A file of the videos folder that is not in a source has no reference.
+            media_kind: id.as_ref().map(|_| match media_type.as_deref() {
+                Some("movie") => "film",
+                Some("episode") => "episode",
+                _ if episode => "episode",
+                _ => "film",
+            }),
+            media_id: id,
+            title: title.unwrap_or(stem),
+        }
+    }
+
     /// Tells whether `path` is a file stored in the library, so the player
     /// accepts it.
     pub fn contains_file(&self, path: &str) -> bool {
         self.open().is_ok_and(|conn| contains_file_in(&conn, path))
     }
+}
+
+/// The id, recognised title and type of the video at `path`.
+fn media_of(conn: &Connection, path: &str) -> Option<(i64, Option<String>, Option<String>)> {
+    let mut sources = conn.prepare("SELECT id, path FROM source").ok()?;
+    let roots: Vec<(i64, String)> = sources
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .ok()?
+        .flatten()
+        .collect();
+    roots.into_iter().find_map(|(source, root)| {
+        let relative = Path::new(path).strip_prefix(root).ok()?.to_str()?;
+        conn.query_row(
+            "SELECT m.id, d.title, d.media_type FROM media_file m
+             LEFT JOIN media_metadata d ON d.file_id = m.id
+             WHERE m.source_id = ?1 AND m.path = ?2",
+            params![source, relative],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .ok()
+    })
 }
 
 /// Looks `path` up among the files of the sources that hold it, with one

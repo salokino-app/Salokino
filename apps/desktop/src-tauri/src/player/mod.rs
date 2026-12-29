@@ -5,7 +5,8 @@
 #[cfg(target_os = "linux")]
 mod linux;
 mod playback;
-mod tracks;
+pub mod remote;
+pub mod tracks;
 
 use std::{
     path::{Path, PathBuf},

@@ -1,9 +1,12 @@
 //! Integration tests against a real HTTPS and WSS server on an ephemeral
 //! local port, with a client that trusts only the certificate of the TV.
 
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
-use axum::Router;
 use axum_server::Handle;
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::{BodyExt, Full};
@@ -23,31 +26,126 @@ use tokio_tungstenite::{
 };
 
 use super::{
+    control::{self, Key, Media, Playback, Transport, Tv as Screen},
     identity::Identity,
     pairing,
     server::{self, Api, Heartbeat},
 };
-use crate::library::Library;
+use crate::{
+    auth::{Auth, Client},
+    library::Library,
+    player::tracks::{Track, TrackStatus, Tracks},
+    profiles::{self, Role},
+};
+
+/// A player in memory, recording what it was asked.
+pub(crate) struct FakeTv {
+    pub playback: Mutex<Playback>,
+    pub keys: Mutex<Vec<Key>>,
+    pub answers: Mutex<bool>,
+}
+
+impl Default for FakeTv {
+    fn default() -> Self {
+        Self {
+            playback: Mutex::new(Playback::idle(100)),
+            keys: Mutex::default(),
+            answers: Mutex::new(true),
+        }
+    }
+}
+
+impl FakeTv {
+    fn play(&self) {
+        let track = |id: &str| Track {
+            id: id.into(),
+            label: "English".into(),
+        };
+        *self.playback.lock().unwrap() = Playback {
+            state: Transport::Playing,
+            volume: 100,
+            position_ms: 1000,
+            duration_ms: Some(120_000),
+            seekable: true,
+            path: Some("/videos/film.mkv".into()),
+            media: Some(Media {
+                origin: "library",
+                media_kind: Some("film"),
+                media_id: Some("42".into()),
+                title: "Film".into(),
+            }),
+            tracks: Tracks {
+                status: TrackStatus::Ready,
+                audio_tracks: vec![track("aud_1"), track("aud_2")],
+                subtitle_tracks: vec![track("sub_1")],
+                audio_track_id: Some("aud_1".into()),
+                subtitle_track_id: None,
+            },
+        };
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Playback)) -> Result<(), String> {
+        change(&mut self.playback.lock().unwrap());
+        Ok(())
+    }
+}
+
+impl Screen for FakeTv {
+    fn playback(&self) -> Result<Playback, String> {
+        Ok(self.playback.lock().unwrap().clone())
+    }
+    fn set_paused(&self, paused: bool) -> Result<(), String> {
+        self.change(|p| {
+            p.state = if paused {
+                Transport::Paused
+            } else {
+                Transport::Playing
+            }
+        })
+    }
+    fn seek(&self, position_ms: u64) -> Result<u64, String> {
+        self.change(|p| p.position_ms = position_ms)?;
+        Ok(position_ms)
+    }
+    fn set_volume(&self, volume: u8) -> Result<(), String> {
+        self.change(|p| p.volume = volume)
+    }
+    fn set_audio_track(&self, id: i64) -> Result<(), String> {
+        self.change(|p| p.tracks.audio_track_id = Some(format!("aud_{id}")))
+    }
+    fn set_subtitle_track(&self, id: Option<i64>) -> Result<(), String> {
+        self.change(|p| p.tracks.subtitle_track_id = id.map(|id| format!("sub_{id}")))
+    }
+    fn press(&self, key: Key) -> bool {
+        self.keys.lock().unwrap().push(key);
+        *self.answers.lock().unwrap()
+    }
+}
 
 pub struct Tv {
     pub dir: tempfile::TempDir,
     pub api: Api,
     pub identity: Identity,
+    pub screen: Arc<FakeTv>,
     pub address: SocketAddr,
     handle: Handle<SocketAddr>,
 }
 
 impl Tv {
-    pub async fn start(configure: impl FnOnce(&mut Api), extra: Router<Api>) -> Self {
+    pub async fn start(configure: impl FnOnce(&mut Api)) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let mut api = Api::new(Library::new(dir.path().join("library.db")));
+        let screen = Arc::new(FakeTv::default());
+        let library = Library::new(dir.path().join("library.db"));
+        let mut api = Api::new(library, Auth::default(), screen.clone());
         configure(&mut api);
         api.library.open().unwrap();
         let identity = Identity::load_or_create(&dir.path().join("identity.json")).unwrap();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        let handle = server::serve(api.clone(), extra, &identity, listener).unwrap();
+        let handle = server::serve(api.clone(), control::routes(), &identity, listener).unwrap();
+        tokio::spawn(control::watch(api.clone(), Duration::from_millis(20)));
         Self {
+            screen,
             dir,
             api,
             identity,
@@ -197,7 +295,7 @@ pub async fn close_code(socket: &mut WebSocketStream<TlsStream<TcpStream>>) -> C
 
 #[tokio::test]
 async fn protected_requests_need_the_token_of_a_paired_device() {
-    let tv = Tv::start(|_| {}, Router::new()).await;
+    let tv = Tv::start(|_| {}).await;
     for token in [None, Some("wrong")] {
         for path in ["/events", "/state", "/library/items"] {
             let (status, headers, body) = tv.send("GET", path, token, "", "").await;
@@ -218,7 +316,7 @@ async fn protected_requests_need_the_token_of_a_paired_device() {
 
 #[tokio::test]
 async fn pairing_checks_the_body_the_proof_and_the_window() {
-    let tv = Tv::start(|_| {}, Router::new()).await;
+    let tv = Tv::start(|_| {}).await;
     let post = async |content_type: &str, body: String| {
         let (status, _, body) = tv.send("POST", "/pair", None, content_type, &body).await;
         (status, body["error"]["code"].as_str().unwrap().to_owned())
@@ -268,7 +366,7 @@ async fn pairing_checks_the_body_the_proof_and_the_window() {
 
 #[tokio::test]
 async fn unauthenticated_requests_are_limited() {
-    let tv = Tv::start(|_| {}, Router::new()).await;
+    let tv = Tv::start(|_| {}).await;
     let token = tv.pair().await;
     let mut limited = 0;
     for _ in 0..25 {
@@ -287,7 +385,7 @@ async fn unauthenticated_requests_are_limited() {
 
 #[tokio::test]
 async fn revocation_closes_sockets_and_re_pairing_restores_access() {
-    let tv = Tv::start(|_| {}, Router::new()).await;
+    let tv = Tv::start(|_| {}).await;
     let first = tv.pair().await;
     let second = tv.pair().await;
     let mut revoked = tv.socket(Some(&first)).await.unwrap();
@@ -314,7 +412,7 @@ async fn revocation_closes_sockets_and_re_pairing_restores_access() {
 
 #[tokio::test]
 async fn pairings_survive_a_restart_and_the_shutdown_closes_sockets() {
-    let tv = Tv::start(|_| {}, Router::new()).await;
+    let tv = Tv::start(|_| {}).await;
     let token = tv.pair().await;
     let mut socket = tv.socket(Some(&token)).await.unwrap();
     let proofs = tv.api.pairing.open();
@@ -322,13 +420,16 @@ async fn pairings_survive_a_restart_and_the_shutdown_closes_sockets() {
     assert_eq!(close_code(&mut socket).await, CloseCode::Away);
 
     // The same database and identity, as after a restart of the application.
-    let api = Api::new(Library::new(tv.dir.path().join("library.db")));
+    let screen = Arc::new(FakeTv::default());
+    let library = Library::new(tv.dir.path().join("library.db"));
+    let api = Api::new(library, Auth::default(), screen.clone());
     let identity = Identity::load_or_create(&tv.dir.path().join("identity.json")).unwrap();
     assert_eq!(identity.fingerprint(), tv.identity.fingerprint());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    let handle = server::serve(api.clone(), Router::new(), &identity, listener).unwrap();
+    let handle = server::serve(api.clone(), control::routes(), &identity, listener).unwrap();
     let restarted = Tv {
+        screen,
         api,
         identity,
         address,
@@ -346,15 +447,12 @@ async fn pairings_survive_a_restart_and_the_shutdown_closes_sockets() {
 
 #[tokio::test]
 async fn a_silent_or_slow_socket_is_closed() {
-    let tv = Tv::start(
-        |api| {
-            api.heartbeat = Heartbeat {
-                ping_every: Duration::from_millis(100),
-                pong_within: Duration::from_millis(300),
-            };
-        },
-        Router::new(),
-    )
+    let tv = Tv::start(|api| {
+        api.heartbeat = Heartbeat {
+            ping_every: Duration::from_millis(100),
+            pong_within: Duration::from_millis(300),
+        };
+    })
     .await;
     let token = tv.pair().await;
 
@@ -392,4 +490,227 @@ async fn a_silent_or_slow_socket_is_closed() {
             message => assert!(message.is_text()),
         }
     }
+}
+
+/// A TV with an admin and a viewer, the viewer active and a film playing.
+async fn playing() -> (Tv, String) {
+    let tv = Tv::start(|_| {}).await;
+    let mut conn = tv.api.library.open().unwrap();
+    profiles::create(&mut conn, "Alex", Role::Admin, Some("1234")).unwrap();
+    profiles::create(&mut conn, "Sam", Role::Viewer, None).unwrap();
+    tv.api.library.profile.set(2);
+    tv.screen.play();
+    let token = tv.pair().await;
+    (tv, token)
+}
+
+async fn event(socket: &mut WebSocketStream<TlsStream<TcpStream>>) -> Value {
+    serde_json::from_str(&next(socket).await.into_text().unwrap()).unwrap()
+}
+
+/// Reads events until one with this name.
+async fn until(socket: &mut WebSocketStream<TlsStream<TcpStream>>, name: &str) -> Value {
+    loop {
+        let message = event(socket).await;
+        if message["event"] == name {
+            return message;
+        }
+    }
+}
+
+#[tokio::test]
+async fn commands_act_on_the_player_and_validate_their_input() {
+    let (tv, token) = playing().await;
+    let put = async |path: &str, body: Value| {
+        let (status, body) = tv.post_json("PUT", path, Some(&token), body).await;
+        (status, body)
+    };
+    let post = async |path: &str| {
+        let (status, _, body) = tv.send("POST", path, Some(&token), "", "").await;
+        (status, body)
+    };
+    assert_eq!(
+        post("/playback/pause").await,
+        (200, json!({"state": "paused"}))
+    );
+    assert_eq!(
+        post("/playback/pause").await,
+        (200, json!({"state": "paused"}))
+    );
+    assert_eq!(
+        post("/playback/play").await,
+        (200, json!({"state": "playing"}))
+    );
+    assert_eq!(
+        put("/playback/position", json!({"position_ms": 30000})).await,
+        (200, json!({"position_ms": 30000}))
+    );
+    assert_eq!(
+        put("/volume", json!({"volume": 35})).await,
+        (200, json!({"volume": 35}))
+    );
+    for (path, body) in [
+        ("/playback/position", json!({"position_ms": -1})),
+        ("/playback/position", json!({"position_ms": 1.5})),
+        ("/playback/position", json!({"position_ms": 120_001})),
+        ("/volume", json!({"volume": 101})),
+        ("/volume", json!({"volume": "loud"})),
+        ("/playback/subtitle-track", json!({})),
+        ("/playback/audio-track", json!({"track_id": null})),
+    ] {
+        assert_eq!(put(path, body.clone()).await.0, 422, "{path} {body}");
+    }
+
+    let (status, body) = tv.get("/playback/tracks", &token).await;
+    assert_eq!((status, &body["status"]), (200, &json!("ready")));
+    assert_eq!(
+        put("/playback/audio-track", json!({"track_id": "aud_2"})).await,
+        (200, json!({"track_id": "aud_2"}))
+    );
+    assert_eq!(
+        put("/playback/subtitle-track", json!({"track_id": "sub_1"}))
+            .await
+            .0,
+        200
+    );
+    assert_eq!(
+        put("/playback/subtitle-track", json!({"track_id": null})).await,
+        (200, json!({"track_id": null}))
+    );
+    for id in ["sub_1", "aud_9"] {
+        assert_eq!(
+            put("/playback/audio-track", json!({"track_id": id}))
+                .await
+                .0,
+            404
+        );
+    }
+
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(state["active_profile_id"], "2");
+    assert_eq!(state["playback"], json!({"state": "playing", "volume": 35}));
+    assert_eq!(
+        state["progress"],
+        json!({"position_ms": 30000, "duration_ms": 120000})
+    );
+    assert_eq!(
+        state["media"],
+        json!({"origin": "library", "media_kind": "film", "media_id": "42", "title": "Film"})
+    );
+    assert_eq!(state["tracks"]["audio_track_id"], "aud_2");
+    assert!(!state.to_string().contains("/videos/"));
+
+    // Idle: nothing to control but the volume.
+    *tv.screen.playback.lock().unwrap() = Playback::idle(35);
+    for path in ["/playback/play", "/playback/pause"] {
+        assert_eq!(post(path).await.1["error"]["code"], "invalid_state");
+    }
+    assert_eq!(
+        put("/playback/position", json!({"position_ms": 0})).await.0,
+        409
+    );
+    assert_eq!(
+        put("/playback/audio-track", json!({"track_id": "aud_1"}))
+            .await
+            .0,
+        409
+    );
+    assert_eq!(tv.get("/playback/tracks", &token).await.0, 409);
+    assert_eq!(put("/volume", json!({"volume": 10})).await.0, 200);
+
+    // Nobody chose a profile.
+    let locked = Tv::start(|_| {}).await;
+    let token = locked.pair().await;
+    let (status, _, body) = locked
+        .send("POST", "/playback/play", Some(&token), "", "")
+        .await;
+    assert_eq!(
+        (status, &body["error"]["code"]),
+        (403, &json!("profile_restricted"))
+    );
+}
+
+#[tokio::test]
+async fn navigation_reaches_the_screen_but_not_the_open_admin_area() {
+    let (tv, token) = playing().await;
+    let press = async |key: &str| {
+        tv.post_json("POST", "/navigation", Some(&token), json!({"key": key}))
+            .await
+            .0
+    };
+    for key in ["up", "down", "left", "right", "enter", "back"] {
+        assert_eq!(press(key).await, 204);
+    }
+    assert_eq!(press("menu").await, 422);
+    assert_eq!(tv.screen.keys.lock().unwrap().len(), 6);
+
+    tv.api.library.profile.set(1);
+    let conn = tv.api.library.open().unwrap();
+    tv.api
+        .auth
+        .sign_in(&conn, Client::Tv, Some(1), "1234")
+        .unwrap();
+    assert_eq!(press("enter").await, 403);
+    assert_eq!(tv.screen.keys.lock().unwrap().len(), 6);
+    tv.api.auth.sign_out(Client::Tv);
+    assert_eq!(press("back").await, 204);
+
+    *tv.screen.answers.lock().unwrap() = false;
+    assert_eq!(press("up").await, 409);
+}
+
+#[tokio::test]
+async fn events_follow_the_tv_and_a_reconnecting_phone_gets_a_snapshot() {
+    let (tv, token) = playing().await;
+    let (_, before) = tv.get("/state", &token).await;
+    let mut socket = tv.socket(Some(&token)).await.unwrap();
+
+    // A change made at the TV, not by the phone.
+    tv.screen.set_paused(true).unwrap();
+    let paused = until(&mut socket, "playback.state").await;
+    assert_eq!(paused["data"], json!({"state": "paused", "volume": 100}));
+    assert!(paused["revision"].as_u64() > before["revision"].as_u64());
+
+    tv.screen.seek(5000).unwrap();
+    let progress = until(&mut socket, "playback.progress").await;
+    assert_eq!(progress["data"]["position_ms"], 5000);
+
+    *tv.screen.playback.lock().unwrap() = Playback::idle(100);
+    let media = event(&mut socket).await;
+    assert_eq!(
+        (&media["event"], &media["data"]),
+        (&json!("media.changed"), &json!({"media": null}))
+    );
+    assert_eq!(
+        until(&mut socket, "playback.tracks").await["data"]["status"],
+        "idle"
+    );
+
+    tv.screen.play();
+    until(&mut socket, "media.changed").await;
+    let loading = event(&mut socket).await;
+    assert_eq!(loading["data"]["status"], "loading");
+    assert_eq!(event(&mut socket).await["data"]["status"], "ready");
+
+    tv.api.library.profile.set(1);
+    let profile = until(&mut socket, "profile.changed").await;
+    assert_eq!(profile["data"], json!({"active_profile_id": "1"}));
+
+    // Events missed while away are in the snapshot, under a later revision.
+    drop(socket);
+    tv.screen.set_volume(20).unwrap();
+    let mut socket = tv.socket(Some(&token)).await.unwrap();
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(state["playback"]["volume"], 20);
+    assert_eq!(state["active_profile_id"], "1");
+    assert!(state["revision"].as_u64() > profile["revision"].as_u64());
+    tv.screen.set_volume(30).unwrap();
+    // As the contract asks of a phone: only revisions after the snapshot.
+    let change = loop {
+        let change = until(&mut socket, "playback.state").await;
+        if change["revision"].as_u64() > state["revision"].as_u64() {
+            break change;
+        }
+    };
+    assert_eq!(change["data"]["volume"], 30);
 }

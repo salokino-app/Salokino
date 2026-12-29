@@ -161,7 +161,11 @@ mod tests {
         let app = mock_builder()
             .manage(library.clone())
             .manage(crate::remote::Remote {
-                api: crate::remote::server::Api::new(library.clone()),
+                api: crate::remote::server::Api::new(
+                    library.clone(),
+                    Auth::default(),
+                    Arc::new(crate::remote::tests::FakeTv::default()),
+                ),
                 server: Err("not started".into()),
             })
             .manage(Auth::default())

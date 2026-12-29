@@ -54,6 +54,7 @@ pub fn run() {
             library::credentials::vault_reset,
             library::credentials::source_set_credential,
             library::credentials::source_delete_credential,
+            player::remote::remote_key_handled,
             remote::commands::remote_status,
             remote::commands::remote_pairing_open,
             remote::commands::remote_pairing_close,

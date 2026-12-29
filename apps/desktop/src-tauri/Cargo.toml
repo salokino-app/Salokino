@@ -26,6 +26,13 @@ dirs = "7"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 walkdir = "2.5.1"
 tauri-plugin-dialog = "2.8.4"
+# Credential storage (ADR-008). The Linux Secret Service is reached over zbus,
+# without a native library.
+keyring = { version = "3", default-features = false, features = ["apple-native", "async-io", "async-secret-service", "crypto-rust", "windows-native"] }
+argon2 = "0.6"
+chacha20poly1305 = "0.11"
+rand = "0.10"
+zeroize = { version = "1", features = ["serde"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

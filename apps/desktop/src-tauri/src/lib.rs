@@ -2,6 +2,7 @@ mod commands;
 mod events;
 mod library;
 mod player;
+mod secrets;
 mod speech;
 
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -33,6 +34,13 @@ pub fn run() {
             player::player_set_audio_track,
             player::player_set_subtitle_track,
             speech::announce,
+            secrets::commands::secrets_status,
+            secrets::commands::vault_create,
+            secrets::commands::vault_unlock,
+            secrets::commands::vault_lock,
+            library::credentials::vault_reset,
+            library::credentials::source_set_credential,
+            library::credentials::source_delete_credential,
         ])
         .setup(|app| {
             // The window title comes from `productName` in tauri.conf.json,

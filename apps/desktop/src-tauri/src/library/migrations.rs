@@ -91,6 +91,17 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX IF NOT EXISTS watch_history_recent ON watch_history(profile_id,started_at DESC);
     ",
+    // Version 5: references to source credentials (#50). The secrets
+    // themselves stay in the OS keyring or the vault (ADR-008).
+    "
+    CREATE TABLE source_credential (
+        source_id    INTEGER PRIMARY KEY REFERENCES source (id) ON DELETE CASCADE,
+        secret_store TEXT NOT NULL CHECK (secret_store IN ('keyring', 'vault')),
+        secret_ref   TEXT NOT NULL,
+        created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -195,7 +206,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 4);
+        assert_eq!(version(conn), 5);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -220,6 +231,7 @@ mod tests {
             "playback_item",
             "watch_progress",
             "watch_history",
+            "source_credential",
         ] {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
                 r.get::<_, i64>(0)

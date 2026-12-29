@@ -3,6 +3,7 @@
 //! thread and report through the `library-scan` event.
 
 pub mod browse;
+pub mod credentials;
 mod filename;
 mod migrations;
 mod scan;
@@ -21,6 +22,8 @@ use std::{
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::secrets::{OsKeyring, Secrets};
 
 /// Event emitted while a source is being scanned.
 pub const LIBRARY_SCAN_EVENT: &str = "library-scan";
@@ -128,6 +131,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
     // Managed even when the first open fails, so commands report the error
     // instead of panicking on a missing state.
     app.manage(Library::new(dir.join("library.db")));
+    app.manage(Secrets::new(Arc::new(OsKeyring), dir.join("vault.json")));
     app.state::<Library>().open().map(|_| ())
 }
 
@@ -142,6 +146,8 @@ pub struct SourceInfo {
     pub last_scanned_at: Option<String>,
     /// Whether a scan of the source is running right now.
     pub scanning: bool,
+    /// Whether a login is saved for this source.
+    pub has_credential: bool,
 }
 
 /// A media file of the library, with its absolute path.
@@ -179,7 +185,8 @@ fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceIn
     let scanning = library.scanning().contains(&id);
     conn.query_row(
         "SELECT s.id, s.name, s.path, s.last_scanned_at,
-                (SELECT count(*) FROM media_file m WHERE m.source_id = s.id)
+                (SELECT count(*) FROM media_file m WHERE m.source_id = s.id),
+                EXISTS(SELECT 1 FROM source_credential c WHERE c.source_id = s.id)
          FROM source s WHERE s.id = ?1",
         [id],
         |r| {
@@ -189,6 +196,7 @@ fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceIn
                 path: r.get(2)?,
                 last_scanned_at: r.get(3)?,
                 media_count: r.get(4)?,
+                has_credential: r.get(5)?,
                 scanning,
             })
         },
@@ -383,8 +391,10 @@ pub async fn library_rescan_source(
 #[tauri::command]
 pub async fn library_remove_source(
     library: State<'_, Library>,
+    secrets: State<'_, Secrets>,
     source_id: i64,
 ) -> Result<(), String> {
+    let secrets = Secrets::clone(&secrets);
     blocking(&library, move |library| {
         let conn = library.open()?;
         // Held until the DELETE is done, so a scan cannot start in between.
@@ -392,6 +402,8 @@ pub async fn library_remove_source(
         if scanning.contains(&source_id) {
             return Err("wait for the scan to finish before removing this source".into());
         }
+        // The cascade would drop the reference and orphan the secret.
+        credentials::delete(&conn, &secrets, source_id).map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM source WHERE id = ?1", [source_id])
             .map(|_| ())
             .map_err(|e| e.to_string())

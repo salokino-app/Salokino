@@ -11,7 +11,10 @@ use tauri::State;
 use url::Url;
 
 use super::{Library, blocking, images};
-use crate::parental::{Access, Content};
+use crate::{
+    auth::{Auth, Permission},
+    parental::{Access, Content},
+};
 
 const MAX_FEED_BYTES: u64 = 5 * 1024 * 1024;
 /// Episodes read from one fetch; feeds list the newest first.
@@ -451,25 +454,45 @@ pub async fn podcast_episodes(
     .await
 }
 
+// Subscriptions are shared by every profile and fill the library like sources
+// do, so changing them is the admin's (users-and-permissions.md).
 #[tauri::command]
-pub async fn podcast_subscribe(library: State<'_, Library>, url: String) -> Result<i64, String> {
-    active(&library)?;
-    blocking(&library, move |library| subscribe(&library, &url)).await
+pub async fn podcast_subscribe(
+    library: State<'_, Library>,
+    auth: State<'_, Auth>,
+    url: String,
+) -> Result<i64, String> {
+    let auth = Auth::clone(&auth);
+    blocking(&library, move |library| {
+        library.authorize(&auth, Permission::ManageSources)?;
+        subscribe(&library, &url)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn podcast_refresh(library: State<'_, Library>, podcast_id: i64) -> Result<(), String> {
-    active(&library)?;
-    blocking(&library, move |library| refresh(&library, podcast_id)).await
+pub async fn podcast_refresh(
+    library: State<'_, Library>,
+    auth: State<'_, Auth>,
+    podcast_id: i64,
+) -> Result<(), String> {
+    let auth = Auth::clone(&auth);
+    blocking(&library, move |library| {
+        library.authorize(&auth, Permission::ManageSources)?;
+        refresh(&library, podcast_id)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn podcast_unsubscribe(
     library: State<'_, Library>,
+    auth: State<'_, Auth>,
     podcast_id: i64,
 ) -> Result<(), String> {
-    active(&library)?;
+    let auth = Auth::clone(&auth);
     blocking(&library, move |library| {
+        library.authorize(&auth, Permission::ManageSources)?;
         unsubscribe(&library.open()?, podcast_id)
     })
     .await

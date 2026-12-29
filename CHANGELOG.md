@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* Podcasts can be subscribed to by RSS feed address, browsed offline and played ([#80](https://github.com/salokino-app/Salokino/issues/80)).
+* An admin can subscribe to podcasts by RSS feed address under Settings; they can be browsed offline and played ([#80](https://github.com/salokino-app/Salokino/issues/80)).
 * Lyrics from `.lrc` files and audio tags are shown with the playing track, following the song when they are timed ([#79](https://github.com/salokino-app/Salokino/issues/79)).
 * Albums and tracks play, with a queue you can edit, next and previous, shuffle and repeat ([#78](https://github.com/salokino-app/Salokino/issues/78)).
 * Music is organised by album and artist from the audio tags, with artwork, a filter and music matches in Search. Album years and missing covers can come from MusicBrainz and the Cover Art Archive ([#77](https://github.com/salokino-app/Salokino/issues/77)).

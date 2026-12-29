@@ -96,7 +96,7 @@ Lyrics of the playing track come from a `.lrc` file with the same name next to i
 
 #### Podcasts
 
-On the Podcasts page, enter the address of an RSS feed to subscribe (`http` or `https`, without a login in the address). The show, its picture and up to 500 episodes are saved, so listings stay browsable offline; playing an episode streams it from the publisher and needs the network. Refresh reads the feed again when you ask; there is no automatic refresh and no download. Episodes are matched by GUID, or by media address, so they are not duplicated, and ones that left the feed stay listed. Feeds over 5 MiB are refused. Playback positions are not saved.
+An admin subscribes under Settings by entering the address of an RSS feed (`http` or `https`, without a login in the address), and refreshes or removes subscriptions there; every profile browses them on the Podcasts page, within its parental rules. The show, its picture and up to 500 episodes are saved, so listings stay browsable offline; playing an episode streams it from the publisher and needs the network. Refresh reads the feed again when the admin asks; there is no automatic refresh and no download. Episodes are matched by GUID, or by media address, so they are not duplicated, and ones that left the feed stay listed. Feeds over 5 MiB are refused. Playback positions are not saved.
 
 ### Product name
 

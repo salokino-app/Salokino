@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { podcastSubscribe, podcastUnsubscribe } from '../api/podcasts';
 import { queuePlayItems } from '../api/queue';
 import { PodcastsPage } from './PodcastsPage';
 
@@ -26,11 +25,6 @@ vi.mock('../api/podcasts', () => ({
       available: true,
     },
   ]),
-  podcastSubscribe: vi.fn(async () => {
-    throw 'This address is not an RSS podcast feed.';
-  }),
-  podcastRefresh: vi.fn(async () => {}),
-  podcastUnsubscribe: vi.fn(async () => {}),
 }));
 vi.mock('../api/queue', () => ({
   queueState: vi.fn(async () => null),
@@ -44,20 +38,12 @@ vi.mock('../api/player', () => ({
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => {}) }));
 
-it('reports a bad feed, plays an episode and removes on confirmation', async () => {
+it('plays an episode and leaves subscriptions to Settings', async () => {
   render(<PodcastsPage />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Subscribe' }));
-  expect(
-    await screen.findByText('This address is not an RSS podcast feed.'),
-  ).toBeTruthy();
-  expect(podcastSubscribe).toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: /Show/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Show/ }));
+  expect(screen.queryByRole('button', { name: /subscri/i })).toBeNull();
   const episode = await screen.findByRole('button', { name: /^Pilot/ });
   expect(episode.textContent).toContain('Explicit');
   fireEvent.click(episode);
   expect(queuePlayItems).toHaveBeenCalledWith('podcast_episode', [8], 0);
-  fireEvent.click(screen.getByRole('button', { name: 'Remove subscription' }));
-  expect(podcastUnsubscribe).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }));
-  expect(podcastUnsubscribe).toHaveBeenCalledWith(3);
 });

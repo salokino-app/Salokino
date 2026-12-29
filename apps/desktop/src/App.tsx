@@ -515,12 +515,15 @@ function App({
                   />
                 </>
               )}
-              {!library && !['Home', 'Search', 'My list', 'Music', 'Podcasts'].includes(page) && (
-                <>
-                  <h1>{page}</h1>
-                  <p>Coming soon.</p>
-                </>
-              )}
+              {!library &&
+                !['Home', 'Search', 'My list', 'Music', 'Podcasts'].includes(
+                  page,
+                ) && (
+                  <>
+                    <h1>{page}</h1>
+                    <p>Coming soon.</p>
+                  </>
+                )}
             </>
           )}
           <Announcer id={revision} message={announcement} />

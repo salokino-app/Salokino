@@ -3,14 +3,10 @@ import { Announcer } from '../Announcer';
 import {
   podcastEpisodes,
   podcastList,
-  podcastRefresh,
-  podcastSubscribe,
-  podcastUnsubscribe,
   type Episode,
   type Podcast,
 } from '../api/podcasts';
 import { queueAdd, queuePlayItems } from '../api/queue';
-import { TextField } from '../input/TextField';
 import { Cover } from '../music/Cover';
 import { NowPlaying } from '../music/NowPlaying';
 import { BACK_KEYS } from '../nav/spatial';
@@ -18,77 +14,49 @@ import { formatTime } from '../player/format';
 import '../music/music.css';
 
 export function PodcastsPage() {
-  const [listing, setListing] = useState<{
-    shows: Podcast[];
-    revision: number;
-  }>();
+  const [shows, setShows] = useState<Podcast[]>();
   const [open, setOpen] = useState<number | null>(null);
-  const [loaded, setLoaded] = useState<{
-    items: Episode[];
-    revision: number;
-  }>();
-  const [address, setAddress] = useState('');
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [episodes, setEpisodes] = useState<Episode[]>();
   const [notice, setNotice] = useState({ id: 0, message: '' });
   const announce = (message: string) =>
     setNotice(n => ({ id: n.id + 1, message }));
-  const shows = listing?.shows;
-  const episodes = loaded?.items ?? [];
   const show = shows?.find(s => s.id === open);
 
   useEffect(() => {
     let active = true;
     podcastList()
       .then(next => {
-        if (active) setListing({ shows: next ?? [], revision });
+        if (active) setShows(next ?? []);
       })
       .catch((reason: unknown) => {
         if (active) {
-          setListing({ shows: [], revision });
+          setShows([]);
           setNotice(n => ({ id: n.id + 1, message: String(reason) }));
         }
       });
     return () => {
       active = false;
     };
-  }, [revision]);
+  }, []);
 
   useEffect(() => {
     if (open === null) return;
     let active = true;
     podcastEpisodes(open)
       .then(next => {
-        if (active) setLoaded({ items: next ?? [], revision });
+        if (active) setEpisodes(next ?? []);
       })
       .catch(() => {
-        if (active) setLoaded({ items: [], revision });
+        if (active) setEpisodes([]);
       });
     return () => {
       active = false;
     };
-  }, [open, revision]);
-
-  /** Runs a network or library action, then reads the listings again. */
-  function run(action: () => Promise<unknown>, done: string) {
-    if (busy) return;
-    setBusy(true);
-    action()
-      .then(
-        () => announce(done),
-        (reason: unknown) => announce(String(reason)),
-      )
-      .finally(() => {
-        setBusy(false);
-        setRevision(n => n + 1);
-      });
-  }
+  }, [open]);
 
   function close() {
     setOpen(null);
-    setLoaded(undefined);
-    setConfirming(false);
+    setEpisodes(undefined);
   }
 
   const play = (action: Promise<unknown>, done: string) =>
@@ -110,37 +78,9 @@ export function PodcastsPage() {
       <NowPlaying />
       {show ? (
         <>
-          <div className="filters">
-            <button data-nav-id="podcast-back" onClick={close}>
-              Back
-            </button>
-            <button
-              data-nav-id="podcast-refresh"
-              aria-disabled={busy}
-              onClick={() =>
-                run(() => podcastRefresh(show.id), 'Episodes updated.')
-              }
-            >
-              Refresh
-            </button>
-            <button
-              data-nav-id="podcast-remove"
-              onClick={() => {
-                if (!confirming) {
-                  setConfirming(true);
-                  announce('Press again to remove this subscription.');
-                  return;
-                }
-                run(
-                  () => podcastUnsubscribe(show.id),
-                  `${show.title} removed.`,
-                );
-                close();
-              }}
-            >
-              {confirming ? 'Confirm removal' : 'Remove subscription'}
-            </button>
-          </div>
+          <button data-nav-id="podcast-back" onClick={close}>
+            Back
+          </button>
           <p>
             {[show.author, show.explicit && 'Explicit']
               .filter(Boolean)
@@ -148,9 +88,9 @@ export function PodcastsPage() {
           </p>
           <p>{show.overview}</p>
           {show.lastError && <p>Showing saved episodes. {show.lastError}</p>}
-          {episodes.length === 0 && <p>No episodes.</p>}
+          {episodes?.length === 0 && <p>No episodes.</p>}
           <ul className="track-list" aria-label="Episodes">
-            {episodes.map(episode => (
+            {episodes?.map(episode => (
               <li key={episode.id} className="track-row">
                 <button
                   data-nav-id={'episode-' + episode.id}
@@ -191,25 +131,9 @@ export function PodcastsPage() {
         </>
       ) : (
         <>
-          <TextField
-            id="podcast-address"
-            label="Feed address"
-            value={address}
-            onChange={setAddress}
-          />
-          <button
-            data-nav-id="podcast-add"
-            aria-disabled={busy}
-            onClick={() =>
-              run(async () => {
-                await podcastSubscribe(address);
-                setAddress('');
-              }, 'Subscribed.')
-            }
-          >
-            Subscribe
-          </button>
-          {shows?.length === 0 && <p>No subscriptions yet.</p>}
+          {shows?.length === 0 && (
+            <p>No subscriptions yet. An admin adds them under Settings.</p>
+          )}
           <div className="poster-grid">
             {shows?.map(podcast => (
               <button
@@ -228,7 +152,6 @@ export function PodcastsPage() {
           </div>
         </>
       )}
-      {busy && <p>Contacting the feed…</p>}
       <Announcer {...notice} />
     </div>
   );

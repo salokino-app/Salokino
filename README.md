@@ -94,6 +94,10 @@ Playback positions of tracks are not saved. Playlists are not implemented yet ([
 
 Lyrics of the playing track come from a `.lrc` file with the same name next to it, or else from its tags (`USLT`, Vorbis `LYRICS`, MP4 lyrics); the file wins when it holds any text. No lyrics service is used. Lines with `[mm:ss.xx]` times follow playback, including after seeking (`[offset:]` is applied); other text is shown as is. Files over 256 KiB are ignored.
 
+#### Podcasts
+
+On the Podcasts page, enter the address of an RSS feed to subscribe (`http` or `https`, without a login in the address). The show, its picture and up to 500 episodes are saved, so listings stay browsable offline; playing an episode streams it from the publisher and needs the network. Refresh reads the feed again when you ask; there is no automatic refresh and no download. Episodes are matched by GUID, or by media address, so they are not duplicated, and ones that left the feed stay listed. Feeds over 5 MiB are refused. Playback positions are not saved.
+
 ### Product name
 
 The product name ([PD-002](docs/project_decision/002-product-name-and-graphic-charter.md)) is set only in `apps/desktop/src-tauri/tauri.conf.json`: `productName` (`Salokino`: window title, installer name, the name shown on the home screen) and `identifier` (`com.salokino.desktop`, its reverse-domain form). Change both there to rename the desktop app.

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
-export type MediaKind = 'track';
+export type MediaKind = 'track' | 'podcast_episode';
 export type Repeat = 'off' | 'one' | 'all';
 
 export interface QueueEntry {

@@ -12,6 +12,7 @@ import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
 import { MusicPage } from './music/MusicPage';
 import { MusicResults } from './music/MusicResults';
+import { PodcastsPage } from './podcasts/PodcastsPage';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
 import { titleFromPath } from './player/format';
@@ -478,7 +479,8 @@ function App({
                 </>
               )}
               {page === 'Music' && <MusicPage revision={revision} />}
-              {!library && !['Home', 'Search', 'Music'].includes(page) && (
+              {page === 'Podcasts' && <PodcastsPage />}
+              {['My list', 'Extensions'].includes(page) && (
                 <>
                   <h1>{page}</h1>
                   <p>Coming soon.</p>

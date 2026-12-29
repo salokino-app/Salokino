@@ -352,3 +352,50 @@ pub fn queue_set_repeat(app: AppHandle, repeat: Repeat) -> Result<(), String> {
         Ok(())
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{parental::audio_tests::audio_library, player::queue::Queue};
+
+    /// The gate of every queue command, with ids forged by the caller.
+    #[test]
+    fn a_child_cannot_queue_show_or_reach_explicit_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = audio_library(dir.path());
+        let explicit = [
+            (MediaKind::Track, 2),
+            (MediaKind::PodcastEpisode, 2),
+            (MediaKind::PodcastEpisode, 3),
+        ];
+        let mut queue = Queue::default();
+        lib.profile.set(1);
+        queue.append(MediaKind::Track, 1).unwrap();
+        for (kind, id) in explicit {
+            check_visible(&lib, kind, id).unwrap();
+            queue.append(kind, id).unwrap();
+        }
+        queue.append(MediaKind::PodcastEpisode, 1).unwrap();
+
+        // The same entries, once the child is the active profile.
+        lib.profile.set(2);
+        for (kind, id) in explicit {
+            assert!(check_visible(&lib, kind, id).is_err());
+        }
+        let shown = view(&lib, queue.snapshot()).unwrap();
+        for entry in &shown.entries[1..4] {
+            assert_eq!(
+                (entry.title.as_str(), entry.available),
+                ("Unavailable item", false)
+            );
+        }
+        let (first, _) = queue.next(false, |e| playable(&lib, e));
+        assert_eq!(first.unwrap().media_id, 1);
+        let (second, skipped) = queue.next(true, |e| playable(&lib, e));
+        let second = second.unwrap();
+        assert_eq!(
+            (second.media_kind, second.media_id, skipped.len()),
+            (MediaKind::PodcastEpisode, 1, 3)
+        );
+    }
+}

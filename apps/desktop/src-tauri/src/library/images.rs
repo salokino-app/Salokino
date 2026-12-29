@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use tauri::State;
 
 use super::{Library, blocking};
+use crate::parental::{Access, Content};
 
 /// Larger pictures are not cached.
 pub(super) const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
@@ -62,6 +63,23 @@ pub(super) fn store(
     Ok(Some(key))
 }
 
+/// Whether `access` may see a track or a podcast that uses this picture: the
+/// key alone must not reveal the cover of a restricted one.
+fn visible(conn: &Connection, access: Access, key: &str) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare(
+        "SELECT t.is_explicit OR a.is_explicit FROM track t JOIN album a ON a.id = t.album_id
+         WHERE t.cover_image_key = ?1 OR a.cover_image_key = ?1
+         UNION ALL SELECT is_explicit FROM podcast WHERE cover_image_key = ?1",
+    )?;
+    for explicit in stmt.query_map([key], |r| r.get(0))? {
+        let explicit = explicit?;
+        if access.allows(Content::Audio { explicit }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Serves a cached picture without giving the webview filesystem access.
 #[tauri::command]
 pub async fn library_image(
@@ -71,6 +89,10 @@ pub async fn library_image(
     blocking(&library, move |library| {
         if !valid_key(&key) {
             return Err("invalid image key".into());
+        }
+        let (conn, access) = library.access()?;
+        if !visible(&conn, access, &key).map_err(|e| e.to_string())? {
+            return Err("This picture is not available on this profile.".into());
         }
         fs::read(dir(&library).join(key))
             .map(tauri::ipc::Response::new)

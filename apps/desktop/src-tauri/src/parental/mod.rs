@@ -202,4 +202,6 @@ pub fn remove(conn: &mut Connection, profile: i64) -> Result<(), String> {
 }
 
 #[cfg(test)]
+pub(crate) mod audio_tests;
+#[cfg(test)]
 mod tests;

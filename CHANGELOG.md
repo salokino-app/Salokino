@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Version tags publish a GitHub release with the AppImage, the Windows installer and the signed Android APK. ([#26](https://github.com/salokino-app/Salokino/issues/26))
+
 ## Maintaining release notes
 
 * In the pull request that introduces a user-facing change, add a short entry under **Unreleased**. Describe what changed for users and link to the pull request or issue.

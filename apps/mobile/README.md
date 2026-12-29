@@ -54,12 +54,11 @@ In the `android-release` environment, add three more secrets and one variable.
 
 ### Retrieve the verified APK
 
-Pushing a `v*` tag starts the Android release job. It decodes the keystore into
-a temporary file on the runner, signs the APK, and removes that file when the
-build step exits. Before upload, it verifies the APK signature and checks that
-the sole signer matches `ANDROID_CERT_SHA256`.
+Pushing a `v*` tag starts the Release workflow. Its Android job decodes the
+keystore into a temporary file on the runner, signs the APK, and removes that
+file when the build step exits. Before upload, it verifies the APK signature and
+checks that the sole signer matches `ANDROID_CERT_SHA256`.
 
-Open **Actions → Android release APK**, select the successful run for the
-release tag, and download **salokino-android-release** under **Artifacts**.
-Use the enclosed `app-release.apk` for distribution.
-See the [Android release workflow](../../.github/workflows/android-release.yml).
+When the desktop installers have also been built, the workflow publishes the APK
+as `Salokino_<version>.apk` on the GitHub release for the tag.
+See the [Release workflow](../../.github/workflows/release.yml).

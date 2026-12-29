@@ -1,0 +1,19 @@
+# Needs TV_NAME and CODE, read on the TV (Settings, Phone remote, Pair a phone).
+# Comparing the fingerprint is the person's check: do it before the run.
+appId: com.salokino.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: '${TV_NAME}.*'
+    timeout: 30000
+- tapOn: '${TV_NAME}.*'
+- tapOn: 'Type the code instead'
+- tapOn: 'They are identical'
+- tapOn: 'Pairing code'
+- inputText: '${CODE}'
+- hideKeyboard
+- tapOn: 'Pair'
+- extendedWaitUntil:
+    visible: 'Connected.'
+    timeout: 30000

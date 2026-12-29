@@ -1,0 +1,33 @@
+# Needs FILM, the title of a film of the TV's library, and LINK, a direct video
+# address that the TV can reach.
+appId: com.salokino.mobile
+---
+- tapOn: 'Library'
+- tapOn: 'Search the library'
+- inputText: '${FILM}'
+- tapOn: 'Search'
+- tapOn: '${FILM}.*'
+- tapOn: 'Add to watchlist'
+- assertVisible: 'Remove from watchlist'
+- tapOn: 'Remove from watchlist'
+- tapOn: 'Play on TV'
+- assertVisible: 'Playing on the TV.'
+- tapOn: 'Add to queue'
+- assertVisible: 'Added to the queue.'
+- tapOn: 'Remote'
+- assertVisible: 'Playing'
+- tapOn: 'Pause'
+- assertVisible: 'Paused'
+- tapOn: 'Forward 10 seconds'
+- tapOn: 'Stop'
+- assertVisible: 'Nothing is playing'
+- tapOn: 'Queue'
+- assertVisible: '.*${FILM}.*'
+- tapOn: 'Remove ${FILM}.*'
+- assertVisible: 'The queue is empty.'
+- tapOn: 'Send'
+- tapOn: 'Video link'
+- inputText: '${LINK}'
+- hideKeyboard
+- tapOn: 'Play link on TV'
+- assertVisible: 'Playing on the TV.'

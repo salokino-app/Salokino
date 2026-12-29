@@ -1,0 +1,8 @@
+# Android journeys against a real TV on the same network as the device: an
+# emulator does not receive the TV's mDNS announcement. See
+# docs/operations/end-to-end-tests.md.
+appId: com.salokino.mobile
+---
+- runFlow: pair.yaml
+- runFlow: browse-queue-share.yaml
+- runFlow: reconnect.yaml

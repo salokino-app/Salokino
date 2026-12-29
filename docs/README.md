@@ -27,6 +27,7 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 ## Operations
 
 * [Performance](operations/performance.md): how scanning, responsiveness and memory are measured, and the latest results.
+* [End-to-end tests](operations/end-to-end-tests.md): the desktop and Android journeys, how to run them and the checks left to do by hand.
 
 ## Legal
 

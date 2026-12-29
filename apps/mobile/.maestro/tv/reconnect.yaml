@@ -1,0 +1,12 @@
+# The pairing survives a restart of the app, and can be forgotten.
+appId: com.salokino.mobile
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'Connected.'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Forget this TV'
+- tapOn: 'Forget this TV'
+- assertVisible: 'Choose a TV'

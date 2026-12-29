@@ -5,6 +5,7 @@
   "scripts": {
     "android": "react-native run-android",
     "e2e": "maestro test .maestro",
+    "e2e:tv": "maestro test .maestro/tv/journeys.yaml",
     "lint": "oxlint . --deny-warnings",
     "start": "react-native start",
     "test": "jest",

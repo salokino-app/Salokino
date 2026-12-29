@@ -49,3 +49,6 @@ performance-results/
 apps/desktop/src-tauri/notices/
 apps/mobile/android/app/src/main/assets/legal/
 docs/legal/native-linux.md
+
+# Screens, page text and logs of failed end-to-end journeys
+e2e/artifacts/

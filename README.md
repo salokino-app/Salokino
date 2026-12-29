@@ -351,9 +351,20 @@ The APK is written to `apps/mobile/android/app/build/outputs/apk/debug/app-debug
 
 ### End-to-end tests
 
+Journeys join the parts of the product: the real desktop application driven by keyboard, a scripted
+phone, and Maestro flows for Android. What they cover, what they need, how to run one of them and
+what is left to check by hand: [End-to-end tests](docs/operations/end-to-end-tests.md).
+
+```sh
+pnpm test:e2e          # builds the desktop application and runs its journeys (Linux)
+pnpm desktop:e2e       # runs them against the last build
+```
+
+#### Android
+
 Journeys are [Maestro](https://maestro.mobile.dev) flows in `apps/mobile/.maestro/`
-([ADR-013](docs/adr/013-testing-and-quality-tools.md)). CI does not run them yet, and the first flow,
-`launch.yaml`, has not been run on an emulator or a device yet.
+([ADR-013](docs/adr/013-testing-and-quality-tools.md)). CI does not run them, and none has been run
+on an emulator or a device yet.
 
 Prerequisites:
 
@@ -362,21 +373,15 @@ Prerequisites:
 * A running emulator or a connected device, with the app installed and Metro running
   (follow [Run on an emulator](#run-on-an-emulator); a debug APK loads its JavaScript from Metro).
 
-From the repository root, run `pnpm --filter mobile-app e2e`. When a step fails, Maestro reports it
-and saves logs and screenshots under `~/.maestro/tests/`.
-
-#### Journeys that use local test services
-
-Run the test service on your computer, never a public one. The emulator and device reach it through
-`adb reverse`, which makes a port of your computer available as `127.0.0.1` on Android:
+From the repository root, run `pnpm --filter mobile-app e2e` for the launch flow. The flows that
+pair with a TV need a physical device on the TV's network:
 
 ```sh
-adb reverse tcp:8080 tcp:8080
-maestro test -e SERVICE_URL=http://127.0.0.1:8080 apps/mobile/.maestro
+pnpm --filter mobile-app e2e:tv -e TV_NAME=salokino -e CODE=123456 -e FILM=Arrival \
+  -e LINK=http://192.168.1.20:8000/clip.mp4
 ```
 
-A flow reads the value as `${SERVICE_URL}`, for example in `inputText`. Plain HTTP works only in
-debug builds. The app does not connect to any service yet, so no flow uses this today.
+When a step fails, Maestro reports it and saves logs and screenshots under `~/.maestro/tests/`.
 
 ## AI usage
 

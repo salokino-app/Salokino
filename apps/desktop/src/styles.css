@@ -320,6 +320,13 @@ body {
   margin-bottom: 12px;
 }
 
+.settings__downloads li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
 .settings__error,
 [role='alert'] {
   color: var(--color-error);

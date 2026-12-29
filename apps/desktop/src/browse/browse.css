@@ -156,7 +156,7 @@
   opacity: 0.5;
 }
 .source-alert {
-  color: #ffd27f;
+  color: var(--color-error);
 }
 .artwork {
   display: grid;

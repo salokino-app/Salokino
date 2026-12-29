@@ -48,6 +48,11 @@
 .browse .track-list .track-row button + button {
   width: auto;
 }
+/* A download row starts with its title: its buttons follow it on the row. */
+.browse .track-list .track-row strong ~ button {
+  flex: 0 0 auto;
+  width: auto;
+}
 .lyrics {
   position: relative;
   max-height: 40vh;

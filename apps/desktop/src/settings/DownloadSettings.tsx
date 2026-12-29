@@ -60,7 +60,10 @@ export function DownloadSettings() {
       <button type="button" onClick={save}>
         Save download settings
       </button>
-      <ul className="settings__sources" aria-label="Downloads of all profiles">
+      <ul
+        className="settings__sources settings__downloads"
+        aria-label="Downloads of all profiles"
+      >
         {downloads.jobs.map(job => (
           <li key={job.id}>
             <span>{job.profile}</span>

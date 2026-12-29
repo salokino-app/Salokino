@@ -49,10 +49,19 @@ export function ProfilePicker({
       attempt: previous.attempt + 1,
       message: errorMessage(reason),
     }));
-  const select = (id: number, entry: string | null = null) =>
-    profileSelect(id, entry).then(onSelected);
+  // Leaving a kids profile asks for its parental PIN.
+  const leaving = (id: number) => data.exitFrom != null && id !== data.exitFrom;
+  const select = (
+    id: number,
+    entry: string | null = null,
+    exit: string | null = null,
+  ) =>
+    (exit === null
+      ? profileSelect(id, entry)
+      : profileSelect(id, entry, exit)
+    ).then(onSelected);
   const open = (profile: Profile) => {
-    if (profile.hasPin && profile.id !== data.activeId)
+    if ((profile.hasPin || leaving(profile.id)) && profile.id !== data.activeId)
       setDialog({ type: 'pin', profile });
     else void select(profile.id).catch(fail);
   };
@@ -144,11 +153,25 @@ export function ProfilePicker({
         {dialog?.type === 'pin' && (
           <FormDialog
             key="pin"
-            title={`Enter ${dialog.profile.name}'s PIN`}
-            fields={[{ label: 'PIN', kind: 'pin' }]}
+            title={
+              leaving(dialog.profile.id)
+                ? `Open ${dialog.profile.name}`
+                : `Enter ${dialog.profile.name}'s PIN`
+            }
+            fields={[
+              ...(leaving(dialog.profile.id)
+                ? [{ label: 'Parental PIN', kind: 'pin' as const }]
+                : []),
+              ...(dialog.profile.hasPin
+                ? [{ label: 'PIN', kind: 'pin' as const }]
+                : []),
+            ]}
             submitLabel="Open"
             onClose={close(dialog)}
-            onSubmit={([entry]) => select(dialog.profile.id, entry)}
+            onSubmit={values => {
+              const exit = leaving(dialog.profile.id) ? values.shift()! : null;
+              return select(dialog.profile.id, values[0] ?? null, exit);
+            }}
             extra={
               dialog.profile.role === 'admin'
                 ? {
@@ -184,6 +207,12 @@ export function ProfilePicker({
             key="code"
             code={dialog.code}
             onClose={() => {
+              const target = profiles.find(p => p.id === dialog.id);
+              // Still in kids mode: the parental PIN is asked with the new PIN.
+              if (target && leaving(target.id)) {
+                setDialog({ type: 'pin', profile: target });
+                return;
+              }
               setDialog(null);
               void select(dialog.id, dialog.pin).catch(fail);
             }}

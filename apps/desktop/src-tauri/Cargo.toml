@@ -49,7 +49,12 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_Dns"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
+# Already used by `keyring`; announces the TV through Avahi.
+zbus = "4"
 gtk = "0.19"
 
 [dev-dependencies]

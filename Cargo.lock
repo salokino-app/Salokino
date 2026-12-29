@@ -1114,7 +1114,9 @@ dependencies = [
  "ureq",
  "url",
  "walkdir",
+ "windows-sys 0.61.2",
  "wiremock",
+ "zbus",
  "zeroize",
 ]
 

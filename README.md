@@ -122,6 +122,35 @@ To build the debug APK on its own, run `./gradlew :app:assembleDebug` from
 `apps/mobile/android` (use `.\gradlew.bat :app:assembleDebug` in PowerShell).
 The APK is written to `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
 
+### End-to-end tests
+
+Journeys are [Maestro](https://maestro.mobile.dev) flows in `apps/mobile/.maestro/`
+([ADR-013](docs/adr/013-testing-and-quality-tools.md)). CI does not run them yet, and the first flow,
+`launch.yaml`, has not been run on an emulator or a device yet.
+
+Prerequisites:
+
+* Java 17 or newer and `adb` on your PATH.
+* The [Maestro CLI](https://docs.maestro.dev/getting-started/installing-maestro) (`maestro --version`).
+* A running emulator or a connected device, with the app installed and Metro running
+  (follow [Run on an emulator](#run-on-an-emulator); a debug APK loads its JavaScript from Metro).
+
+From the repository root, run `pnpm --filter mobile-app e2e`. When a step fails, Maestro reports it
+and saves logs and screenshots under `~/.maestro/tests/`.
+
+#### Journeys that use local test services
+
+Run the test service on your computer, never a public one. The emulator and device reach it through
+`adb reverse`, which makes a port of your computer available as `127.0.0.1` on Android:
+
+```sh
+adb reverse tcp:8080 tcp:8080
+maestro test -e SERVICE_URL=http://127.0.0.1:8080 apps/mobile/.maestro
+```
+
+A flow reads the value as `${SERVICE_URL}`, for example in `inputText`. Plain HTTP works only in
+debug builds. The app does not connect to any service yet, so no flow uses this today.
+
 ## AI usage
 
 The team remains responsible for all delivered content, and every member must be able to explain the code. AI-generated content follows the same testing, review, repository cleanliness, security and licensing rules as other contributions. See the [AI usage convention](docs/conventions/ai-usage.md).

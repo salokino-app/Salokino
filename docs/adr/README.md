@@ -20,7 +20,7 @@ All 24 ADRs are accepted. The video-rendering validation spike (ADR-015), extens
 | [ADR-010](010-media-recognition-and-metadata.md) | Media recognition and metadata technologies | Accepted | Own regex rules, `lofty`, `rss` crate; TMDB, MusicBrainz, Cover Art Archive |
 | [ADR-011](011-theme-definition.md) | Theme-definition technology | Accepted | JSON theme definitions validated with a JSON Schema |
 | [ADR-012](012-build-and-dependency-management.md) | Build and dependency-management tools | Accepted | Cargo + pnpm (Tauri CLI); React Native CLI + Gradle / Android SDK; Bash + PowerShell bootstrap scripts |
-| [ADR-013](013-testing-and-quality-tools.md) | Testing and quality tools | Accepted | Rust test framework + wiremock; Vitest; Jest; Orca / NVDA / TalkBack; rustfmt, Clippy, Oxlint + Oxfmt (ADR-024), tsc. Open: mobile end-to-end tool (Detox or Maestro) |
+| [ADR-013](013-testing-and-quality-tools.md) | Testing and quality tools | Accepted | Rust test framework + wiremock; Vitest; Jest; Orca / NVDA / TalkBack; rustfmt, Clippy, Oxlint + Oxfmt (ADR-024), tsc; Maestro for mobile end-to-end |
 | [ADR-014](014-ci-and-package-delivery.md) | CI and package-delivery technologies | Accepted | GitHub Actions; AppImage; NSIS; Android APK |
 | [ADR-015](015-video-rendering-with-libmpv-in-tauri.md) | Video rendering with libmpv inside Tauri | Accepted (validation spike pending) | Native libmpv surface under a transparent webview; fallback: separate mpv window |
 | [ADR-016](016-send-to-tv.md) | Send to TV: links and music from the phone | Accepted | Direct media URLs only; music uploaded through the API; paste-a-link field |

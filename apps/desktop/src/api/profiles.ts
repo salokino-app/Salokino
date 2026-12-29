@@ -11,6 +11,8 @@ export interface Profile {
   isDisabled: boolean;
   /** Opening the profile asks for a PIN. */
   hasPin: boolean;
+  /** The restrictions of a kids profile. */
+  parental?: { maxAgeRating: number; allowExplicit: boolean } | null;
 }
 
 export interface Profiles {
@@ -19,11 +21,16 @@ export interface Profiles {
   activeId: number | null;
   /** Selected last, possibly before a restart. */
   lastActiveId: number | null;
+  /** Kids profile whose parental PIN is needed to open another one. */
+  exitFrom?: number | null;
 }
 
 export const profileList = () => invoke<Profiles>('profile_list');
-export const profileSelect = (id: number, pin: string | null = null) =>
-  invoke<void>('profile_select', { id, pin });
+export const profileSelect = (
+  id: number,
+  pin: string | null = null,
+  exitPin: string | null = null,
+) => invoke<void>('profile_select', { id, pin, exitPin });
 /** An admin needs a PIN and gets a recovery code, returned only here. */
 export const profileCreate = (
   name: string,

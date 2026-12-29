@@ -179,6 +179,8 @@ mod tests {
                 profiles::commands::profile_create,
                 profiles::commands::profile_update,
                 profiles::commands::profile_delete,
+                crate::parental::commands::parental_set,
+                crate::parental::commands::parental_remove,
                 auth_set_pin,
                 auth_sign_in,
                 auth_sign_out,
@@ -209,6 +211,11 @@ mod tests {
                 json!({"id": 1, "name": "Alex", "role": "admin", "disabled": false}),
             ),
             ("auth_set_pin", json!({"profileId": 2, "pin": "1111"})),
+            (
+                "parental_set",
+                json!({"profileId": 2, "maxAgeRating": 12, "allowExplicit": false, "pin": "2222"}),
+            ),
+            ("parental_remove", json!({"profileId": 2})),
             ("library_remove_source", json!({"sourceId": 1})),
             ("profile_delete", json!({"id": 2})),
         ];

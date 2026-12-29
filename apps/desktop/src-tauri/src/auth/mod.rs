@@ -37,6 +37,8 @@ pub enum AuthError {
     PinSetupRequired,
     Invalid(String),
     Storage(String),
+    /// The failure concerns the parental PIN of the child profile being left.
+    Exit(Box<AuthError>),
 }
 
 impl AuthError {
@@ -51,6 +53,7 @@ impl AuthError {
             Self::PinSetupRequired => "pin_setup_required",
             Self::Invalid(_) => "invalid",
             Self::Storage(_) => "storage",
+            Self::Exit(error) => error.code(),
         }
     }
 }
@@ -68,6 +71,7 @@ impl fmt::Display for AuthError {
             }
             Self::PinSetupRequired => f.write_str("Set a PIN for this admin profile first."),
             Self::Invalid(reason) | Self::Storage(reason) => f.write_str(reason),
+            Self::Exit(error) => write!(f, "Parental PIN: {error}"),
         }
     }
 }
@@ -86,14 +90,19 @@ impl From<rusqlite::Error> for AuthError {
 
 impl Serialize for AuthError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let retry_after = match self {
+        let (cause, field) = match self {
+            Self::Exit(cause) => (&**cause, "exit_pin"),
+            _ => (self, "entry_pin"),
+        };
+        let retry_after = match cause {
             Self::TooManyAttempts(seconds) => Some(*seconds),
             _ => None,
         };
-        let mut error = serializer.serialize_struct("AuthError", 3)?;
+        let mut error = serializer.serialize_struct("AuthError", 4)?;
         error.serialize_field("code", self.code())?;
         error.serialize_field("message", &self.to_string())?;
         error.serialize_field("retryAfter", &retry_after)?;
+        error.serialize_field("field", field)?;
         error.end()
     }
 }
@@ -125,6 +134,8 @@ pub enum Permission {
 enum Secret {
     Pin,
     Recovery,
+    /// The PIN that leaves a child profile.
+    Parental,
 }
 
 #[derive(Default)]
@@ -303,6 +314,29 @@ impl Auth {
                 self.check(target, Secret::Pin, pin, &stored, Instant::now())
             }
         }
+    }
+
+    /// Checks the parental PIN that leaves the child profile `child`. A profile
+    /// without parental rules needs none.
+    pub fn check_exit(
+        &self,
+        conn: &Connection,
+        child: i64,
+        pin: Option<&str>,
+    ) -> Result<(), AuthError> {
+        let stored: Option<String> = conn
+            .query_row(
+                "SELECT pin_hash FROM parental_control WHERE profile_id = ?1",
+                [child],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(stored) = stored else {
+            return Ok(());
+        };
+        pin.ok_or(AuthError::PinRequired)
+            .and_then(|pin| self.check(child, Secret::Parental, pin, &stored, Instant::now()))
+            .map_err(|error| AuthError::Exit(Box::new(error)))
     }
 
     /// Verifies a secret, counting wrong tries. The lock is held while hashing

@@ -424,7 +424,15 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - Switching saves and stops playback, then the interface reads everything personal again.
 - Rust refuses to delete, demote or disable the last enabled admin, and to delete or disable the active profile.
 - Since #62, profile management needs an [admin session](users-and-permissions.md#admin-authentication). The development fixture `SALOKINO_SPIKE_FILE` plays with the remembered or first profile that has no PIN.
-- Not implemented yet: avatars, per-profile language and theme preferences, child profiles with `parental_control`, and the `favorite` and `playlist` tables.
+- Not implemented yet: avatars, per-profile language and theme preferences, and the `favorite` and `playlist` tables.
+
+### Implemented parental control (#75)
+
+- Schema version 8 creates `parental_control`. An admin session makes a viewer a child profile (age level, explicit flag, parental PIN) or removes the rules.
+- Rust has one rule, `parental::Access`: films, series and episodes need an age level up to `max_age_rating`, so unrated ones are hidden; music and podcasts are hidden when flagged explicit and `allow_explicit` is off; a file outside the library is unrated. Browsing, search, posters, the video list, progress, "Continue watching", playback and the next episode ask it, and it is read again for every request.
+- Leaving the active child profile needs the parental PIN. After a restart the same applies when the profile selected last is a child, so quitting does not leave child mode. Wrong parental PINs have the same limit as other PINs.
+- A forgotten parental PIN can be replaced by an admin from an adult profile, not from the child profile itself.
+- Queues, downloads, the remote API, extensions and podcasts apply the rule as they land.
 
 ## Indexes
 

@@ -2,6 +2,7 @@ mod auth;
 mod commands;
 mod events;
 mod library;
+mod parental;
 mod player;
 mod profiles;
 mod secrets;
@@ -55,6 +56,8 @@ pub fn run() {
             profiles::commands::profile_create,
             profiles::commands::profile_update,
             profiles::commands::profile_delete,
+            parental::commands::parental_set,
+            parental::commands::parental_remove,
             secrets::commands::secrets_status,
             secrets::commands::vault_create,
             secrets::commands::vault_unlock,

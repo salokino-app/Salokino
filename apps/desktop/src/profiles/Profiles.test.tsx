@@ -157,3 +157,15 @@ it('reports a refused switch and stays on the picker', async () => {
     'This profile is disabled.',
   );
 });
+
+it('asks the parental PIN to leave a kids profile', async () => {
+  data.profiles = [person(1, 'Alex'), { ...person(2, 'Kim'), kind: 'child' }];
+  data.exitFrom = 2;
+  render(<Root />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Alex' }));
+  expect(api.profileSelect).not.toHaveBeenCalled();
+  type('Parental PIN', '2580');
+  press('Open');
+  expect(await screen.findByText('Library of Alex 1')).toBeVisible();
+  expect(api.profileSelect).toHaveBeenCalledWith(1, null, '2580');
+});

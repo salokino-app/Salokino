@@ -11,11 +11,13 @@ import {
 } from '../api/profiles';
 import { errorMessage } from '../api/secrets';
 import { FormDialog } from './FormDialog';
+import { KidsRules } from './KidsRules';
+import { ageLabel } from '../api/parental';
 import { NEW_PIN, sameTwice } from './pinFields';
 
 type Dialog =
   | { type: 'add' }
-  | { type: 'rename' | 'delete' | 'pin'; profile: Profile }
+  | { type: 'rename' | 'delete' | 'pin' | 'kids'; profile: Profile }
   | null;
 
 /** Accounts of this installation: names, roles, disabling and deletion. */
@@ -59,6 +61,8 @@ export function ProfilesSettings() {
           <li key={profile.id}>
             <strong>{profile.name}</strong>{' '}
             {profile.role === 'admin' ? 'Admin' : 'Viewer'}
+            {profile.parental &&
+              `, kids: up to ${ageLabel(profile.parental.maxAgeRating)}`}
             {profile.isDisabled && ', disabled'}
             {profile.id === data.activeId && ', in use'}
             <button
@@ -94,6 +98,15 @@ export function ProfilesSettings() {
             >
               {profile.isDisabled ? 'Enable' : 'Disable'}
             </button>
+            {profile.role === 'viewer' && (
+              <button
+                type="button"
+                aria-label={`Kids rules of ${profile.name}`}
+                onClick={() => setDialog({ type: 'kids', profile })}
+              >
+                Kids rules
+              </button>
+            )}
             {/* Your own PIN is above: it asks for the current one. */}
             {profile.id !== data.activeId && (
               <button
@@ -152,6 +165,14 @@ export function ProfilesSettings() {
             await authSetPin(dialog.profile.id, sameTwice(pin, repeat));
             done(`PIN of ${dialog.profile.name} saved.`)();
           }}
+        />
+      )}
+      {dialog?.type === 'kids' && (
+        <KidsRules
+          profile={dialog.profile}
+          onClose={close}
+          onDone={message => done(message)()}
+          onFail={reason => announce(errorMessage(reason))}
         />
       )}
       {dialog?.type === 'delete' && (

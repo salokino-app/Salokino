@@ -61,3 +61,5 @@ On the first launch, the only possible action is creating the first profile, whi
 ### Operations checked
 
 Rust has one authorization entry point, `Auth::authorize(connection, client, active profile, permission)`. It succeeds only with a live session of an enabled admin who is the active profile. It guards profile management, sources and scans, source credentials, and creating, locking or deleting the credential vault. Unlocking the vault needs its master password only.
+
+Parental rules need an admin session. The parental PIN only leaves the child profile ([implemented parental control](data-model-users.md#implemented-parental-control-75)).

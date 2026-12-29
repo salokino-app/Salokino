@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { cachedPoster, type BrowseItem } from '../api/browse';
 
-export function Artwork({ item }: { item: BrowseItem }) {
+export function Artwork(props: { item: BrowseItem; tile?: boolean }) {
   // Remounted when the poster changes, so the previous image is never shown.
-  return <Poster key={item.posterPath ?? ''} item={item} />;
+  return <Poster key={props.item.posterPath ?? ''} {...props} />;
 }
 
-function Poster({ item }: { item: BrowseItem }) {
+function Poster({ item, tile }: { item: BrowseItem; tile?: boolean }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;
     if (item.posterPath) {
-      cachedPoster(item.posterPath)
+      // High-density screens need the full poster to stay sharp.
+      cachedPoster(item.posterPath, tile && devicePixelRatio < 1.5)
         .then(bytes => {
           if (!active) return;
           objectUrl = URL.createObjectURL(
@@ -26,7 +27,7 @@ function Poster({ item }: { item: BrowseItem }) {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [item.posterPath]);
+  }, [item.posterPath, tile]);
   return (
     <span className="artwork" aria-hidden="true">
       {url ? (
@@ -111,7 +112,7 @@ export function Tiles({
               onFocus={() => onFocus?.(item)}
               onClick={() => onOpen(item)}
             >
-              <Artwork item={item} />
+              <Artwork item={item} tile />
               <strong>{series ? item.series : item.title}</strong>
               {state && (
                 <span className="poster-tile__status">{state.label}</span>

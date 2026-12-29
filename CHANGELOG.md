@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: cancelling the next episode could leave its frozen prompt on screen, where Back no longer left the player.
 * A paired phone can navigate the media centre, play, pause, seek, set the volume and choose audio and subtitle tracks, and follows what is playing ([#54](https://github.com/salokino-app/Salokino/issues/54)).
 * An admin can pair phones for remote control under Settings, with a QR code or a six-digit code, and revoke them; the media centre accepts their encrypted connections on port 8443 ([#52](https://github.com/salokino-app/Salokino/issues/52)).
 * Profiles can be locked with a 4-digit PIN. Admins need it, and enter it again to reach the admin settings (sources, profiles, credential storage); a recovery code replaces a forgotten admin PIN ([#62](https://github.com/salokino-app/Salokino/issues/62)).

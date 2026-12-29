@@ -313,7 +313,9 @@ fn with_playback<T>(
     f(&mut player.1.lock().unwrap(), &app.state::<Library>(), mpv)
 }
 
-#[tauri::command]
+// Off the main thread: an event emitted there overtakes those the player thread
+// has queued, and a late countdown would bring a cancelled prompt back.
+#[tauri::command(async)]
 pub fn player_choose_next(app: AppHandle, session: i64, play: bool) -> Result<(), String> {
     with_playback(&app, |p, l, m| p.choose(&app, l, m, session, play))
 }

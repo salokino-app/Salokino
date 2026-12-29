@@ -88,6 +88,7 @@ tv_curl --json '{"key":"back"}'  "$API_URL/navigation"
 | --- | --- | --- |
 | `POST /playback/play` | Empty | `200 OK` · `{"state":"playing"}` |
 | `POST /playback/pause` | Empty | `200 OK` · `{"state":"paused"}` |
+| `POST /playback/stop` | Empty | `200 OK` · `{"state":"idle"}` |
 | `PUT /playback/position` | `{"position_ms":30000}` | `200 OK` · `{"position_ms":30000}` |
 | `PUT /volume` | `{"volume":35}` | `200 OK` · `{"volume":35}` |
 
@@ -95,11 +96,14 @@ Pause keeps the current position. Play on a paused item continues from that exac
 
 When the player is idle, Play starts the first queue entry using the active profile’s saved progress for that library item. An `in_progress` item starts 5,000 ms before its saved position. A finished item or one with no saved progress starts at 0. Progress under 30,000 ms is discarded, so it supplies no resume position for a later session. [Saving progress and resume position](data-model-users.md#saving-progress-and-resume-position)
 
+Stop unloads the playing or paused item and saves a video's progress for the active profile under the [resume rules](data-model-users.md#saving-progress-and-resume-position). Upcoming queue entries keep their order and wait for Play. Stop while idle returns the same response. Phones receive the `idle` state with empty media, progress and tracks, as `GET /state` then reports them.
+
 Seek sets an absolute position and preserves the playing or paused state. The response reports the position the player reached. An idle player or a non-seekable stream returns `409 invalid_state`. A negative or fractional position, or a position beyond a known duration, returns `422 invalid_argument`. Volume can be set while idle. Fractional values or values outside 0–100 return `422 invalid_argument`.
 
 ```bash
 tv_curl -X POST "$API_URL/playback/play"
 tv_curl -X POST "$API_URL/playback/pause"
+tv_curl -X POST "$API_URL/playback/stop"
 tv_curl -X PUT --json '{"position_ms":30000}' "$API_URL/playback/position"
 tv_curl -X PUT --json '{"volume":35}' "$API_URL/volume"
 ```
@@ -489,10 +493,12 @@ Example after the profile switch and source recovery:
 
 [Shared interface rules](interfaces.md#shared-rules)
 
-## Implementation status (#54)
+## Implementation status
 
-The TV serves navigation, play, pause, position, volume, the tracks and their selection, `GET /state` and `GET /events` with `profile.changed`, `media.changed`, `playback.tracks`, `playback.state` and `playback.progress`. Text input, library browsing, the queue, profile selection, sharing and `source.status` are not served yet: their paths return `404`, and `entries` and `sources` are empty in the snapshot. Until the queue exists, `play` on an idle player returns `409 invalid_state`.
+The TV serves navigation, play, pause, stop, position, volume, the tracks and their selection, `GET /state` and `GET /events` with `profile.changed`, `media.changed`, `queue.changed`, `playback.tracks`, `playback.state` and `playback.progress`. Text input, library browsing, the queue commands, profile selection, sharing and `source.status` are not served yet: their paths return `404`, and `sources` is empty in the snapshot.
 
+- The queue holds music and podcast episodes, filled from the TV. `queue.changed` and the snapshot list only the entries the active profile may see. Switching the profile empties the queue.
+- Listening progress of music and podcasts is not saved, so queued items start from the beginning.
 - While the admin settings are unlocked on the TV, `POST /navigation` returns `403 profile_restricted`, so a phone cannot act with the PIN entered at the TV.
 - Playback commands return `403 profile_restricted` while no profile is selected.
 - A video of the videos folder that belongs to no source has `media_kind` and `media_id` set to `null`.

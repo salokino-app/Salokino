@@ -450,11 +450,16 @@ fn current_tracks_checked(player: &State<Player>) -> Result<Tracks, String> {
 /// Stops playback and unloads the file.
 #[tauri::command]
 pub fn player_stop(app: AppHandle) -> Result<(), String> {
-    with_playback(&app, |p, l, m| {
-        p.finish(&app, l, m)?;
+    stop_playback(&app)
+}
+
+/// Saves progress and unloads; the upcoming queue entries stay.
+fn stop_playback(app: &AppHandle) -> Result<(), String> {
+    with_playback(app, |p, l, m| {
+        p.finish(app, l, m)?;
         p.queue.stop();
         p.release_queue();
-        p.publish_queue(&app);
+        p.publish_queue(app);
         m.command("stop", &[]).map_err(|e| e.to_string())?;
         app.emit(
             PLAYER_STATE_EVENT,

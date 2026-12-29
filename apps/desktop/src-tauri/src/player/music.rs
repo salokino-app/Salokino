@@ -3,16 +3,18 @@
 //! subscribers (the future remote API).
 
 use libmpv2::Mpv;
+use rusqlite::Connection;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::watch;
 
 use super::queue::{Entry, MediaKind, Repeat, Snapshot};
-use super::{PlayerState, playback::Playback, with_playback};
+use super::{Player, PlayerState, playback::Playback, with_playback};
 use crate::{
     library::{Library, music, podcasts},
     lists::{self, media},
     parental::Access,
+    remote::control::Media,
 };
 
 /// Emitted after every queue change; the interface reads `queue_state`.
@@ -30,10 +32,9 @@ impl Default for Feed {
 }
 
 impl Feed {
-    /// Notified of every queue change (`queue.changed`, `media.changed`).
-    #[allow(dead_code)] // Used by the remote API (#54).
-    pub fn subscribe(&self) -> watch::Receiver<Snapshot> {
-        self.0.subscribe()
+    /// The queue as last published, for the remote API.
+    pub fn latest(&self) -> Snapshot {
+        self.0.borrow().clone()
     }
 }
 
@@ -50,21 +51,64 @@ struct Item {
 fn item(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> Result<Option<Item>, String> {
     let conn = lib.open()?;
     let access = Access::load(&conn, profile).map_err(|e| e.to_string())?;
+    item_in(&conn, access, kind, id)
+}
+
+fn item_in(
+    conn: &Connection,
+    access: Access,
+    kind: MediaKind,
+    id: i64,
+) -> Result<Option<Item>, String> {
     Ok(match kind {
-        MediaKind::Track => music::track(&conn, id)?.map(|track| Item {
+        MediaKind::Track => music::track(conn, id)?.map(|track| Item {
             allowed: access.allows(track.content()),
             location: track.path.to_string_lossy().into_owned(),
             title: track.title,
             subtitle: track.artist,
             available: track.available,
         }),
-        MediaKind::PodcastEpisode => podcasts::episode(&conn, id)?.map(|episode| Item {
+        MediaKind::PodcastEpisode => podcasts::episode(conn, id)?.map(|episode| Item {
             allowed: access.allows(episode.content()),
             title: episode.title,
             subtitle: episode.podcast,
             available: episode.available,
             location: episode.url,
         }),
+    })
+}
+
+/// Whether `profile` may see this item.
+pub(crate) fn allowed(lib: &Library, profile: i64, kind: MediaKind, id: i64) -> bool {
+    item(lib, profile, kind, id).is_ok_and(|item| item.is_some_and(|item| item.allowed))
+}
+
+/// The entries `profile` may see.
+pub(crate) fn visible(lib: &Library, profile: i64, mut entries: Vec<Entry>) -> Vec<Entry> {
+    let Ok(conn) = lib.open() else {
+        return Vec::new();
+    };
+    let Ok(access) = Access::load(&conn, profile) else {
+        return Vec::new();
+    };
+    entries.retain(|entry| {
+        item_in(&conn, access, entry.media_kind, entry.media_id)
+            .is_ok_and(|item| item.is_some_and(|item| item.allowed))
+    });
+    entries
+}
+
+/// How the remote API names the playing queue entry.
+pub(crate) fn remote_media(lib: &Library, entry: &Entry) -> Option<Media> {
+    let item = item(lib, lib.active_profile()?, entry.media_kind, entry.media_id).ok()??;
+    Some(Media {
+        origin: "library",
+        media_kind: Some(match entry.media_kind {
+            MediaKind::Track => "track",
+            MediaKind::PodcastEpisode => "podcast_episode",
+        }),
+        media_id: Some(entry.media_id.to_string()),
+        title: item.title,
     })
 }
 
@@ -117,6 +161,11 @@ impl Playback {
             self.finish(app, lib, mpv)?;
             self.publish(app, PlayerState::Returned("Playing audio.".into()));
         }
+        app.state::<Player>()
+            .2
+            .lock()
+            .unwrap()
+            .begin(&item.location);
         // Music never draws over the interface, even with embedded artwork.
         mpv.set_property("vid", "no").map_err(|e| e.to_string())?;
         mpv.set_property("start", "none")
@@ -395,19 +444,27 @@ pub fn queue_add(app: AppHandle, media_kind: MediaKind, media_id: i64) -> Result
     })
 }
 
-/// Starts the first queue entry when nothing from the queue is playing.
+/// Starts the first queue entry when nothing from the queue is playing;
+/// `false` when there is nothing to play.
+pub(crate) fn start(app: &AppHandle) -> Result<bool, String> {
+    with_playback(app, |p, lib, mpv| {
+        if p.queue.current().is_some() {
+            mpv.set_property("pause", false)
+                .map_err(|e| e.to_string())?;
+        } else {
+            p.queue_next(app, lib, mpv, false)?;
+        }
+        Ok(p.queue.current().is_some())
+    })
+}
+
 #[tauri::command]
 pub fn queue_start(app: AppHandle) -> Result<(), String> {
-    with_playback(&app, |p, lib, mpv| {
-        if p.queue.current().is_some() {
-            return mpv.set_property("pause", false).map_err(|e| e.to_string());
-        }
-        p.queue_next(&app, lib, mpv, false)?;
-        match p.queue.current() {
-            Some(_) => Ok(()),
-            None => Err("The queue has nothing to play.".into()),
-        }
-    })
+    if start(&app)? {
+        Ok(())
+    } else {
+        Err("The queue has nothing to play.".into())
+    }
 }
 
 #[tauri::command]

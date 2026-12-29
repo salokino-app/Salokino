@@ -22,7 +22,11 @@ use super::{
 use crate::{
     auth::Client,
     library::Library,
-    player::tracks::{TrackKind, TrackStatus, Tracks, resolve},
+    player::{
+        music,
+        queue::{Entry, MediaKind},
+        tracks::{TrackKind, TrackStatus, Tracks, resolve},
+    },
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -43,6 +47,22 @@ pub struct Media {
     pub title: String,
 }
 
+/// What is loaded, as the TV knows it, for the parental check.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Loaded {
+    Video(String),
+    Queued(MediaKind, i64),
+}
+
+impl Loaded {
+    fn allowed(&self, library: &Library, profile: i64) -> bool {
+        match self {
+            Self::Video(path) => library.allows_video(profile, path),
+            Self::Queued(kind, id) => music::allowed(library, profile, *kind, *id),
+        }
+    }
+}
+
 /// What the player is doing right now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Playback {
@@ -51,8 +71,8 @@ pub struct Playback {
     pub position_ms: u64,
     pub duration_ms: Option<u64>,
     pub seekable: bool,
-    /// Kept on the TV, for the parental check.
-    pub path: Option<String>,
+    /// Kept on the TV.
+    pub loaded: Option<Loaded>,
     pub media: Option<Media>,
     pub tracks: Tracks,
 }
@@ -65,7 +85,7 @@ impl Playback {
             position_ms: 0,
             duration_ms: None,
             seekable: false,
-            path: None,
+            loaded: None,
             media: None,
             tracks: Tracks::empty(TrackStatus::Idle),
         }
@@ -93,6 +113,12 @@ pub trait Tv: Send + Sync {
     fn set_volume(&self, volume: u8) -> Result<(), String>;
     fn set_audio_track(&self, id: i64) -> Result<(), String>;
     fn set_subtitle_track(&self, id: Option<i64>) -> Result<(), String>;
+    /// The upcoming entries of the queue.
+    fn queue(&self) -> Vec<Entry>;
+    /// Unloads the current item, saving its progress; the queue stays.
+    fn stop(&self) -> Result<(), String>;
+    /// Plays the first queue entry; `false` when there is none to play.
+    fn start_queue(&self) -> Result<bool, String>;
     /// Delivers a key to the focused screen; `false` when it does not answer.
     fn press(&self, key: Key) -> bool;
 }
@@ -102,23 +128,25 @@ pub trait Tv: Send + Sync {
 struct Snapshot {
     profile: Option<i64>,
     playback: Playback,
+    entries: Vec<Entry>,
 }
 
 impl Snapshot {
-    fn media_allowed(&self, library: &Library) -> bool {
-        match (self.profile, &self.playback.path) {
-            (_, None) => true,
-            (Some(profile), Some(path)) => library.allows_video(profile, path),
-            (None, Some(_)) => false,
-        }
-    }
-
     /// Hides what the active profile may not see.
     fn filtered(mut self, library: &Library) -> Self {
-        if !self.media_allowed(library) {
+        let allowed = match (self.profile, &self.playback.loaded) {
+            (_, None) => true,
+            (Some(profile), Some(loaded)) => loaded.allowed(library, profile),
+            (None, Some(_)) => false,
+        };
+        if !allowed {
             self.playback.media = None;
             self.playback.tracks = Tracks::empty(TrackStatus::Idle);
         }
+        self.entries = match self.profile {
+            Some(profile) => music::visible(library, profile, self.entries),
+            None => Vec::new(),
+        };
         self
     }
 
@@ -156,6 +184,7 @@ fn refresh(api: &Api) -> Result<(Value, u64), String> {
     let next = Snapshot {
         profile: api.library.active_profile(),
         playback: api.tv.playback()?,
+        entries: api.tv.queue(),
     }
     .filtered(&api.library);
     if let Some(old) = &published.snapshot {
@@ -183,6 +212,10 @@ fn refresh(api: &Api) -> Result<(Value, u64), String> {
         if tracks_changed {
             api.hub
                 .publish("playback.tracks", json!(next.playback.tracks));
+        }
+        if old.entries != next.entries {
+            api.hub
+                .publish("queue.changed", json!({"entries": next.entries}));
         }
         if old.state_data() != next.state_data() {
             api.hub.publish("playback.state", next.state_data());
@@ -213,8 +246,8 @@ fn refresh(api: &Api) -> Result<(Value, u64), String> {
         "progress": next.progress_data(),
         "media": next.playback.media,
         "tracks": next.playback.tracks,
-        // The queue (#78) and source status are not served yet.
-        "entries": [],
+        "entries": next.entries,
+        // Source status is not served yet.
         "sources": [],
     });
     let mut stored = next;
@@ -269,18 +302,21 @@ fn restricted(message: &'static str) -> ApiError {
     ApiError::new(StatusCode::FORBIDDEN, "profile_restricted", message)
 }
 
+fn selected_profile(api: &Api) -> Result<i64, ApiError> {
+    api.library
+        .active_profile()
+        .ok_or_else(|| restricted("Choose a profile on the TV first."))
+}
+
 /// The playback a command may act on: a profile is selected, and it may see
 /// what is loaded.
 fn permitted(api: &Api) -> Result<Playback, ApiError> {
-    let profile = api
-        .library
-        .active_profile()
-        .ok_or_else(|| restricted("Choose a profile on the TV first."))?;
+    let profile = selected_profile(api)?;
     let playback = api.tv.playback().map_err(ApiError::internal)?;
     if playback
-        .path
-        .as_deref()
-        .is_some_and(|path| !api.library.allows_video(profile, path))
+        .loaded
+        .as_ref()
+        .is_some_and(|loaded| !loaded.allowed(&api.library, profile))
     {
         return Err(restricted("Playback is restricted for the active profile."));
     }
@@ -324,10 +360,11 @@ async fn navigation(
 
 async fn set_paused(api: Api, paused: bool) -> Result<Json<Value>, ApiError> {
     blocking(&api, move |api| {
-        if permitted(&api)?.state == Transport::Idle {
+        if permitted(&api)?.state != Transport::Idle {
+            api.tv.set_paused(paused).map_err(ApiError::internal)?;
+        } else if paused || !api.tv.start_queue().map_err(ApiError::internal)? {
             return Err(invalid_state("Nothing is loaded."));
         }
-        api.tv.set_paused(paused).map_err(ApiError::internal)?;
         published(&api);
         let state = if paused {
             Transport::Paused
@@ -335,6 +372,19 @@ async fn set_paused(api: Api, paused: bool) -> Result<Json<Value>, ApiError> {
             Transport::Playing
         };
         Ok(Json(json!({"state": state})))
+    })
+    .await
+}
+
+/// Stopping needs no right on the item: it only ends what is playing.
+async fn stop(State(api): State<Api>) -> Result<Json<Value>, ApiError> {
+    blocking(&api, |api| {
+        selected_profile(&api)?;
+        if api.tv.playback().map_err(ApiError::internal)?.state != Transport::Idle {
+            api.tv.stop().map_err(ApiError::internal)?;
+            published(&api);
+        }
+        Ok(Json(json!({"state": Transport::Idle})))
     })
     .await
 }
@@ -460,6 +510,7 @@ pub fn routes() -> Router<Api> {
             "/playback/pause",
             post(async |State(api): State<Api>| set_paused(api, true).await),
         )
+        .route("/playback/stop", post(stop))
         .route("/playback/position", put(position))
         .route("/volume", put(volume))
         .route("/playback/tracks", get(tracks))

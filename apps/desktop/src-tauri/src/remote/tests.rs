@@ -26,7 +26,7 @@ use tokio_tungstenite::{
 };
 
 use super::{
-    control::{self, Key, Media, Playback, Transport, Tv as Screen},
+    control::{self, Key, Loaded, Media, Playback, Transport, Tv as Screen},
     identity::Identity,
     pairing,
     server::{self, Api, Heartbeat},
@@ -34,7 +34,11 @@ use super::{
 use crate::{
     auth::{Auth, Client},
     library::Library,
-    player::tracks::{Track, TrackStatus, Tracks},
+    parental::audio_tests::audio_library,
+    player::{
+        queue::{Entry, MediaKind, Queue},
+        tracks::{Track, TrackStatus, Tracks},
+    },
     profiles::{self, Role},
 };
 
@@ -43,6 +47,7 @@ pub(crate) struct FakeTv {
     pub playback: Mutex<Playback>,
     pub keys: Mutex<Vec<Key>>,
     pub answers: Mutex<bool>,
+    pub queue: Mutex<Queue>,
 }
 
 impl Default for FakeTv {
@@ -51,6 +56,7 @@ impl Default for FakeTv {
             playback: Mutex::new(Playback::idle(100)),
             keys: Mutex::default(),
             answers: Mutex::new(true),
+            queue: Mutex::default(),
         }
     }
 }
@@ -67,7 +73,7 @@ impl FakeTv {
             position_ms: 1000,
             duration_ms: Some(120_000),
             seekable: true,
-            path: Some("/videos/film.mkv".into()),
+            loaded: Some(Loaded::Video("/videos/film.mkv".into())),
             media: Some(Media {
                 origin: "library",
                 media_kind: Some("film"),
@@ -115,6 +121,32 @@ impl Screen for FakeTv {
     }
     fn set_subtitle_track(&self, id: Option<i64>) -> Result<(), String> {
         self.change(|p| p.tracks.subtitle_track_id = id.map(|id| format!("sub_{id}")))
+    }
+    fn queue(&self) -> Vec<Entry> {
+        self.queue.lock().unwrap().snapshot().entries
+    }
+    fn stop(&self) -> Result<(), String> {
+        self.queue.lock().unwrap().stop();
+        self.change(|p| *p = Playback::idle(p.volume))
+    }
+    fn start_queue(&self) -> Result<bool, String> {
+        let Some(entry) = self.queue.lock().unwrap().next(false, |_| true).0 else {
+            return Ok(false);
+        };
+        self.change(|p| {
+            *p = Playback {
+                state: Transport::Playing,
+                loaded: Some(Loaded::Queued(entry.media_kind, entry.media_id)),
+                media: Some(Media {
+                    origin: "library",
+                    media_kind: Some("track"),
+                    media_id: Some(entry.media_id.to_string()),
+                    title: "Track".into(),
+                }),
+                ..Playback::idle(p.volume)
+            }
+        })?;
+        Ok(true)
     }
     fn press(&self, key: Key) -> bool {
         self.keys.lock().unwrap().push(key);
@@ -713,4 +745,103 @@ async fn events_follow_the_tv_and_a_reconnecting_phone_gets_a_snapshot() {
         }
     };
     assert_eq!(change["data"]["volume"], 30);
+}
+
+#[tokio::test]
+async fn stop_unloads_keeps_the_queue_and_play_starts_it() {
+    let tv = Tv::start(|_| {}).await;
+    let token = tv.pair().await;
+    let post = async |path: &str| {
+        let (status, _, body) = tv.send("POST", path, Some(&token), "", "").await;
+        (status, body)
+    };
+    audio_library(tv.dir.path());
+    tv.api.library.profile.set(1);
+    tv.screen.play();
+    tv.screen
+        .queue
+        .lock()
+        .unwrap()
+        .append(MediaKind::Track, 1)
+        .unwrap();
+    let mut socket = tv.socket(Some(&token)).await.unwrap();
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(
+        state["entries"],
+        json!([{"entry_id": "entry_1", "media_kind": "track", "media_id": "1"}])
+    );
+
+    let idle = (200, json!({"state": "idle"}));
+    assert_eq!(post("/playback/stop").await, idle);
+    assert_eq!(
+        until(&mut socket, "media.changed").await["data"]["media"],
+        json!(null)
+    );
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(state["playback"]["state"], "idle");
+    assert_eq!(state["media"], json!(null));
+    assert_eq!(
+        state["progress"],
+        json!({"position_ms": 0, "duration_ms": null})
+    );
+    assert_eq!(state["tracks"]["status"], "idle");
+    assert_eq!(state["entries"].as_array().unwrap().len(), 1);
+    // Idle: the same answer.
+    assert_eq!(post("/playback/stop").await, idle);
+
+    assert_eq!(
+        post("/playback/play").await,
+        (200, json!({"state": "playing"}))
+    );
+    assert_eq!(
+        until(&mut socket, "queue.changed").await["data"],
+        json!({"entries": []})
+    );
+    assert_eq!(tv.get("/state", &token).await.1["media"]["media_id"], "1");
+
+    // Paused stops too; then nothing is left to play.
+    assert_eq!(post("/playback/pause").await.0, 200);
+    assert_eq!(post("/playback/stop").await, idle);
+    assert_eq!(post("/playback/play").await.0, 409);
+}
+
+#[tokio::test]
+async fn the_queue_and_media_follow_the_parental_rules() {
+    let tv = Tv::start(|_| {}).await;
+    // Profile 1 is an adult, 2 a child; track 2 is explicit.
+    audio_library(tv.dir.path());
+    let token = tv.pair().await;
+    {
+        let mut queue = tv.screen.queue.lock().unwrap();
+        queue.append(MediaKind::Track, 1).unwrap();
+        queue.append(MediaKind::Track, 2).unwrap();
+    }
+    *tv.screen.playback.lock().unwrap() = Playback {
+        state: Transport::Playing,
+        loaded: Some(Loaded::Queued(MediaKind::Track, 2)),
+        media: Some(Media {
+            origin: "library",
+            media_kind: Some("track"),
+            media_id: Some("2".into()),
+            title: "Explicit".into(),
+        }),
+        ..Playback::idle(50)
+    };
+    tv.api.library.profile.set(1);
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(state["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(state["media"]["media_id"], "2");
+
+    tv.api.library.profile.set(2);
+    let (_, state) = tv.get("/state", &token).await;
+    assert_eq!(state["media"], json!(null));
+    assert_eq!(state["entries"][0]["media_id"], "1");
+    assert_eq!(state["entries"].as_array().unwrap().len(), 1);
+    let (status, _, body) = tv
+        .send("POST", "/playback/pause", Some(&token), "", "")
+        .await;
+    assert_eq!(
+        (status, &body["error"]["code"]),
+        (403, &json!("profile_restricted"))
+    );
 }

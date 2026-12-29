@@ -15,8 +15,13 @@ use libmpv2::Mpv;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use super::{Player, current_tracks, with_playback};
-use crate::remote::control::{Key, Playback, Transport, Tv};
+use super::{
+    Player, current_tracks,
+    music::{self, Feed},
+    queue::Entry,
+    stop_playback, with_playback,
+};
+use crate::remote::control::{Key, Loaded, Playback, Transport, Tv};
 
 /// Event asking the interface to act on a key of the phone.
 const REMOTE_KEY_EVENT: &str = "remote-key";
@@ -85,7 +90,22 @@ impl Tv for RemotePlayer {
         with_playback(&self.app, |session, library, mpv| {
             let volume = volume(mpv);
             let idle = mpv.get_property("idle-active").unwrap_or(true);
-            let Some(path) = session.path().filter(|_| !idle) else {
+            let found = session
+                .path()
+                .map(|path| {
+                    (
+                        Loaded::Video(path.to_owned()),
+                        Some(library.remote_media(path)),
+                    )
+                })
+                .or_else(|| {
+                    let entry = session.queue.current()?;
+                    Some((
+                        Loaded::Queued(entry.media_kind, entry.media_id),
+                        music::remote_media(library, entry),
+                    ))
+                });
+            let Some((loaded, media)) = found.filter(|_| !idle) else {
                 return Ok(Playback::idle(volume));
             };
             let paused = mpv.get_property("pause").unwrap_or(false);
@@ -99,8 +119,8 @@ impl Tv for RemotePlayer {
                 position_ms: milliseconds(mpv, "time-pos").unwrap_or(0),
                 duration_ms: milliseconds(mpv, "duration").filter(|d| *d > 0),
                 seekable: mpv.get_property("seekable").unwrap_or(false),
-                media: Some(library.remote_media(path)),
-                path: Some(path.to_owned()),
+                media,
+                loaded: Some(loaded),
                 tracks: current_tracks(&player, mpv),
             })
         })
@@ -137,6 +157,18 @@ impl Tv for RemotePlayer {
             Some(id) => mpv.set_property("sid", id),
             None => mpv.set_property("sid", "no"),
         })
+    }
+
+    fn queue(&self) -> Vec<Entry> {
+        self.app.state::<Feed>().latest().entries
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        stop_playback(&self.app)
+    }
+
+    fn start_queue(&self) -> Result<bool, String> {
+        music::start(&self.app)
     }
 
     fn press(&self, key: Key) -> bool {

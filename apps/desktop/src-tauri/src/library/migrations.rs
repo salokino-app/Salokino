@@ -171,6 +171,13 @@ const MIGRATIONS: &[&str] = &[
     ",
     // Version 7: recovery of a forgotten admin PIN (#62).
     "ALTER TABLE profile ADD COLUMN recovery_code_hash TEXT;",
+    // Version 8: SMB sources (#58). The check on `kind` only allowed local
+    // folders; the column is replaced, as rebuilding the table would cascade.
+    "
+    ALTER TABLE source RENAME COLUMN kind TO local_kind;
+    ALTER TABLE source ADD COLUMN kind TEXT NOT NULL DEFAULT 'local' CHECK (kind IN ('local', 'smb'));
+    ALTER TABLE source DROP COLUMN local_kind;
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -275,7 +282,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 7);
+        assert_eq!(version(conn), 8);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

@@ -5,6 +5,7 @@ mod library;
 mod player;
 mod profiles;
 mod secrets;
+mod smb;
 mod speech;
 
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
@@ -27,6 +28,8 @@ pub fn run() {
             player::player_snapshot,
             library::library_sources,
             library::library_add_source,
+            library::smb_source::library_add_smb_source,
+            library::smb_source::library_discover_smb,
             library::library_rescan_source,
             library::library_remove_source,
             library::library_media,

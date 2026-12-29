@@ -17,7 +17,7 @@ tauri-build = { version = "2", features = [] }
 regex = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -34,6 +34,11 @@ argon2 = "0.6"
 chacha20poly1305 = "0.11"
 rand = "0.10"
 zeroize = { version = "1", features = ["serde"] }
+smb = { version = "0.12.3", default-features = false, features = ["sign", "encrypt", "async"] }
+libmpv2-sys = "4"
+mdns-sd = "0.23.1"
+futures-util = "0.3.34"
+time = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

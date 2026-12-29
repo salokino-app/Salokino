@@ -7,6 +7,7 @@ pub mod credentials;
 mod filename;
 mod migrations;
 mod scan;
+pub mod smb_source;
 mod tmdb;
 pub mod watch;
 
@@ -216,6 +217,12 @@ fn source_info(library: &Library, conn: &Connection, id: i64) -> Result<SourceIn
     .map_err(|e| e.to_string())
 }
 
+/// Whether the file at a library path can be asked for. A file on a share is
+/// only known to be missing once it is opened.
+pub(crate) fn is_available(path: &str) -> bool {
+    path.starts_with(crate::smb::URL_PREFIX) || Path::new(path).is_file()
+}
+
 /// Starts a scan of `source_id` on a background thread.
 fn start_scan<R: Runtime>(
     app: &AppHandle<R>,
@@ -245,17 +252,27 @@ fn start_scan<R: Runtime>(
             message: None,
         });
         let result = catch_unwind(AssertUnwindSafe(|| {
-            library.open().and_then(|mut conn| {
-                scan::scan_source(&mut conn, source_id, &mut |scanned| {
-                    emit(ScanEvent {
+            let mut progress = |scanned| {
+                emit(ScanEvent {
+                    source_id,
+                    state: "progress",
+                    scanned,
+                    report: None,
+                    message: None,
+                });
+            };
+            library
+                .open()
+                .and_then(|mut conn| match smb_source::location(&conn, source_id)? {
+                    Some(location) => smb_source::scan(
+                        &mut conn,
+                        &app.state::<Secrets>(),
                         source_id,
-                        state: "progress",
-                        scanned,
-                        report: None,
-                        message: None,
-                    });
+                        &location,
+                        &mut progress,
+                    ),
+                    None => scan::scan_source(&mut conn, source_id, &mut progress),
                 })
-            })
         }))
         .unwrap_or_else(|_| Err("the scan stopped unexpectedly".into()));
         let succeeded = result.is_ok();

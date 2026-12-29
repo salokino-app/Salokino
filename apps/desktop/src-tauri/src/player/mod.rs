@@ -13,7 +13,7 @@ use std::{
     thread,
 };
 
-use crate::library::Library;
+use crate::{library::Library, secrets::Secrets};
 use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
 #[cfg(not(target_os = "linux"))]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -72,6 +72,12 @@ fn window_id(window: &WebviewWindow) -> Result<i64, String> {
     }
 }
 
+/// What mpv opens for a library path: files of a share go through the
+/// `salokino-smb://` protocol.
+fn mpv_target(path: &str) -> String {
+    crate::smb::stream::mpv_url(path).unwrap_or_else(|| path.to_owned())
+}
+
 /// Creates the libmpv instance, attaches it to the main window and starts
 /// forwarding property changes to the frontend.
 pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
@@ -111,6 +117,12 @@ pub fn attach(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         Ok(())
     })
     .map_err(|e| e.to_string())?;
+    let library = Library::clone(&app.state::<Library>());
+    let secrets = Secrets::clone(&app.state::<Secrets>());
+    crate::smb::stream::register(
+        &mpv,
+        Box::new(move |location| library.smb_login(&secrets, location)),
+    )?;
     let mpv = Arc::new(mpv);
 
     for (id, (name, format)) in [
@@ -293,7 +305,7 @@ pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Re
         // A choice made in the previous video must not carry over.
         let _ = m.set_property("aid", "auto");
         let _ = m.set_property("sid", "auto");
-        let previous = shared.lock().unwrap().replace_with(&path);
+        let previous = shared.lock().unwrap().replace_with(&mpv_target(&path));
         let loaded = p.load(&app, l, m, &path, from_start.unwrap_or(false));
         if loaded.is_err() {
             *shared.lock().unwrap() = previous;

@@ -1,5 +1,5 @@
 //! Serializes mpv commands, session writes and the up-next decision.
-use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load};
+use super::{PLAYER_STATE_EVENT, PlayerState, is_playable, may_load, mpv_target};
 use crate::library::{
     Library,
     watch::{self, Session},
@@ -7,7 +7,6 @@ use crate::library::{
 use libmpv2::Mpv;
 use std::{
     collections::VecDeque,
-    path::Path,
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter};
@@ -41,7 +40,7 @@ impl Playback {
         if !may_load(is_playable(path), || lib.contains_file(path)) {
             return Err(format!("Not in the videos folder or the library: {path}"));
         }
-        if !Path::new(path).is_file() {
+        if !crate::library::is_available(path) {
             return Err("This file or its source is unavailable.".into());
         }
         self.finish(app, lib, mpv)?;
@@ -50,7 +49,7 @@ impl Playback {
         let start = format!("{:.3}", session.position as f64 / 1000.);
         if let Err(e) = mpv
             .set_property("start", start.as_str())
-            .and_then(|_| mpv.command("loadfile", &[path, "replace"]))
+            .and_then(|_| mpv.command("loadfile", &[&mpv_target(path), "replace"]))
         {
             session.save(lib, true)?;
             return Err(e.to_string());

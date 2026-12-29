@@ -170,6 +170,8 @@ mod tests {
                 library::library_add_source,
                 library::library_rescan_source,
                 library::library_remove_source,
+                library::smb_source::library_add_smb_source,
+                library::smb_source::library_discover_smb,
                 credentials::source_set_credential,
                 credentials::source_delete_credential,
                 credentials::vault_reset,
@@ -193,6 +195,11 @@ mod tests {
             ("library_sources", json!({})),
             ("library_add_source", json!({"name": "b", "path": folder})),
             ("library_rescan_source", json!({"sourceId": 1})),
+            (
+                "library_add_smb_source",
+                json!({"name": "n", "server": "", "share": "s", "username": "", "password": ""}),
+            ),
+            ("library_discover_smb", json!({})),
             (
                 "source_set_credential",
                 json!({"sourceId": 1, "username": "u", "password": "p"}),

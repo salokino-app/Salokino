@@ -1,0 +1,1325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Salokino extension host API, ABI version 1",
+  "description": "Messages exchanged between a guest and the host. Requests match guestRequest or hostRequest. A response is {\"ok\": <op result>} or errorResponse.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/guestRequest"
+    },
+    {
+      "$ref": "#/$defs/hostRequest"
+    }
+  ],
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "ident": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "attribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "permission-denied",
+            "invalid-request",
+            "not-found",
+            "unsupported",
+            "no-session",
+            "network",
+            "limit-exceeded",
+            "unavailable"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "sourceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ident"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1800,
+          "maximum": 3000
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "artwork_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "age_rating": {
+          "enum": [
+            0,
+            7,
+            12,
+            16,
+            18
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ]
+    },
+    "episode": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "season": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "air_date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      },
+      "required": [
+        "season",
+        "episode",
+        "title"
+      ]
+    },
+    "series": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider_id": {
+          "$ref": "#/$defs/ident"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1800,
+          "maximum": 3000
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8000
+        },
+        "artwork_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "age_rating": {
+          "enum": [
+            0,
+            7,
+            12,
+            16,
+            18
+          ]
+        },
+        "cast": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "character": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
+        },
+        "episodes": {
+          "type": "array",
+          "maxItems": 10000,
+          "items": {
+            "$ref": "#/$defs/episode"
+          }
+        },
+        "attribution": {
+          "$ref": "#/$defs/attribution"
+        }
+      },
+      "required": [
+        "provider_id",
+        "title",
+        "attribution"
+      ]
+    },
+    "tile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "body": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "text"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "kind",
+                "text"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "value"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "kind",
+                "label",
+                "value"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "list"
+                },
+                "items": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "items"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "image"
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://",
+                  "maxLength": 2048
+                },
+                "alt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "kind",
+                "url",
+                "alt"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "countdown"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "remaining_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "kind",
+                "label",
+                "remaining_ms"
+              ]
+            }
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/ident"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ]
+          }
+        }
+      },
+      "required": [
+        "title",
+        "body"
+      ]
+    },
+    "guest.lifecycle.enable.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "guest.lifecycle.enable.result": {
+      "type": "null"
+    },
+    "guest.lifecycle.disable.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "guest.lifecycle.disable.result": {
+      "type": "null"
+    },
+    "guest.source.list.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "guest.source.list.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/sourceItem"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "guest.source.resolve.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ident"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "guest.source.resolve.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "mime_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "age_rating": {
+          "enum": [
+            0,
+            7,
+            12,
+            16,
+            18
+          ]
+        },
+        "attribution": {
+          "$ref": "#/$defs/attribution"
+        }
+      },
+      "required": [
+        "title",
+        "url",
+        "attribution"
+      ]
+    },
+    "guest.metadata.series.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 1800,
+          "maximum": 3000
+        }
+      },
+      "required": [
+        "title"
+      ]
+    },
+    "guest.metadata.series.result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/series"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "guest.widget.render.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "guest.widget.render.result": {
+      "$ref": "#/$defs/tile"
+    },
+    "guest.widget.action.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ident"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "guest.widget.action.result": {
+      "$ref": "#/$defs/tile"
+    },
+    "guest.playback.event.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "enum": [
+            "started",
+            "paused",
+            "resumed",
+            "stopped",
+            "ended"
+          ]
+        },
+        "session": {
+          "$ref": "#/$defs/ident"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "event",
+        "session"
+      ]
+    },
+    "guest.playback.event.result": {
+      "type": "null"
+    },
+    "guest.timer.fired.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ident"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "guest.timer.fired.result": {
+      "type": "null"
+    },
+    "guestRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "lifecycle.enable"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.lifecycle.enable.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "lifecycle.disable"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.lifecycle.disable.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "source.list"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.source.list.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "source.resolve"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.source.resolve.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "metadata.series"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.metadata.series.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "widget.render"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.widget.render.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "widget.action"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.widget.action.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "playback.event"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.playback.event.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "timer.fired"
+            },
+            "params": {
+              "$ref": "#/$defs/guest.timer.fired.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        }
+      ]
+    },
+    "host.http.get.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "host.http.get.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "content_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "url",
+        "content_type",
+        "body"
+      ]
+    },
+    "host.storage.get.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "key"
+      ]
+    },
+    "host.storage.get.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value"
+      ]
+    },
+    "host.storage.set.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ]
+    },
+    "host.storage.set.result": {
+      "type": "null"
+    },
+    "host.storage.remove.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "key"
+      ]
+    },
+    "host.storage.remove.result": {
+      "type": "null"
+    },
+    "host.settings.get.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "host.settings.get.result": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "host.library.list.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      }
+    },
+    "host.library.list.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "year": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1800,
+                    "maximum": 3000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "age_rating": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      0,
+                      7,
+                      12,
+                      16,
+                      18
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "year",
+              "age_rating"
+            ]
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "host.playback.state.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "host.playback.state.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ident"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "idle",
+            "playing",
+            "paused"
+          ]
+        },
+        "position_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "session",
+        "status",
+        "position_ms",
+        "duration_ms"
+      ]
+    },
+    "host.playback.pause.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/ident"
+        }
+      }
+    },
+    "host.playback.pause.result": {
+      "type": "null"
+    },
+    "host.playback.resume.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/ident"
+        }
+      }
+    },
+    "host.playback.resume.result": {
+      "type": "null"
+    },
+    "host.playback.stop.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "$ref": "#/$defs/ident"
+        }
+      }
+    },
+    "host.playback.stop.result": {
+      "type": "null"
+    },
+    "host.timer.set.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ident"
+        },
+        "delay_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 86400000
+        }
+      },
+      "required": [
+        "id",
+        "delay_ms"
+      ]
+    },
+    "host.timer.set.result": {
+      "type": "null"
+    },
+    "host.timer.cancel.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ident"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "host.timer.cancel.result": {
+      "type": "null"
+    },
+    "host.timer.get.params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ident"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "host.timer.get.result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "remaining_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "remaining_ms"
+      ]
+    },
+    "hostRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "http.get"
+            },
+            "params": {
+              "$ref": "#/$defs/host.http.get.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "storage.get"
+            },
+            "params": {
+              "$ref": "#/$defs/host.storage.get.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "storage.set"
+            },
+            "params": {
+              "$ref": "#/$defs/host.storage.set.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "storage.remove"
+            },
+            "params": {
+              "$ref": "#/$defs/host.storage.remove.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "settings.get"
+            },
+            "params": {
+              "$ref": "#/$defs/host.settings.get.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "library.list"
+            },
+            "params": {
+              "$ref": "#/$defs/host.library.list.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "playback.state"
+            },
+            "params": {
+              "$ref": "#/$defs/host.playback.state.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "playback.pause"
+            },
+            "params": {
+              "$ref": "#/$defs/host.playback.pause.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "playback.resume"
+            },
+            "params": {
+              "$ref": "#/$defs/host.playback.resume.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "playback.stop"
+            },
+            "params": {
+              "$ref": "#/$defs/host.playback.stop.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "timer.set"
+            },
+            "params": {
+              "$ref": "#/$defs/host.timer.set.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "timer.cancel"
+            },
+            "params": {
+              "$ref": "#/$defs/host.timer.cancel.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "const": "timer.get"
+            },
+            "params": {
+              "$ref": "#/$defs/host.timer.get.params"
+            }
+          },
+          "required": [
+            "op",
+            "params"
+          ]
+        }
+      ]
+    },
+    "errorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      },
+      "required": [
+        "error"
+      ]
+    }
+  }
+}

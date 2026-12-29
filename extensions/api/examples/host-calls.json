@@ -1,0 +1,169 @@
+[
+  {
+    "request": {
+      "op": "http.get",
+      "params": {
+        "url": "https://api.tvmaze.com/singlesearch/shows?q=girls"
+      }
+    },
+    "response": {
+      "ok": {
+        "status": 200,
+        "url": "https://api.tvmaze.com/singlesearch/shows?q=girls",
+        "content_type": "application/json",
+        "body": "{\"id\":139}"
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "storage.set",
+      "params": {
+        "key": "last",
+        "value": "15"
+      }
+    },
+    "response": {
+      "ok": null
+    }
+  },
+  {
+    "request": {
+      "op": "storage.get",
+      "params": {
+        "key": "last"
+      }
+    },
+    "response": {
+      "ok": {
+        "value": "15"
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "storage.remove",
+      "params": {
+        "key": "last"
+      }
+    },
+    "response": {
+      "ok": null
+    }
+  },
+  {
+    "request": {
+      "op": "settings.get",
+      "params": {}
+    },
+    "response": {
+      "ok": {
+        "minutes": "30"
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "library.list",
+      "params": {
+        "query": "winter",
+        "limit": 20
+      }
+    },
+    "response": {
+      "ok": {
+        "items": [
+          {
+            "id": 7,
+            "kind": "episode",
+            "title": "Winter is Coming",
+            "year": 2011,
+            "age_rating": 16
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "playback.state",
+      "params": {}
+    },
+    "response": {
+      "ok": {
+        "session": "41",
+        "status": "playing",
+        "position_ms": 1000,
+        "duration_ms": null
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "playback.pause",
+      "params": {}
+    },
+    "response": {
+      "ok": null
+    }
+  },
+  {
+    "request": {
+      "op": "playback.resume",
+      "params": {}
+    },
+    "response": {
+      "ok": null
+    }
+  },
+  {
+    "request": {
+      "op": "playback.stop",
+      "params": {
+        "session": "41"
+      }
+    },
+    "response": {
+      "error": {
+        "code": "no-session",
+        "message": "that session is no longer playing"
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "timer.set",
+      "params": {
+        "id": "sleep",
+        "delay_ms": 900000
+      }
+    },
+    "response": {
+      "ok": null
+    }
+  },
+  {
+    "request": {
+      "op": "timer.get",
+      "params": {
+        "id": "sleep"
+      }
+    },
+    "response": {
+      "ok": {
+        "remaining_ms": 899000
+      }
+    }
+  },
+  {
+    "request": {
+      "op": "timer.cancel",
+      "params": {
+        "id": "sleep"
+      }
+    },
+    "response": {
+      "ok": null
+    }
+  }
+]

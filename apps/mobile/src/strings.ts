@@ -153,5 +153,5 @@ export const strings = {
   showAbout: 'About',
   hideAbout: 'Hide about',
   about:
-    'Android remote for the Salokino media centre. Remote control is not available yet.',
+    'Android remote for the Salokino media centre. Pair it with your TV to control playback and browse the library.',
 };

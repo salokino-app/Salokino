@@ -2,6 +2,7 @@ mod auth;
 mod commands;
 mod events;
 mod library;
+mod lists;
 mod parental;
 mod player;
 mod profiles;
@@ -49,6 +50,16 @@ pub fn run() {
             profiles::commands::profile_delete,
             parental::commands::parental_set,
             parental::commands::parental_remove,
+            lists::commands::favourites_list,
+            lists::commands::favourite_set,
+            lists::commands::playlists_list,
+            lists::commands::playlist_create,
+            lists::commands::playlist_rename,
+            lists::commands::playlist_delete,
+            lists::commands::playlist_entries,
+            lists::commands::playlist_add,
+            lists::commands::playlist_remove_entry,
+            lists::commands::playlist_move_entry,
             secrets::commands::secrets_status,
             secrets::commands::vault_create,
             secrets::commands::vault_unlock,

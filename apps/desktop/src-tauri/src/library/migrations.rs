@@ -182,6 +182,42 @@ const MIGRATIONS: &[&str] = &[
         updated_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
     );
     ",
+    // Version 9: favourites and playlists (#76, data-model-users.md). A film or
+    // episode is a `media_file` row, whose id can be given out again once it is
+    // deleted, so its references go with it.
+    "
+    CREATE TABLE favorite (
+        profile_id INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+        media_kind TEXT NOT NULL CHECK (media_kind IN ('film', 'series', 'season', 'episode',
+            'artist', 'album', 'track', 'podcast', 'podcast_episode')),
+        media_id   INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (profile_id, media_kind, media_id)
+    );
+    CREATE INDEX favorite_recent ON favorite(profile_id, created_at);
+    CREATE TABLE playlist (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id INTEGER NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+        name       TEXT NOT NULL CHECK (length(name) > 0),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (profile_id, name)
+    );
+    CREATE TABLE playlist_entry (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        playlist_id INTEGER NOT NULL REFERENCES playlist(id) ON DELETE CASCADE,
+        position    INTEGER NOT NULL,
+        media_kind  TEXT NOT NULL
+            CHECK (media_kind IN ('film', 'episode', 'track', 'podcast_episode')),
+        media_id    INTEGER NOT NULL,
+        added_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        UNIQUE (playlist_id, position)
+    );
+    CREATE TRIGGER media_file_lists_delete AFTER DELETE ON media_file BEGIN
+        DELETE FROM favorite WHERE media_kind IN ('film', 'episode') AND media_id = old.id;
+        DELETE FROM playlist_entry WHERE media_kind IN ('film', 'episode') AND media_id = old.id;
+    END;
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -286,7 +322,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 8);
+        assert_eq!(version(conn), 9);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -314,6 +350,8 @@ mod tests {
             "watch_history",
             "source_credential",
             "parental_control",
+            "favorite",
+            "playlist_entry",
         ] {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
                 r.get::<_, i64>(0)

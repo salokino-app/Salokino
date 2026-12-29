@@ -38,6 +38,8 @@ pub struct BrowseItem {
     poster_path: Option<PathBuf>,
     series: Option<String>,
     series_id: Option<String>,
+    /// TMDB id of the series, its `media_id` in lists.
+    series_ref: Option<i64>,
     series_summary: Option<String>,
     season: Option<i32>,
     episode: Option<i32>,
@@ -144,6 +146,10 @@ pub(super) fn browse(
                     })
                     .map(|name| posters.join(name)),
                 series: r.get(9)?,
+                series_ref: series_id
+                    .as_deref()
+                    .and_then(|url| url.rsplit('/').next())
+                    .and_then(|id| id.parse().ok()),
                 series_id,
                 series_summary: r.get(11)?,
                 season,

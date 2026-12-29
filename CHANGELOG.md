@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: on a system set to the C or POSIX locale, adding or rescanning a source did nothing.
 * Fixed: an episode started by autoplay now lists its audio and subtitle tracks and loads its subtitle files.
 * A sleep timer extension adds a home tile that stops playback after 15, 30, 60 or 90 minutes ([#92](https://github.com/salokino-app/salokino/issues/92)).
 * A TVmaze extension adds summaries, cast and episode information to series pages, with its CC BY-SA credit, without replacing what the library already records ([#91](https://github.com/salokino-app/salokino/issues/91)).

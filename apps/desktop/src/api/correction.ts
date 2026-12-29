@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { region } from './region';
 
 export interface Correction {
   fileName: string;
@@ -33,8 +34,6 @@ export interface Edit {
   summary: string | null;
   ageRating: number | null;
 }
-
-const region = () => new Intl.Locale(navigator.language).region ?? 'US';
 
 export const correctionGet = (fileId: number) =>
   invoke<Correction>('correction_get', { fileId });

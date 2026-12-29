@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { region } from './region';
 
 export type SourceState = 'online' | 'offline' | 'refused' | 'share-not-found';
 
@@ -18,7 +19,7 @@ export function librarySourceStates(): Promise<SourceHealth[]> {
 export function libraryRetrySource(sourceId: number): Promise<SourceState> {
   return invoke<SourceState>('library_retry_source', {
     sourceId,
-    region: new Intl.Locale(navigator.language).region ?? 'US',
+    region: region(),
   });
 }
 

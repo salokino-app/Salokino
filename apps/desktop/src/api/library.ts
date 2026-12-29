@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { region } from './region';
 
 export interface Source {
   id: number;
@@ -101,10 +102,6 @@ export function onLibraryScan(
   handler: (event: ScanEvent) => void,
 ): Promise<UnlistenFn> {
   return listen<ScanEvent>('library-scan', event => handler(event.payload));
-}
-
-function region(): string {
-  return new Intl.Locale(navigator.language).region ?? 'US';
 }
 
 export function onLibraryMetadata(handler: () => void): Promise<UnlistenFn> {

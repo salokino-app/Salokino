@@ -278,6 +278,7 @@ Each token contains 256 random bits. Hashing its encoded value with SHA-256 lets
 | `installed_at`            | TEXT    | No       | First installation.                                                             | `2026-11-28T20:15:00Z`                  |
 | `updated_at`              | TEXT    | No       | Last update, enable or disable.                                                 | `2026-11-28T20:15:00Z`                  |
 | `installed_by_profile_id` | INTEGER | Yes      | Admin who installed it.                                                         | `1`                                     |
+| `settings`                | TEXT    | No       | Configured values as a JSON object; missing keys take the manifest default.     | `{"unit":"minutes"}`                    |
 
 ### `extension_permission`
 

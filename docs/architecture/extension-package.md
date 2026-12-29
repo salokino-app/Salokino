@@ -55,6 +55,8 @@ sleep-timer-1.0.0.zip
 └── timer.wasm
 ```
 
+The ZIP carries no archive comment.
+
 ## Local catalogue
 
 Place `index.json` beside the ZIPs. Its `packages` array contains one entry per ZIP. Each entry requires all seven fields shown below. The host uses `id` to look up the extension in [`installed_extension`](data-model-users.md#installed_extension).

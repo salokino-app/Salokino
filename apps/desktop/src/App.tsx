@@ -8,6 +8,8 @@ import { Detail } from './browse/Detail';
 import { FilterBar, type Filters } from './browse/Filters';
 import { Artwork, seriesTiles, Tiles, type TileStatus } from './browse/Tiles';
 import { useBrowse } from './browse/useBrowse';
+import { Widgets } from './browse/Widgets';
+import { onExtensionsChanged } from './api/extensions';
 import { useWatch } from './browse/useWatch';
 import { TextField } from './input/TextField';
 import { NavScreen } from './nav/NavScreen';
@@ -81,10 +83,14 @@ function App({
         if (event.state === 'done') refresh();
       }),
       onRecognition(refresh),
+      // A sentence when the host stopped an extension.
+      onExtensionsChanged(message => {
+        if (message) setNotice(message);
+      }),
     ];
     return () => {
       subscriptions.forEach(sub => {
-        void sub.then(stop => stop()).catch(console.error);
+        void sub.then(stop => stop()).catch(() => {});
       });
     };
   }, [refresh]);
@@ -373,6 +379,7 @@ function App({
                           )}
                     </div>
                   </header>
+                  <Widgets />
                   {items.length > 0 && (
                     <>
                       <Tiles

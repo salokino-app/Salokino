@@ -25,6 +25,7 @@ vi.mock('../api/watch', () => ({
 vi.mock('./SourcesSettings', () => ({
   SourcesSettings: () => <p>Sources section</p>,
 }));
+vi.mock('./ExtensionsSettings', () => ({ ExtensionsSettings: () => null }));
 vi.mock('./ProfilesSettings', () => ({ ProfilesSettings: () => null }));
 vi.mock('./CredentialStorage', () => ({ CredentialStorage: () => null }));
 

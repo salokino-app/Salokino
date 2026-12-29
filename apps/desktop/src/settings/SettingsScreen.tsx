@@ -9,6 +9,7 @@ import { AppearanceSetting } from './AppearanceSetting';
 import { AutoplaySetting } from './AutoplaySetting';
 import { CredentialStorage } from './CredentialStorage';
 import { DefaultThemeSetting } from './DefaultThemeSetting';
+import { ExtensionsSettings } from './ExtensionsSettings';
 import { MyPin } from './MyPin';
 import { ProfilesSettings } from './ProfilesSettings';
 import { SourcesSettings } from './SourcesSettings';
@@ -53,6 +54,7 @@ export function SettingsScreen({
         <AdminArea hasPin={profile.hasPin}>
           {appearance && <DefaultThemeSetting appearance={appearance} />}
           <SourcesSettings />
+          <ExtensionsSettings />
           <ProfilesSettings />
           <CredentialStorage />
         </AdminArea>

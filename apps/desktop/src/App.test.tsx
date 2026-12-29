@@ -48,6 +48,11 @@ vi.mock('./api/theme', () => ({
   libraryTheme: vi.fn(),
   librarySetTheme: vi.fn(),
 }));
+vi.mock('./api/extensions', () => ({
+  extensionWidgets: vi.fn(async () => []),
+  onExtensionsChanged: vi.fn(async () => () => {}),
+  onWidgetsChanged: vi.fn(async () => () => {}),
+}));
 vi.mock('./api/library', () => ({
   librarySources: vi.fn(async () => []),
   onLibraryScan: vi.fn(async () => () => {}),

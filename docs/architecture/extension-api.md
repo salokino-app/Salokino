@@ -2,7 +2,7 @@
 
 [<-- Overview](overview.md)
 
-**Status:** Proposed; teammate approval pending through the [pull request review](../conventions/pull-requests.md). The host is the `extensions` module of `crates/media-core`; the application does not load extensions yet.
+**Status:** Proposed; teammate approval pending through the [pull request review](../conventions/pull-requests.md). The host is the `extensions` module of `crates/media-core`; the desktop application installs and runs extensions through `apps/desktop/src-tauri/src/extensions` (see [in the application](#in-the-application)).
 
 This is the executable contract between the host and a guest module, ABI version 1. The [package format](extension-package.md) describes the ZIP around it. The [message schema](../../extensions/api/messages.schema.json) defines every request and result, and the [examples](../../extensions/api/examples/) are validated against it by the tests of `crates/media-core`.
 
@@ -133,6 +133,24 @@ A manifest may declare `settings`: each has a `key`, a `label`, a `type` (`boole
 [ADR-018](../adr/018-extension-system-design.md) records the measurements behind these values.
 
 A call fails when the guest traps, exceeds its time or memory, or breaks the ABI (missing export, invalid address, response that does not match the schema). It does not fail because of an error response. A successful answer resets the failure count. At the limit the host disables the extension, cancels its timers and tells the user; the application keeps running. The host can also cancel a running call when the extension is disabled or removed.
+
+## In the application
+
+An admin manages extensions under **Settings** after entering the PIN; Rust refuses every management command otherwise (`ManageExtensions`). Home tiles are shown to every profile.
+
+| Change | What happens |
+| --- | --- |
+| Install | The package is read and checked, the requested permissions are shown, and nothing is written or run until the admin accepts exactly that list. `lifecycle.enable` runs; if it fails, nothing is installed. |
+| Update | The same, with new permissions marked. The old version stays until the new one has started; if it does not start, the old one is restored. Settings the new version still accepts are kept, as are stored data and a disabled state. |
+| Disable | `lifecycle.disable`, then timers and running calls are cancelled. Settings and stored data are kept. |
+| Configure | The values are saved and a running extension is reloaded with them, which cancels its timers. |
+| Uninstall | Files, grants, settings and stored data are deleted. |
+
+Unpacked files are under `extensions/<id>/<version>` in the application data folder and stored data under `extension-data/`. Enabled extensions are loaded at launch; one that cannot be loaded stays installed and the manager says why.
+
+The host checks timers and the player twice a second. Playback events are derived from that look: `ended` is a playback that disappeared less than two seconds from its end, and an event shorter than the interval can be missed.
+
+`library.list` returns scanned files that the profile may see under [parental control](users-and-permissions.md). Music carries no age level, so the host hides it from child profiles.
 
 ## Writing a guest in Rust
 

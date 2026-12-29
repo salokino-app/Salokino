@@ -635,17 +635,18 @@ pub struct VideoLibrary {
 /// own videos folder. Debug builds also list the fixtures produced by
 /// `scripts/make-video-fixtures.sh`.
 #[tauri::command]
-pub async fn player_videos() -> Result<VideoLibrary, String> {
-    Ok(VideoLibrary {
-        dirs: user_video_dirs()?
-            .iter()
-            .map(|dir| dir.display().to_string())
-            .collect(),
-        files: video_dirs()?
-            .iter()
-            .flat_map(|dir| list_files(dir))
-            .collect(),
-    })
+pub async fn player_videos(library: State<'_, Library>) -> Result<VideoLibrary, String> {
+    let dirs = user_video_dirs()?
+        .iter()
+        .map(|dir| dir.display().to_string())
+        .collect();
+    let mut files: Vec<String> = video_dirs()?
+        .iter()
+        .flat_map(|dir| list_files(dir))
+        .collect();
+    let (conn, access) = library.access()?;
+    files.retain(|path| access.allows_path(&conn, path).unwrap_or(false));
+    Ok(VideoLibrary { dirs, files })
 }
 
 #[cfg(test)]

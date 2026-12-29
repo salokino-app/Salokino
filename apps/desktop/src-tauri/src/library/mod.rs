@@ -19,12 +19,13 @@ use std::{
     time::Duration,
 };
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::{
     auth::{Auth, Client, Permission},
+    parental::{Access, Content},
     profiles::ActiveProfile,
     secrets::{OsKeyring, Secrets},
 };
@@ -91,37 +92,49 @@ impl Library {
         Ok(())
     }
 
+    /// What the active profile may see, with the connection it was read on.
+    /// Without an active profile the request is refused.
+    pub(crate) fn access(&self) -> Result<(Connection, Access), String> {
+        let profile = self.active_profile().ok_or("Choose a profile first.")?;
+        let conn = self.open()?;
+        let access = Access::load(&conn, profile).map_err(|e| e.to_string())?;
+        Ok((conn, access))
+    }
+
     /// Tells whether `path` is a file stored in the library, so the player
     /// accepts it.
     pub fn contains_file(&self, path: &str) -> bool {
-        self.open().is_ok_and(|conn| contains_file_in(&conn, path))
+        self.open()
+            .is_ok_and(|conn| matches!(file_in(&conn, path), Ok(Some(_))))
     }
 }
 
 /// Looks `path` up among the files of the sources that hold it, with one
-/// lookup on the `(source_id, path)` index per candidate source.
-fn contains_file_in(conn: &Connection, path: &str) -> bool {
-    let Ok(mut stmt) = conn.prepare("SELECT id, path FROM source") else {
-        return false;
-    };
-    let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) else {
-        return false;
-    };
-    rows.flatten().any(|(id, root)| {
+/// lookup on the `(source_id, path)` index per candidate source. Returns the
+/// file id and its kind.
+pub(crate) fn file_in(conn: &Connection, path: &str) -> rusqlite::Result<Option<(i64, String)>> {
+    let mut stmt = conn.prepare("SELECT id, path FROM source")?;
+    for row in stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
+        let (source, root) = row?;
         let Some(relative) = Path::new(path)
             .strip_prefix(&root)
             .ok()
             .and_then(Path::to_str)
         else {
-            return false;
+            continue;
         };
-        conn.query_row(
-            "SELECT 1 FROM media_file WHERE source_id = ?1 AND path = ?2",
-            params![id, relative],
-            |_| Ok(()),
-        )
-        .is_ok()
-    })
+        let found = conn
+            .query_row(
+                "SELECT id, kind FROM media_file WHERE source_id = ?1 AND path = ?2",
+                params![source, relative],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
 }
 
 /// Runs blocking work (SQLite, disk) off the main thread.
@@ -444,7 +457,13 @@ pub async fn library_media(
     library: State<'_, Library>,
     kind: Option<String>,
 ) -> Result<Vec<MediaItem>, String> {
-    blocking(&library, move |library| list_media(&library, kind)).await
+    blocking(&library, move |library| {
+        let (conn, access) = library.access()?;
+        let mut items = list_media(&library, kind)?;
+        items.retain(|item| access.allows_path(&conn, &item.path).unwrap_or(false));
+        Ok(items)
+    })
+    .await
 }
 
 fn list_media(library: &Library, kind: Option<String>) -> Result<Vec<MediaItem>, String> {
@@ -538,6 +557,24 @@ fn recognise_source(
     Ok(())
 }
 
+/// Whether the active profile may see one of the titles using this poster.
+fn poster_allowed(library: &Library, path: &Path) -> Result<bool, String> {
+    let (conn, access) = library.access()?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let ages: Vec<Option<u8>> = conn
+        .prepare("SELECT age_rating FROM media_metadata WHERE poster_name = ?1")
+        .and_then(|mut stmt| stmt.query_map([name], |r| r.get(0))?.collect())
+        .map_err(|e| e.to_string())?;
+    // A cached picture no title uses any more counts as unrated.
+    Ok(access.allows(Content::Video(None))
+        || ages
+            .into_iter()
+            .any(|age| access.allows(Content::Video(age))))
+}
+
 /// Serves a cached poster without giving the webview general filesystem access.
 #[tauri::command]
 pub async fn library_poster(
@@ -553,6 +590,9 @@ pub async fn library_poster(
         {
             return Err("invalid poster path".into());
         }
+        if !poster_allowed(&library, &path).map_err(|e| e.to_string())? {
+            return Err("This picture is not available on this profile.".into());
+        }
         std::fs::read(path)
             .map(tauri::ipc::Response::new)
             .map_err(|e| e.to_string())
@@ -563,6 +603,86 @@ pub async fn library_poster(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_child_never_receives_restricted_titles_in_any_listing() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::new(dir.path().join("library.db"));
+        let mut conn = library.open().unwrap();
+        for name in ["Alex", "Kim"] {
+            crate::profiles::create(&mut conn, name, crate::profiles::Role::Viewer, Some("1234"))
+                .unwrap();
+        }
+        let root = dir.path().to_str().unwrap();
+        conn.execute("INSERT INTO source (name, path) VALUES ('TV', ?1)", [root])
+            .unwrap();
+        for (id, age) in [(1, Some(7)), (2, Some(18)), (3, None::<u8>)] {
+            let name = format!("Show S01E0{id}.mp4");
+            std::fs::write(dir.path().join(&name), []).unwrap();
+            conn.execute(
+                "INSERT INTO media_file (id, source_id, path, kind, size_bytes, modified_at)
+                 VALUES (?1, 1, ?2, 'video', 0, '')",
+                params![id, name],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO media_metadata
+                 (file_id, tmdb_id, media_type, title, age_rating, poster_name)
+                 VALUES (?1, ?1, 'episode', 'Secret ' || ?1, ?2, ?1 || '.jpg')",
+                params![id, age],
+            )
+            .unwrap();
+        }
+        let episode = |n| {
+            dir.path()
+                .join(format!("Show S01E0{n}.mp4"))
+                .display()
+                .to_string()
+        };
+        // The admin watched the restricted episode; the child finished the first.
+        library.profile.set(1);
+        let posters = dir.path().join("posters");
+        conn.execute_batch("UPDATE profile SET role = 'viewer' WHERE id = 2")
+            .unwrap();
+        let rules = crate::parental::Rules {
+            max_age_rating: 7,
+            allow_explicit: false,
+        };
+        crate::parental::set(&mut conn, 1, 2, rules, Some("2580")).unwrap();
+        library.profile.set(2);
+        let mut session = watch::Session::begin(&library, &episode(1), false).unwrap();
+        session.duration = Some(1_000_000);
+        session.position = 990_000;
+        session.sampled = true;
+        session.save(&library, true).unwrap();
+        // Watched before the profile got its rules.
+        conn.execute_batch(&format!(
+            "INSERT INTO playback_item (id, path) VALUES (50, '{}');
+             INSERT INTO watch_progress VALUES (2,'video',50,40000,NULL,'in_progress','z');",
+            episode(2)
+        ))
+        .unwrap();
+
+        let (mut reader, access) = library.access().unwrap();
+        for text in [None, Some("secret")] {
+            let query = serde_json::from_value(serde_json::json!({ "text": text })).unwrap();
+            let rows = browse::browse(&mut reader, &posters, query, access).unwrap();
+            let rows = serde_json::to_value(rows).unwrap();
+            assert_eq!(rows.as_array().unwrap().len(), 1);
+            assert_eq!(rows[0]["title"], "Secret 1");
+        }
+        assert!(poster_allowed(&library, &posters.join("1.jpg")).unwrap());
+        assert!(!poster_allowed(&library, &posters.join("2.jpg")).unwrap());
+        assert!(!poster_allowed(&library, &posters.join("3.jpg")).unwrap());
+        assert!(!poster_allowed(&library, &posters.join("gone.jpg")).unwrap());
+        let view = serde_json::to_value(watch::watch_view(&library, 2).unwrap()).unwrap();
+        assert!(!view.to_string().contains("S01E02"), "{view}");
+        assert!(
+            watch::autoplay_candidate(&library, 2, &episode(1))
+                .unwrap_err()
+                .contains("No next")
+        );
+    }
 
     fn conn() -> Connection {
         let mut conn = Connection::open_in_memory().unwrap();
@@ -662,11 +782,11 @@ mod tests {
             .query_row("SELECT path FROM source", [], |r| r.get(0))
             .unwrap();
         let inside = Path::new(&root).join("Films/a.mkv");
-        assert!(contains_file_in(&conn, inside.to_str().unwrap()));
+        assert!(file_in(&conn, inside.to_str().unwrap()).unwrap().is_some());
         let other = Path::new(&root).join("Films/b.mkv");
-        assert!(!contains_file_in(&conn, other.to_str().unwrap()));
+        assert!(file_in(&conn, other.to_str().unwrap()).unwrap().is_none());
         let escape = Path::new(&root).join("Films/../../etc/passwd");
-        assert!(!contains_file_in(&conn, escape.to_str().unwrap()));
+        assert!(file_in(&conn, escape.to_str().unwrap()).unwrap().is_none());
     }
 
     #[test]

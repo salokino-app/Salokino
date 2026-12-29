@@ -16,6 +16,8 @@ pub struct Profiles {
     profiles: Vec<Profile>,
     active_id: Option<i64>,
     last_active_id: Option<i64>,
+    /// Child profile whose parental PIN is needed to open another one.
+    exit_from: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -39,15 +41,23 @@ pub async fn profile_list(library: State<'_, Library>) -> Result<Profiles, Strin
             profiles: super::list(&conn)?,
             active_id: library.active_profile(),
             last_active_id: super::last_active(&conn)?,
+            exit_from: super::guard(&conn, library.active_profile())?,
         })
     })
     .await
 }
 
-/// The only way to change the active profile: checks the PIN of the target,
-/// saves and stops playback, ends admin sessions and notifies.
-pub async fn switch(app: &AppHandle, id: i64, pin: Option<String>) -> Result<(), AuthError> {
+/// The only way to change the active profile: checks the parental PIN of a
+/// child profile being left and the PIN of the target, saves and stops
+/// playback, ends admin sessions and notifies.
+pub async fn switch(
+    app: &AppHandle,
+    id: i64,
+    pin: Option<String>,
+    exit_pin: Option<String>,
+) -> Result<(), AuthError> {
     let pin = pin.map(Zeroizing::new);
+    let exit_pin = exit_pin.map(Zeroizing::new);
     let library = app.state::<Library>().inner().clone();
     let auth = app.state::<Auth>().inner().clone();
     let target = library.clone();
@@ -56,6 +66,11 @@ pub async fn switch(app: &AppHandle, id: i64, pin: Option<String>) -> Result<(),
         // Selecting the active profile again succeeds (api-reference.md).
         if active == Some(id) {
             return Ok(false);
+        }
+        if let Some(child) = super::guard(&conn, active).map_err(AuthError::Storage)?
+            && child != id
+        {
+            auth.check_exit(&conn, child, exit_pin.as_ref().map(|p| p.as_str()))?;
         }
         auth.check_entry(&conn, id, pin.as_ref().map(|p| p.as_str()))?;
         Ok(true)
@@ -72,8 +87,13 @@ pub async fn switch(app: &AppHandle, id: i64, pin: Option<String>) -> Result<(),
 }
 
 #[tauri::command]
-pub async fn profile_select(app: AppHandle, id: i64, pin: Option<String>) -> Result<(), AuthError> {
-    switch(&app, id, pin).await
+pub async fn profile_select(
+    app: AppHandle,
+    id: i64,
+    pin: Option<String>,
+    exit_pin: Option<String>,
+) -> Result<(), AuthError> {
+    switch(&app, id, pin, exit_pin).await
 }
 
 #[tauri::command]

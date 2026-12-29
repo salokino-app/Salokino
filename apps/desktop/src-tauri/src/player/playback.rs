@@ -44,6 +44,7 @@ impl Playback {
         if !Path::new(path).is_file() {
             return Err("This file or its source is unavailable.".into());
         }
+        lib.ensure_playable(path)?;
         self.finish(app, lib, mpv)?;
         let mut session = Session::begin(lib, path, from_start)?;
         // start is a time in seconds, applied on opening the file, before decoding.

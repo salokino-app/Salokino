@@ -1,5 +1,6 @@
 //! Offline browse/search projection over scanned files and optional #28 metadata.
 use super::{Library, blocking, filename};
+use crate::parental::{Access, Content};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -51,7 +52,7 @@ const METADATA: &str = "WITH episodes AS (
                substr(request,1,instr(request,'/season/')-1) AS series_url
         FROM tmdb_response WHERE request LIKE '%/tv/%/season/%/episode/%'
     )
-    SELECT d.file_id, d.year, d.summary, d.poster_name, json_extract(c.body,'$.genres') AS genres,
+    SELECT d.file_id, d.year, d.summary, d.poster_name, d.age_rating, json_extract(c.body,'$.genres') AS genres,
            json_extract(c.body,'$.name') AS series, e.series_url AS series_id,
            json_extract(c.body,'$.overview') AS series_summary
     FROM media_metadata d
@@ -79,10 +80,11 @@ fn match_expression(text: &str) -> String {
         .join(" AND ")
 }
 
-fn browse(
+pub(super) fn browse(
     conn: &mut Connection,
     posters: &Path,
     q: BrowseQuery,
+    access: Access,
 ) -> rusqlite::Result<Vec<BrowseItem>> {
     let text = q.text.as_deref().unwrap_or("").trim();
     let expression = match_expression(text);
@@ -102,7 +104,8 @@ fn browse(
     let sql = format!("WITH metadata AS ({METADATA}) SELECT f.id,s.path,f.path,s.id,s.name,
         coalesce(t.title,t.filename) AS title,d.year,d.summary,d.poster_name,
         d.series,d.series_id,d.series_summary,
-        (SELECT json_group_array(value->>'name') FROM json_each(d.genres)) AS genres
+        (SELECT json_group_array(value->>'name') FROM json_each(d.genres)) AS genres,
+        d.age_rating
         FROM media_file f JOIN source s ON s.id=f.source_id JOIN browse_title t ON t.rowid=f.id
         LEFT JOIN metadata d ON d.file_id=f.id WHERE f.kind='video'
         AND (?1 IS NULL OR s.id=?1) AND (?2 IS NULL OR d.year=?2)
@@ -117,6 +120,9 @@ fn browse(
     }
     stmt.raw_query()
         .mapped(|r| {
+            if !access.allows(Content::Video(r.get(13)?)) {
+                return Ok(None);
+            }
             let poster: Option<String> = r.get(8)?;
             let genres: String = r.get(12)?;
             let series_id: Option<String> = r.get(10)?;
@@ -124,7 +130,7 @@ fn browse(
                 Some(_) => episode_numbers(&r.get::<_, String>(2)?),
                 None => (None, None),
             };
-            Ok(BrowseItem {
+            Ok(Some(BrowseItem {
                 id: r.get(0)?,
                 path: Path::new(&r.get::<_, String>(1)?).join(r.get::<_, String>(2)?),
                 source_id: r.get(3)?,
@@ -149,8 +155,9 @@ fn browse(
                         Box::new(e),
                     )
                 })?,
-            })
+            }))
         })
+        .filter_map(Result::transpose)
         .collect()
 }
 
@@ -160,10 +167,12 @@ pub async fn library_browse(
     query: BrowseQuery,
 ) -> Result<Vec<BrowseItem>, String> {
     blocking(&library, move |library| {
+        let (mut conn, access) = library.access()?;
         browse(
-            &mut library.open()?,
+            &mut conn,
             &library.db_path.with_file_name("posters"),
             query,
+            access,
         )
         .map_err(|e| e.to_string())
     })
@@ -190,7 +199,12 @@ mod tests {
     }
 
     fn items(db: &mut Connection, query: BrowseQuery) -> Vec<BrowseItem> {
-        browse(db, Path::new("/cache/posters"), query).unwrap()
+        db.execute_batch(
+            "INSERT OR IGNORE INTO profile (id, name, role) VALUES (1, 'Alex', 'admin')",
+        )
+        .unwrap();
+        let access = Access::load(db, 1).unwrap();
+        browse(db, Path::new("/cache/posters"), query, access).unwrap()
     }
 
     #[test]

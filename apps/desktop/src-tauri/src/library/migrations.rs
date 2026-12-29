@@ -171,6 +171,17 @@ const MIGRATIONS: &[&str] = &[
     ",
     // Version 7: recovery of a forgotten admin PIN (#62).
     "ALTER TABLE profile ADD COLUMN recovery_code_hash TEXT;",
+    // Version 8: rules of child profiles (#75, data-model-users.md).
+    "
+    CREATE TABLE parental_control (
+        profile_id            INTEGER PRIMARY KEY REFERENCES profile(id) ON DELETE CASCADE,
+        max_age_rating        INTEGER NOT NULL CHECK (max_age_rating IN (0, 7, 12, 16, 18)),
+        allow_explicit        INTEGER NOT NULL DEFAULT 0 CHECK (allow_explicit IN (0, 1)),
+        pin_hash              TEXT NOT NULL,
+        updated_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -275,7 +286,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 7);
+        assert_eq!(version(conn), 8);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -302,6 +313,7 @@ mod tests {
             "watch_progress",
             "watch_history",
             "source_credential",
+            "parental_control",
         ] {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {
                 r.get::<_, i64>(0)

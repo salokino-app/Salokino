@@ -158,7 +158,14 @@ mod tests {
         profiles::create(&mut conn, "Sam", Role::Viewer, None).unwrap();
         conn.execute("INSERT INTO source (name, path) VALUES ('a', '/a')", [])
             .unwrap();
+        let extensions = crate::extensions::Extensions::new(
+            library.clone(),
+            dir.path().to_owned(),
+            Arc::new(crate::extensions::adapters::AppPlayerStub),
+        )
+        .unwrap();
         let app = mock_builder()
+            .manage(extensions)
             .manage(library.clone())
             .manage(Auth::default())
             .manage(Secrets::new(
@@ -174,6 +181,14 @@ mod tests {
                 credentials::source_delete_credential,
                 credentials::vault_reset,
                 library::appearance::library_set_default_theme,
+                crate::extensions::commands::extension_list,
+                crate::extensions::commands::extension_catalog,
+                crate::extensions::commands::extension_inspect_file,
+                crate::extensions::commands::extension_inspect_listed,
+                crate::extensions::commands::extension_install,
+                crate::extensions::commands::extension_set_enabled,
+                crate::extensions::commands::extension_configure,
+                crate::extensions::commands::extension_uninstall,
                 secrets::commands::vault_create,
                 secrets::commands::vault_lock,
                 profiles::commands::profile_create,
@@ -205,6 +220,20 @@ mod tests {
             ("vault_lock", json!({})),
             ("vault_reset", json!({})),
             ("library_set_default_theme", json!({"theme": "light"})),
+            ("extension_list", json!({})),
+            ("extension_catalog", json!({"folder": folder})),
+            ("extension_inspect_file", json!({"path": folder})),
+            (
+                "extension_inspect_listed",
+                json!({"folder": folder, "file": "a.zip"}),
+            ),
+            ("extension_install", json!({"sha256": "a", "approved": []})),
+            (
+                "extension_set_enabled",
+                json!({"id": "a.b", "enabled": true}),
+            ),
+            ("extension_configure", json!({"id": "a.b", "values": {}})),
+            ("extension_uninstall", json!({"id": "a.b"})),
             ("profile_create", json!({"name": "Kim", "role": "viewer"})),
             (
                 "profile_update",

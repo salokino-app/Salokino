@@ -192,6 +192,31 @@ const MIGRATIONS: &[&str] = &[
         updated_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
     );
     ",
+    // Version 11: installed extensions (#89, data-model-users.md).
+    "
+    CREATE TABLE installed_extension (
+        id                      TEXT PRIMARY KEY,
+        name                    TEXT NOT NULL,
+        version                 TEXT NOT NULL,
+        package_sha256          TEXT NOT NULL,
+        install_path            TEXT NOT NULL,
+        is_enabled              INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
+        disabled_reason         TEXT CHECK (disabled_reason IN ('user', 'failures')),
+        consecutive_failures    INTEGER NOT NULL DEFAULT 0,
+        settings                TEXT NOT NULL DEFAULT '{}',
+        installed_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        installed_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL
+    );
+    CREATE TABLE extension_permission (
+        extension_id          TEXT NOT NULL REFERENCES installed_extension(id) ON DELETE CASCADE,
+        permission            TEXT NOT NULL,
+        scope                 TEXT NOT NULL DEFAULT '',
+        granted_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        granted_by_profile_id INTEGER REFERENCES profile(id) ON DELETE SET NULL,
+        PRIMARY KEY (extension_id, permission, scope)
+    );
+    ",
 ];
 
 /// Brings the database up to the latest schema version.
@@ -296,7 +321,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 10);
+        assert_eq!(version(conn), 11);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",
@@ -323,6 +348,8 @@ mod tests {
             "watch_progress",
             "watch_history",
             "source_credential",
+            "installed_extension",
+            "extension_permission",
             "parental_control",
         ] {
             conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| {

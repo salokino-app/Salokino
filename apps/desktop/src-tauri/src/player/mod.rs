@@ -41,6 +41,52 @@ pub struct UpNext {
     seconds: u64,
 }
 
+/// The playing item, for the extension host.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Current {
+    pub session: i64,
+    pub profile: i64,
+    pub path: String,
+    pub paused: bool,
+    pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Control {
+    Pause,
+    Resume,
+    Stop,
+}
+
+pub(crate) fn current_playback(app: &AppHandle) -> Option<Current> {
+    with_playback(app, |p, _, mpv| Ok(p.current_item(mpv)))
+        .ok()
+        .flatten()
+}
+
+/// Acts only if `owner` accepts what is playing, checked under the same lock
+/// as the command. `false` when it does not.
+pub(crate) fn control_playback(
+    app: &AppHandle,
+    owner: impl FnOnce(&Current) -> bool,
+    control: Control,
+) -> Result<bool, String> {
+    with_playback(app, |p, lib, mpv| {
+        if !p.current_item(mpv).is_some_and(|current| owner(&current)) {
+            return Ok(false);
+        }
+        match control {
+            Control::Pause => mpv.set_property("pause", true).map_err(|e| e.to_string())?,
+            Control::Resume => mpv
+                .set_property("pause", false)
+                .map_err(|e| e.to_string())?,
+            Control::Stop => p.stop(app, lib, mpv, "Playback stopped by an extension.")?,
+        }
+        Ok(true)
+    })
+}
+
 /// A playback property change sent to the frontend.
 #[derive(Clone, Serialize)]
 #[serde(tag = "name", content = "value", rename_all = "kebab-case")]
@@ -322,6 +368,13 @@ pub fn player_choose_next(app: AppHandle, session: i64, play: bool) -> Result<()
 /// Saves and stops playback, then makes `id` the active profile. The caller
 /// has checked that the profile may be selected.
 pub(crate) fn switch_active_profile(app: &AppHandle, id: i64) -> Result<(), String> {
+    // Timers of the profile being left are cancelled, even if it comes back.
+    if let Some(left) = app.state::<Library>().active_profile()
+        && left != id
+        && let Some(extensions) = app.try_state::<crate::extensions::Extensions>()
+    {
+        extensions.profile_left(left);
+    }
     let player = app.state::<Player>();
     if player.0.lock().unwrap().is_none() {
         // Without libmpv there is no playback to stop.

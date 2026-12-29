@@ -1194,12 +1194,14 @@ dependencies = [
  "keyring",
  "libc",
  "libmpv2",
+ "media-core",
  "png",
  "rand 0.10.5",
  "raw-window-handle",
  "regex",
  "reqwest",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "tauri",
@@ -1210,8 +1212,10 @@ dependencies = [
  "ureq",
  "url",
  "walkdir",
+ "wat",
  "wiremock",
  "zeroize",
+ "zip",
 ]
 
 [[package]]

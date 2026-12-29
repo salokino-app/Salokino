@@ -210,6 +210,29 @@ impl Playback {
             }
         }))
     }
+    /// What is playing, as extensions may see it.
+    pub(super) fn current_item(&self, mpv: &Mpv) -> Option<super::Current> {
+        let s = self.session.as_ref()?;
+        Some(super::Current {
+            session: s.id,
+            profile: s.profile,
+            path: s.path.clone(),
+            paused: mpv.get_property::<bool>("pause").unwrap_or(false),
+            position_ms: u64::try_from(s.position).unwrap_or(0),
+            duration_ms: s.duration.and_then(|d| u64::try_from(d).ok()),
+        })
+    }
+    /// Saves, stops and leaves the player screen with `message`.
+    pub(super) fn stop(
+        &mut self,
+        app: &AppHandle,
+        lib: &Library,
+        mpv: &Mpv,
+        message: &str,
+    ) -> Result<(), String> {
+        self.return_to_library(app, lib, mpv, message.into())
+    }
+
     pub fn snapshot(&self) -> Vec<PlayerState> {
         let mut states = Vec::new();
         if let Some(s) = &self.session {

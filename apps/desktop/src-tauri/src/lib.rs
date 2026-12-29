@@ -1,6 +1,7 @@
 mod auth;
 mod commands;
 mod events;
+mod extensions;
 mod library;
 mod parental;
 mod player;
@@ -46,6 +47,17 @@ pub fn run() {
             player::player_set_subtitle_style,
             player::player_set_subtitle_delay,
             speech::announce,
+            extensions::commands::extension_list,
+            extensions::commands::extension_catalog,
+            extensions::commands::extension_inspect_file,
+            extensions::commands::extension_inspect_listed,
+            extensions::commands::extension_install,
+            extensions::commands::extension_set_enabled,
+            extensions::commands::extension_configure,
+            extensions::commands::extension_uninstall,
+            extensions::commands::extension_widgets,
+            extensions::commands::extension_widget_action,
+            extensions::commands::extension_artwork,
             auth::commands::auth_status,
             auth::commands::auth_sign_in,
             auth::commands::auth_sign_out,
@@ -83,6 +95,9 @@ pub fn run() {
             library::init(app.handle()).map_err(std::io::Error::other)?;
             if let Err(error) = player::attach(app.handle(), &window) {
                 eprintln!("libmpv could not be attached: {error}");
+            }
+            if let Err(error) = extensions::init(app.handle()) {
+                eprintln!("extensions are unavailable: {error}");
             }
             events::start_uptime_ticker(app.handle().clone());
             Ok(())

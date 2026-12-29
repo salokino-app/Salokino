@@ -14,6 +14,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+media-core = { path = "../../../crates/media-core" }
+semver = "1"
 regex = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2"
@@ -47,5 +49,7 @@ tauri = { version = "2", features = ["test"] }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 wiremock = "0.6"
+wat = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tempfile = "3.27.0"
 png = "0.18.1"

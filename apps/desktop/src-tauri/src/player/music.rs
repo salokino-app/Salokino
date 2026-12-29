@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::watch;
 
 use super::queue::{EditError, Entry, MediaKind, Queue, Repeat, Snapshot};
-use super::{Player, PlayerState, mpv_target, playback::Playback, with_playback};
+use super::{Player, PlayerState, mpv_target, playback::Playback, request_file, with_playback};
 use crate::{
     downloads,
     library::{Library, music, podcasts},
@@ -191,15 +191,11 @@ impl Playback {
         let video = entry.media_kind.is_video();
         if video {
             lib.ensure_playable(&item.location)?;
-            // A choice made in the previous video must not carry over.
-            let _ = mpv.set_property("aid", "auto");
-            let _ = mpv.set_property("sid", "auto");
         } else if self.has_video() {
             self.finish(app, lib, mpv)?;
             self.publish(app, PlayerState::Returned("Playing audio.".into()));
         }
         let media = item.copy.unwrap_or_else(|| mpv_target(&item.location));
-        app.state::<Player>().2.lock().unwrap().begin(&media);
         if video {
             self.finish(app, lib, mpv)?;
             self.release_queue();
@@ -210,7 +206,7 @@ impl Playback {
         mpv.set_property("vid", "no").map_err(|e| e.to_string())?;
         mpv.set_property("demuxer-lavf-o", "")
             .and_then(|_| mpv.set_property("start", "none"))
-            .and_then(|_| mpv.command("loadfile", &[&media, "replace"]))
+            .and_then(|_| request_file(mpv, &app.state::<Player>().2, &media))
             .map_err(|e| e.to_string())?;
         self.expect_queue_file();
         mpv.set_property("pause", false).map_err(|e| e.to_string())

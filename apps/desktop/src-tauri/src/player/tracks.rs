@@ -401,6 +401,9 @@ pub fn tracks_for(status: TrackStatus, read: impl FnOnce() -> Tracks) -> Tracks 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::request_file;
+    use libmpv2::{Mpv, events::Event};
+    use std::sync::Mutex;
 
     fn raw(
         kind: &str,
@@ -653,5 +656,38 @@ mod tests {
         state.begin("/videos/d.mkv");
         state.subtitles_added("/videos/c.mkv");
         assert_eq!(state.status, TrackStatus::Loading);
+    }
+
+    /// What autoplay does: a second file requested while one is loaded. Its
+    /// tracks are reported again, subtitle file included.
+    #[test]
+    fn the_next_file_reports_its_tracks() {
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/subtitled.mkv");
+        let dir = tempfile::tempdir().unwrap();
+        let mpv = Mpv::with_initializer(|init| {
+            init.set_option("vo", "null")?;
+            init.set_option("ao", "null")?;
+            init.set_option("pause", "yes")?;
+            init.set_option("keep-open", "yes")
+        })
+        .unwrap();
+        let load = Mutex::new(LoadState::default());
+        for name in ["episode 1.mkv", "episode 2.mkv"] {
+            let file = dir.path().join(name).display().to_string();
+            std::fs::copy(fixture, &file).unwrap();
+            request_file(&mpv, &load, &file).unwrap();
+            assert_eq!(load.lock().unwrap().status, TrackStatus::Loading);
+            loop {
+                match mpv.wait_event(10.) {
+                    Some(Ok(Event::FileLoaded)) => break,
+                    Some(_) => {}
+                    None => panic!("{name} was not loaded"),
+                }
+            }
+            let loaded = mpv.get_property::<String>("path").unwrap();
+            assert_eq!(load.lock().unwrap().file_loaded(&loaded), Some(true));
+            load.lock().unwrap().subtitles_added(&loaded);
+            assert_eq!(load.lock().unwrap().status, TrackStatus::Ready);
+        }
     }
 }

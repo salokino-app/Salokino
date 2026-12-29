@@ -133,6 +133,14 @@ pub enum PlayerState {
     Error(String),
 }
 
+/// Asks mpv for `media`. Every file goes through here: a request that `load`
+/// does not know about would never report its tracks.
+fn request_file(mpv: &Mpv, load: &Mutex<LoadState>, media: &str) -> libmpv2::Result<()> {
+    let previous = load.lock().unwrap().replace_with(media);
+    mpv.command("loadfile", &[media, "replace"])
+        .inspect_err(|_| *load.lock().unwrap() = previous)
+}
+
 /// Returns the native handle that mpv draws into, passed as its `wid` option.
 #[cfg(not(target_os = "linux"))]
 fn window_id(window: &WebviewWindow) -> Result<i64, String> {
@@ -397,20 +405,8 @@ pub fn detach(app: &AppHandle) {
 #[tauri::command]
 pub fn player_load(app: AppHandle, path: String, from_start: Option<bool>) -> Result<(), String> {
     LOAD_REQUESTS.fetch_add(1, Ordering::SeqCst);
-    let shared = Arc::clone(&app.state::<Player>().2);
     with_playback(&app, |p, l, m| {
-        // A choice made in the previous video must not carry over.
-        let _ = m.set_property("aid", "auto");
-        let _ = m.set_property("sid", "auto");
-        let previous = shared
-            .lock()
-            .unwrap()
-            .replace_with(&playback_target(&app.state::<Library>(), &path));
-        let loaded = p.load(&app, l, m, &path, from_start.unwrap_or(false));
-        if loaded.is_err() {
-            *shared.lock().unwrap() = previous;
-        }
-        loaded
+        p.load(&app, l, m, &path, from_start.unwrap_or(false))
     })
 }
 
@@ -432,16 +428,8 @@ pub(crate) fn load_remote(
     url: &str,
     age_rating: Option<u8>,
 ) -> Result<(), String> {
-    let shared = Arc::clone(&app.state::<Player>().2);
     with_playback(app, |p, l, m| {
-        let _ = m.set_property("aid", "auto");
-        let _ = m.set_property("sid", "auto");
-        let previous = shared.lock().unwrap().replace_with(url);
-        let loaded = p.start(app, l, m, key, url, false, Some(age_rating));
-        if loaded.is_err() {
-            *shared.lock().unwrap() = previous;
-        }
-        loaded
+        p.start(app, l, m, key, url, false, Some(age_rating))
     })
 }
 

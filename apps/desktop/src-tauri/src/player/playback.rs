@@ -1,7 +1,7 @@
 //! Serializes mpv commands, session writes and the up-next decision.
 use super::{
     PLAYER_STATE_EVENT, Player, PlayerState, is_playable, may_load, mpv_target, playback_target,
-    queue::Queue,
+    queue::Queue, request_file,
 };
 use crate::{
     library::{
@@ -151,6 +151,9 @@ impl Playback {
         mpv.set_property("demuxer-lavf-o", protocols)
             .map_err(|e| e.to_string())?;
         let _ = mpv.set_property("vid", "auto");
+        // A choice made in the previous video must not carry over.
+        let _ = mpv.set_property("aid", "auto");
+        let _ = mpv.set_property("sid", "auto");
         let mut session = match remote {
             None => Session::begin(lib, key, from_start)?,
             Some(age_rating) => Session::begin_remote(lib, key, age_rating)?,
@@ -160,7 +163,7 @@ impl Playback {
         apply_subtitle_style(lib, mpv);
         if let Err(e) = mpv
             .set_property("start", start.as_str())
-            .and_then(|_| mpv.command("loadfile", &[media, "replace"]))
+            .and_then(|_| request_file(mpv, &app.state::<Player>().2, media))
         {
             session.save(lib, true)?;
             return Err(e.to_string());
@@ -238,13 +241,7 @@ impl Playback {
             .and_then(|_| mpv.set_property("start", "none"))
             .map_err(|e| e.to_string())?;
         apply_subtitle_style(lib, mpv);
-        app.state::<Player>()
-            .2
-            .lock()
-            .unwrap()
-            .begin(&shared.location);
-        mpv.command("loadfile", &[&shared.location, "replace"])
-            .map_err(|e| e.to_string())?;
+        request_file(mpv, &app.state::<Player>().2, &shared.location).map_err(|e| e.to_string())?;
         self.expect_queue_file();
         self.publish(app, PlayerState::PlayingItem(shared.title.clone()));
         self.shared = Some(shared);

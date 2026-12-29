@@ -77,6 +77,63 @@ pub fn parse(json: &str) -> Result<Theme, String> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ThemeChoice {
+    pub id: String,
+    pub name: String,
+}
+
+/// What the interface applies, and why it differs from what was asked.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Selection {
+    /// `None` only if no definition is valid: the interface keeps its built-in style.
+    pub theme: Option<Theme>,
+    pub themes: Vec<ThemeChoice>,
+    pub default_id: Option<String>,
+    pub warning: Option<String>,
+}
+
+/// Picks the profile's theme, else the installation default, else the first
+/// valid definition, and explains every fallback.
+pub fn select(sources: &[&str], preference: Option<&str>, default: Option<&str>) -> Selection {
+    let mut warnings = Vec::new();
+    let mut valid = Vec::new();
+    for source in sources {
+        match parse(source) {
+            Ok(theme) => valid.push(theme),
+            Err(reason) => warnings.push(format!("A theme could not be loaded: {reason}.")),
+        }
+    }
+    let find = |id: &str| valid.iter().find(|theme| theme.id == id);
+    let default_theme = default.and_then(find).or(valid.first()).cloned();
+    let wanted = preference.or(default);
+    let theme = match wanted.and_then(find) {
+        Some(theme) => Some(theme.clone()),
+        None => {
+            if let (Some(id), Some(used)) = (wanted, &default_theme) {
+                warnings.push(format!(
+                    "The theme \"{id}\" is not available. Using {}.",
+                    used.name
+                ));
+            }
+            default_theme.clone()
+        }
+    };
+    Selection {
+        theme,
+        themes: valid
+            .iter()
+            .map(|t| ThemeChoice {
+                id: t.id.clone(),
+                name: t.name.clone(),
+            })
+            .collect(),
+        default_id: default_theme.map(|t| t.id),
+        warning: (!warnings.is_empty()).then(|| warnings.join(" ")),
+    }
+}
+
 /// WCAG 2.x contrast ratio of two `#RRGGBB` colours.
 fn contrast(a: &str, b: &str) -> f64 {
     let luminance = |hex: &str| {
@@ -144,6 +201,35 @@ mod tests {
         for (name, json) in examples {
             assert!(parse(&json).is_err(), "{name} was accepted");
         }
+    }
+
+    #[test]
+    fn selects_the_preference_then_the_default() {
+        let chosen = select(&BUNDLED, Some("light"), None);
+        assert_eq!(chosen.theme.unwrap().id, "light");
+        assert_eq!(chosen.default_id.as_deref(), Some("dark"));
+        assert!(chosen.warning.is_none());
+        let inherited = select(&BUNDLED, None, Some("light"));
+        assert_eq!(inherited.theme.unwrap().id, "light");
+    }
+
+    #[test]
+    fn falls_back_safely_and_says_why() {
+        let missing = select(&BUNDLED, Some("gone"), None);
+        assert_eq!(missing.theme.unwrap().id, "dark");
+        assert!(
+            missing
+                .warning
+                .unwrap()
+                .contains("\"gone\" is not available")
+        );
+
+        let broken = select(&["{}", BUNDLED[1]], Some("dark"), None);
+        assert_eq!(broken.theme.unwrap().id, "light");
+        assert!(broken.warning.unwrap().contains("could not be loaded"));
+
+        let nothing = select(&["{}"], None, None);
+        assert!(nothing.theme.is_none() && nothing.warning.is_some());
     }
 
     #[test]

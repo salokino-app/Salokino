@@ -8,6 +8,17 @@ use rusqlite::Connection;
 
 const BROWSE_INDEX: &str = include_str!("browse.sql");
 
+/// Theme choice per profile and installation settings (#86).
+const THEME_SETTINGS: &str = "
+    ALTER TABLE playback_profile ADD COLUMN theme_id TEXT;
+    CREATE TABLE IF NOT EXISTS app_setting (
+        key                   TEXT PRIMARY KEY,
+        value                 TEXT NOT NULL,
+        updated_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        updated_by_profile_id INTEGER
+    );
+";
+
 /// Migration scripts; the version of the schema is the number applied.
 const MIGRATIONS: &[&str] = &[
     // Version 1: provisional minimal schema, to be aligned with the library
@@ -91,6 +102,8 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX IF NOT EXISTS watch_history_recent ON watch_history(profile_id,started_at DESC);
     ",
+    // Version 5.
+    THEME_SETTINGS,
 ];
 
 /// Brings the database up to the latest schema version.
@@ -195,7 +208,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 4);
+        assert_eq!(version(conn), 5);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

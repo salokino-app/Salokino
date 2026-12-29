@@ -401,6 +401,19 @@ flowchart LR
 
 The keychain is the `keyring` crate (Secret Service on Linux, Credential Manager on Windows). When no Secret Service runs on Linux, Rust falls back to a vault file encrypted with ChaCha20-Poly1305 ([ADR-008](../adr/008-credential-storage-and-cryptography.md)). No credential or PIN is ever stored in clear.
 
+### Implemented storage (#50)
+
+Rust reaches secrets only through `Secrets` (`apps/desktop/src-tauri/src/secrets`).
+
+- The keyring is used whenever it answers; the Secret Service is reached over D-Bus without a native library. Entries belong to the `salokino` service and are named like `salokino/source/3`.
+- Otherwise the secret goes to `vault.json` in the application data folder, which only its owner can read on Linux. Argon2id (19 MiB, 2 passes) derives a ChaCha20-Poly1305 key from the master password, of at least 8 characters. The key stays in memory until the vault is locked or the application quits.
+- The store of each source credential is recorded in `source_credential`, so a secret saved in the keyring is reported as unavailable, not lost, while the keyring cannot be reached.
+- A forgotten master password cannot be recovered: deleting the vault removes its secrets and their references.
+- Removing a source deletes its secret first, and fails with the reason when the store cannot do it.
+- On Android, `apps/mobile/src/secureStorage.ts` keeps the device token and certificate fingerprint with `react-native-keychain`, encrypted by a Keystore key without a biometric prompt. `allowBackup` is off.
+
+Checking the keyring round trip needs a running keyring service: `cargo test os_keyring -- --ignored`.
+
 ## Indexes
 
 | Table            | Index                              | Used for                                    |

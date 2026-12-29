@@ -363,3 +363,53 @@ body {
   margin: 12px 0 0;
   opacity: 0.8;
 }
+
+.profiles {
+  padding: 4vh 5vw;
+  text-align: center;
+}
+
+.profiles__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2rem;
+}
+
+.profiles__tile {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  min-width: 10rem;
+  padding: 1rem;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: #2a2a2a;
+  color: inherit;
+  font: inherit;
+  font-size: 1.5rem;
+}
+
+.profiles__avatar {
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  border-radius: 50%;
+  background: #44484f;
+}
+
+.profiles > div > button,
+.profiles .text-entry ~ button {
+  padding: 6px 12px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #2a2a2a;
+  color: inherit;
+  font: inherit;
+}
+
+.profiles button:focus-visible {
+  border-color: #fff;
+  outline: none;
+}

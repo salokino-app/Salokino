@@ -35,7 +35,13 @@ function focus(selector: string) {
   if (element) focusElement(element);
 }
 
-function App() {
+function App({
+  profile,
+  onSwitchProfile,
+}: {
+  profile?: { name: string };
+  onSwitchProfile?: () => void;
+}) {
   const [page, setPage] = useState<Page>('Home');
   const [settings, setSettings] = useState(false);
   const [detail, setDetail] = useState<BrowseItem | null>(null);
@@ -240,6 +246,16 @@ function App() {
           {tab}
         </button>
       ))}
+      {profile && (
+        <button
+          data-nav-id="profile"
+          data-label={profile.name}
+          aria-label={`Profile: ${profile.name}. Switch profile`}
+          onClick={onSwitchProfile}
+        >
+          {profile.name}
+        </button>
+      )}
       <button
         data-nav-id="settings"
         data-label="Settings"

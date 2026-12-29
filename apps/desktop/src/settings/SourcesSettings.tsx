@@ -18,6 +18,7 @@ import {
 } from '../api/library';
 import { AutoplaySetting } from './AutoplaySetting';
 import { CredentialStorage } from './CredentialStorage';
+import { ProfilesSettings } from './ProfilesSettings';
 import { SourceCredential } from './SourceCredential';
 
 /** One line summarising a scan event, shown and announced to screen readers. */
@@ -184,6 +185,7 @@ export function SourcesSettings({ onBack }: { onBack: () => void }) {
         Removing a source only removes it from the library; the files stay on
         the disk.
       </p>
+      <ProfilesSettings />
       <CredentialStorage />
       <p>
         This product uses the TMDB API but is not endorsed or certified by TMDB.

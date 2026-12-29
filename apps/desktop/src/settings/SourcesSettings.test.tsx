@@ -29,6 +29,12 @@ vi.mock('../api/secrets', () => ({
   ),
 }));
 
+vi.mock('../api/profiles', () => ({
+  profileList: vi.fn(() =>
+    Promise.resolve({ profiles: [], activeId: null, lastActiveId: null }),
+  ),
+}));
+
 vi.mock('../api/watch', () => ({
   watchState: vi.fn(() =>
     Promise.resolve({

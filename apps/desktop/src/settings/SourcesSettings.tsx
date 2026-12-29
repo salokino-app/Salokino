@@ -16,8 +16,10 @@ import {
   type ScanEvent,
   type Source,
 } from '../api/library';
+import { AccessibilitySetting } from './AccessibilitySetting';
 import { AppearanceSetting } from './AppearanceSetting';
 import { AutoplaySetting } from './AutoplaySetting';
+import type { AccessibilityPreferences } from '../theme/useAccessibility';
 import type { Appearance } from '../theme/useTheme';
 
 /** One line summarising a scan event, shown and announced to screen readers. */
@@ -37,9 +39,11 @@ export function describeScan(event: ScanEvent, name: string): string {
 export function SourcesSettings({
   onBack,
   appearance,
+  accessibility,
 }: {
   onBack: () => void;
   appearance?: Appearance;
+  accessibility?: AccessibilityPreferences;
 }) {
   const [sources, setSources] = useState<Source[]>([]);
   const [name, setName] = useState('');
@@ -114,6 +118,7 @@ export function SourcesSettings({
       </button>
       <AutoplaySetting />
       {appearance && <AppearanceSetting appearance={appearance} />}
+      {accessibility && <AccessibilitySetting preferences={accessibility} />}
       <form className="settings__form" onSubmit={add}>
         <label>
           Name

@@ -3,7 +3,7 @@
   background: var(--color-background);
   color: var(--color-text);
   font-family: var(--font);
-  font-size: var(--body-size);
+  font-size: calc(var(--body-size) * var(--text-scale));
   line-height: 1.45;
 }
 .browse {
@@ -75,6 +75,15 @@
   background: var(--color-accent);
   color: var(--color-on-accent);
 }
+.browse button[aria-current],
+.browse button[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.browse button:disabled {
+  border-style: dashed;
+  opacity: 0.6;
+}
 .browse button:focus-visible {
   outline: var(--focus-ring) solid var(--color-focus);
   outline-offset: var(--focus-offset);
@@ -116,11 +125,15 @@
 }
 .poster-row {
   grid-auto-flow: column;
-  grid-auto-columns: clamp(8rem, 13vw, 14rem);
+  /* Wider tiles for larger text, so titles are not cut into pieces. */
+  grid-auto-columns: calc(clamp(8rem, 13vw, 14rem) * var(--text-scale));
   overflow-x: auto;
 }
 .poster-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(calc(9rem * var(--text-scale)), 100%), 1fr)
+  );
   margin-top: 1rem;
 }
 .browse .poster-tile {

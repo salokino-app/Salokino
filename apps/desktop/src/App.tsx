@@ -15,6 +15,7 @@ import { focusElement } from './nav/focus';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
 import { SourcesSettings } from './settings/SourcesSettings';
+import { useAccessibility } from './theme/useAccessibility';
 import { useTheme } from './theme/useTheme';
 import './browse/browse.css';
 
@@ -50,6 +51,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const watch = useWatch();
   const appearance = useTheme();
+  const accessibility = useAccessibility();
   const layout = appearance.view?.theme?.layout;
   const gridHome = layout?.home === 'grid';
   const [previewId, setPreviewId] = useState<number>();
@@ -280,7 +282,11 @@ function App() {
           onBack={closeSettings}
           className="browse"
         >
-          <SourcesSettings onBack={closeSettings} appearance={appearance} />
+          <SourcesSettings
+            onBack={closeSettings}
+            appearance={appearance}
+            accessibility={accessibility}
+          />
         </NavScreen>
       ) : (
         <NavScreen

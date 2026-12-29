@@ -10,6 +10,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
 import darkTheme from '../../../themes/dark.json';
 import lightTheme from '../../../themes/light.json';
+import {
+  libraryAccessibility,
+  librarySetAccessibility,
+} from './api/accessibility';
 import { librarySetTheme, libraryTheme, type Theme } from './api/theme';
 import { libraryBrowse, type BrowseItem } from './api/browse';
 import { watchState, type Progress, type WatchState } from './api/watch';
@@ -35,6 +39,10 @@ vi.mock('./api/watch', () => ({
       watchListeners.delete(refresh);
     };
   }),
+}));
+vi.mock('./api/accessibility', () => ({
+  libraryAccessibility: vi.fn(),
+  librarySetAccessibility: vi.fn(),
 }));
 vi.mock('./api/theme', () => ({
   libraryTheme: vi.fn(),
@@ -136,6 +144,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(watchState).mockResolvedValue(none);
   vi.mocked(libraryTheme).mockResolvedValue(themed(dark));
+  vi.mocked(libraryAccessibility).mockResolvedValue({
+    textScale: 100,
+    reduceMotion: false,
+  });
+  vi.mocked(librarySetAccessibility).mockImplementation(async value => value);
   vi.mocked(libraryBrowse).mockImplementation(async query =>
     catalog.filter(
       item =>
@@ -408,3 +421,25 @@ it('explains a fallback to the default theme', async () => {
     'The theme "gone" is not available.',
   );
 });
+
+it.each([dark, light])(
+  'applies the text size and reduced motion under $id and keeps the focus',
+  async theme => {
+    vi.mocked(libraryTheme).mockResolvedValue(themed(theme));
+    render(<App />);
+    activate(button('Settings'));
+    const size = await screen.findByRole('button', { name: 'Text 150 %' });
+    activate(size);
+    await waitFor(() => expect(size).toHaveAttribute('aria-pressed', 'true'));
+    expect(size).toHaveFocus();
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue('--text-scale')).toBe('1.5');
+    activate(button('Reduce motion · Off'));
+    await waitFor(() => expect(root).toHaveAttribute('data-reduce-motion'));
+    expect(button('Reduce motion · On')).toHaveFocus();
+    expect(librarySetAccessibility).toHaveBeenLastCalledWith({
+      textScale: 150,
+      reduceMotion: true,
+    });
+  },
+);

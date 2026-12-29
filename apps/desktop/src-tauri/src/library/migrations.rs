@@ -22,6 +22,9 @@ const THEME_SETTINGS: &str = "
 /// Subtitle appearance per profile, as validated JSON (#84).
 const SUBTITLE_STYLE: &str = "ALTER TABLE playback_profile ADD COLUMN subtitle_style TEXT;";
 
+/// Text size and motion preferences per profile, as validated JSON (#93).
+const ACCESSIBILITY: &str = "ALTER TABLE playback_profile ADD COLUMN accessibility TEXT;";
+
 /// Migration scripts; the version of the schema is the number applied.
 const MIGRATIONS: &[&str] = &[
     // Version 1: provisional minimal schema, to be aligned with the library
@@ -109,6 +112,8 @@ const MIGRATIONS: &[&str] = &[
     THEME_SETTINGS,
     // Version 6.
     SUBTITLE_STYLE,
+    // Version 7.
+    ACCESSIBILITY,
 ];
 
 /// Brings the database up to the latest schema version.
@@ -213,7 +218,7 @@ mod tests {
 
     fn assert_final_schema(conn: &Connection) {
         assert_eq!(version(conn), MIGRATIONS.len() as i64);
-        assert_eq!(version(conn), 6);
+        assert_eq!(version(conn), 7);
         let found: i64 = conn
             .query_row(
                 "SELECT count(*) FROM browse_title WHERE browse_title MATCH 'arri*'",

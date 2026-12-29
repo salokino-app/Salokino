@@ -64,7 +64,7 @@ These belong to the components, so that no theme can remove them:
 |---|---|
 | Focus | Ring in `focus`, growth by `focus.scale`, bold label |
 | Selected | Check mark and a state for screen readers, on `accent` |
-| Error state | Message announced as an alert, starting with the word "Error" or an icon, in `error` |
+| Error state | Message announced as an alert, with a bar on its left side as well as the `error` colour |
 | Empty state | A sentence in `textSecondary` on `background`, with the action that fills the screen when there is one |
 | Extension widgets | Drawn by the host with the same components: `surface`, `text`, `line`, `focus` and `error` of the active theme ([ADR-018](../adr/018-extension-system-design.md)) |
 | Reduced motion | No focus growth animation and no transition, whatever `motion.focusMs` says |

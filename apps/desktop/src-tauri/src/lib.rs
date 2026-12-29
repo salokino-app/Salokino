@@ -32,6 +32,8 @@ pub fn run() {
             library::library_poster,
             library::appearance::library_theme,
             library::appearance::library_set_theme,
+            library::accessibility::library_accessibility,
+            library::accessibility::library_set_accessibility,
             player::player_tracks,
             player::player_set_audio_track,
             player::player_set_subtitle_track,

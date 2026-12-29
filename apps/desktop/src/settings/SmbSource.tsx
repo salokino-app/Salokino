@@ -89,7 +89,7 @@ export function SmbSource({ onAdded }: { onAdded: () => void }) {
         <TextField label="Share source name" {...field('name')} />
         <TextField label="Server" {...field('server')} />
         <TextField label="Share" {...field('share')} />
-        <TextField label="User name (empty for guest)" {...field('username')} />
+        <TextField label="User name" {...field('username')} />
         <TextField label="Password" kind="password" {...field('password')} />
         <button
           type="submit"

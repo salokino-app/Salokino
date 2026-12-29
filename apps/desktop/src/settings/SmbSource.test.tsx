@@ -21,7 +21,7 @@ describe('SmbSource', () => {
     type('Share source name', 'NAS');
     type('Server', 'nas.local');
     type('Share', 'media');
-    type('User name (empty for guest)', 'demo');
+    type('User name', 'demo');
     type('Password', 'secret');
     fireEvent.click(screen.getByRole('button', { name: 'Add share' }));
     expect(library.libraryAddSmbSource).toHaveBeenCalledWith({

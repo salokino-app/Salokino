@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* A guide and a tutorial extension show how to write, package and install an extension ([#99](https://github.com/salokino-app/salokino/issues/99)).
 * The installers include the licence of Salokino and the notices of its Rust and npm dependencies ([#102](https://github.com/salokino-app/salokino/issues/102)).
 * Posters, album covers and extension artwork are shown in the desktop application: the content security policy blocked the channel that carries them, and made it slower ([#94](https://github.com/salokino-app/salokino/issues/94)).
 * A sleep timer extension adds a home tile that stops playback after 15, 30, 60 or 90 minutes ([#92](https://github.com/salokino-app/salokino/issues/92)).

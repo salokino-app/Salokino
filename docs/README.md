@@ -33,6 +33,10 @@ Each index lists the decision status and summary. ADRs use the `ADR` prefix; pro
 * [Licence and provider obligations](legal/obligations.md): what is shipped, what it asks for and what is still open.
 * [Dependency inventory](legal/dependencies.md): generated from the lockfiles.
 
+## Guides
+
+* [Write an extension](guides/extension-development.md): a complete example, from a clean checkout to an installed package.
+
 ## Design
 
 * [Wireframes](design/README.md): every screen of the TV app and of the phone remote, with the keys of each screen.

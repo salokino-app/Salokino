@@ -224,6 +224,8 @@ Rename the `.wasm` file from `target/wasm32-unknown-unknown/release/` to the man
 
 `media_core::extensions::Runtime` runs a guest without the application: implement the `Profiles`, `Library` and `Playback` traits with fakes, and provide a `Clock` to control timers. With the `test-support` feature, `Runtime::route_for_tests("api.tvmaze.com", address)` sends the requests for that host to a local mock server, after the usual grant checks. The feature must stay a development dependency.
 
+The [extension guide](../guides/extension-development.md) walks through a complete example.
+
 ## The delivered extensions
 
 | Extension ([PD-001](../project_decision/001-delivered-extensions.md)) | Grants | Operations used |

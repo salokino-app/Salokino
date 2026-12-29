@@ -1,0 +1,22 @@
+# The tutorial extension of docs/guides/extension-development.md. A crate of
+# its own, so that copying the folder is enough to start a new extension.
+[workspace]
+
+[package]
+name = "tally"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+salokino-guest = { path = "../../sdk" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true

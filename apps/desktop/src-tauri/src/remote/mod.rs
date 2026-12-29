@@ -1,6 +1,7 @@
 //! The remote control of paired phones (docs/architecture/api-pairing.md and
 //! api-reference.md): pairing, the HTTPS and WSS server and its devices.
 
+pub mod advertise;
 pub mod commands;
 pub mod control;
 mod error;
@@ -10,8 +11,13 @@ pub mod server;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
+use advertise::Advertiser;
 use axum_server::Handle;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -40,6 +46,8 @@ pub struct Running {
     pub fingerprint: String,
     pub port: u16,
     handle: Handle<SocketAddr>,
+    /// Announces the server until the application closes.
+    advertiser: Mutex<Option<Advertiser>>,
 }
 
 fn run(app: &AppHandle, api: &Api) -> Result<Running, String> {
@@ -54,7 +62,9 @@ fn run(app: &AppHandle, api: &Api) -> Result<Running, String> {
         tokio::spawn(control::watch(api.clone(), WATCH_EVERY));
         server::serve(api, control::routes(), &identity, listener).map_err(|e| e.to_string())
     })?;
+    let advertiser = Advertiser::start(&app.package_info().name, &name, port);
     Ok(Running {
+        advertiser: Mutex::new(Some(advertiser)),
         name,
         fingerprint,
         port,
@@ -92,6 +102,12 @@ pub fn stop(app: &AppHandle) {
     remote.api.pairing.close();
     remote.api.hub.shutdown();
     if let Ok(running) = &remote.server {
+        // Withdraws the announcement before the port closes.
+        running
+            .advertiser
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         running
             .handle
             .graceful_shutdown(Some(Duration::from_secs(2)));

@@ -104,3 +104,20 @@ The desktop server is in `apps/desktop/src-tauri/src/remote`. Choices this contr
 - The server listens on port 8443, or on a free port when it is taken, on IPv4 and IPv6. A firewall must allow incoming TCP connections to it.
 - Only an admin who has entered their PIN can open a pairing window or revoke a phone, under Settings. Closing the window on the TV invalidates its proofs.
 - One address may make 20 pairing or unauthenticated requests per minute, then receives `429 too_many_attempts` with `Retry-After`. Request bodies are limited to 16 KiB, and a device to four event connections.
+
+## Discovery prerequisites (#51)
+
+- The phone and the TV are on the same local network, without client isolation (common on guest Wi-Fi) and without a router between them: mDNS is not routed.
+- **Linux TV:** `avahi-daemon` installed and running. A firewall must allow UDP 5353 (mDNS) and TCP 8443, for example `sudo ufw allow 5353/udp && sudo ufw allow 8443/tcp`. Without Avahi the server still runs, but phones cannot find it.
+- **Windows TV:** Windows 10 1903 or later. Allow the application on private networks in Windows Defender Firewall; mark the home network as private.
+- **Android phone:** Android 7 or later, on Wi-Fi.
+
+The TV appears as `<application> (<computer name>)`.
+
+## Android app (#53)
+
+The app keeps the token, the certificate fingerprint, the TLS name and the listed name of the TV in one Keystore-encrypted entry. Pinned HTTPS is done in Kotlin (`mobile/pairing`): the pinned certificate must be the one presented, within its dates and naming the TLS host, or nothing is sent. After a restart the app searches the network for the saved TLS name; a certificate that does not match the pin is reported without sending the token, and a revoked token is deleted.
+
+## Remote screen (#55)
+
+The app opens the event socket, reads `GET /state` and applies only events with a higher revision. `profile.changed` reads the snapshot again. A closed socket is reopened after 1, 2 and 5 seconds, then the TV is searched for again; returning from the background starts a fresh socket. Only held arrows repeat.

@@ -7,7 +7,8 @@ mod linux;
 pub mod music;
 mod playback;
 pub mod queue;
-mod tracks;
+pub mod remote;
+pub mod tracks;
 
 use std::{
     path::{Path, PathBuf},

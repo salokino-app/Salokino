@@ -283,6 +283,14 @@ impl Auth {
             .insert(client, Session { profile, expires });
     }
 
+    /// Whether the client has a live admin session. Does not extend it.
+    pub fn signed_in(&self, client: Client) -> bool {
+        self.state()
+            .sessions
+            .get(&client)
+            .is_some_and(|session| Instant::now() < session.expires)
+    }
+
     /// Logout.
     pub fn sign_out(&self, client: Client) {
         self.state().sessions.remove(&client);

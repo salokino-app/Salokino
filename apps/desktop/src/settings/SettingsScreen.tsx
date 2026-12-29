@@ -7,6 +7,7 @@ import { CredentialStorage } from './CredentialStorage';
 import { MyPin } from './MyPin';
 import { PodcastsSettings } from './PodcastsSettings';
 import { ProfilesSettings } from './ProfilesSettings';
+import { RemoteSettings } from './RemoteSettings';
 import { SourcesSettings } from './SourcesSettings';
 
 /** Settings of the active profile, and for admins those of the installation. */
@@ -45,6 +46,7 @@ export function SettingsScreen({
           <PodcastsSettings />
           <ProfilesSettings />
           <CredentialStorage />
+          <RemoteSettings />
         </AdminArea>
       )}
       <p>

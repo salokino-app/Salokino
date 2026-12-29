@@ -80,6 +80,11 @@ impl Playback {
         let _ = app.emit(PLAYER_STATE_EVENT, state);
     }
 
+    /// The file of the current playback.
+    pub fn path(&self) -> Option<&str> {
+        self.session.as_ref().map(|s| s.path.as_str())
+    }
+
     pub fn started(&mut self) {
         self.observing = self.starts.pop_front();
     }

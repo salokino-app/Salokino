@@ -39,6 +39,6 @@ export function onRecognition(refresh: () => void) {
   return listen('library-metadata', refresh);
 }
 
-export function cachedPoster(path: string) {
-  return invoke<ArrayBuffer>('library_poster', { path });
+export function cachedPoster(path: string, tile?: boolean) {
+  return invoke<ArrayBuffer>('library_poster', { path, tile });
 }

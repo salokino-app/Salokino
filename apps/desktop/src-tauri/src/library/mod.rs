@@ -599,10 +599,13 @@ fn poster_allowed(library: &Library, path: &Path) -> Result<bool, String> {
 }
 
 /// Serves a cached poster without giving the webview general filesystem access.
+/// `tile` asks for a smaller copy: the webview keeps every picture it shows
+/// decoded, at the size it was received.
 #[tauri::command]
 pub async fn library_poster(
     library: State<'_, Library>,
     path: PathBuf,
+    tile: Option<bool>,
 ) -> Result<tauri::ipc::Response, String> {
     blocking(&library, move |library| {
         if path.parent() != Some(&library.db_path.with_file_name("posters"))
@@ -616,9 +619,13 @@ pub async fn library_poster(
         if !poster_allowed(&library, &path).map_err(|e| e.to_string())? {
             return Err("This picture is not available on this profile.".into());
         }
-        std::fs::read(path)
-            .map(tauri::ipc::Response::new)
-            .map_err(|e| e.to_string())
+        if tile == Some(true) {
+            images::thumbnail(&path)
+        } else {
+            std::fs::read(path)
+        }
+        .map(tauri::ipc::Response::new)
+        .map_err(|e| e.to_string())
     })
     .await
 }

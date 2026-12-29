@@ -35,6 +35,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" \
             "build-tools;$BUILD_TOOLS_VERSION" "ndk;27.1.12297006" "cmake;3.22.1"
 
+      - name: Write the notices the APK ships
+        run: node scripts/licences.mjs --only mobile --notices apps/mobile/android/app/src/main/assets/legal
+
       - name: Build signed APK
         working-directory: apps/mobile/android
         shell: bash

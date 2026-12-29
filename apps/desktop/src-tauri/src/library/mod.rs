@@ -12,6 +12,8 @@ pub mod health;
 pub mod images;
 mod migrations;
 pub mod music;
+#[cfg(test)]
+mod performance;
 pub mod podcasts;
 mod scan;
 pub mod smb_source;

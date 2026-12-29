@@ -1,16 +1,30 @@
-// Builds the delivered extensions and writes their packages and the local
-// catalogue (docs/architecture/extension-package.md).
+// Builds the delivered extensions, or one extension folder of your own, and
+// writes the packages and the local catalogue
+// (docs/architecture/extension-package.md).
 // Usage: node scripts/package-extensions.mjs [output-folder]
+//        node scripts/package-extensions.mjs [output-folder] --extension <folder>
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 const EXTENSIONS = ['internet-archive', 'tvmaze', 'sleep-timer'];
 const root = fileURLToPath(new URL('..', import.meta.url));
-const output = resolve(process.argv[2] ?? join(root, 'extensions/dist'));
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { extension: { type: 'string' } },
+});
+const own = values.extension && resolve(values.extension);
+const output = resolve(
+  positionals[0] ?? join(own ?? join(root, 'extensions'), 'dist'),
+);
+const folders = own
+  ? [own]
+  : EXTENSIONS.map(folder => join(root, 'extensions', folder));
+const manifestPath = join(own ?? join(root, 'extensions'), 'Cargo.toml');
 const target = resolve(root, process.env.CARGO_TARGET_DIR ?? 'target');
 
 /** A ZIP of the two files, with no timestamp so that builds can be compared. */
@@ -63,7 +77,7 @@ execFileSync(
     '--target',
     'wasm32-unknown-unknown',
     '--manifest-path',
-    join(root, 'extensions/Cargo.toml'),
+    manifestPath,
     '--target-dir',
     target,
   ],
@@ -71,8 +85,8 @@ execFileSync(
 );
 
 mkdirSync(output, { recursive: true });
-const packages = EXTENSIONS.map(folder => {
-  const json = readFileSync(join(root, 'extensions', folder, 'manifest.json'));
+const packages = folders.map(folder => {
+  const json = readFileSync(join(folder, 'manifest.json'));
   const manifest = JSON.parse(json);
   const module = readFileSync(
     join(target, 'wasm32-unknown-unknown/release', manifest.entry),
@@ -81,7 +95,7 @@ const packages = EXTENSIONS.map(folder => {
     ['manifest.json', json],
     [manifest.entry, module],
   ]);
-  const file = `${folder}-${manifest.version}.zip`;
+  const file = `${basename(folder)}-${manifest.version}.zip`;
   writeFileSync(join(output, file), archive);
   const { id, name, version, description, permissions } = manifest;
   const sha256 = createHash('sha256').update(archive).digest('hex');

@@ -180,3 +180,19 @@ pub fn run() {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    /// Without these sources the webview falls back to a slower channel that
+    /// hands pictures over as plain number arrays, which no `Blob` can show.
+    #[test]
+    fn the_content_security_policy_lets_commands_return_bytes() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        assert!(
+            csp.contains("connect-src ipc: http://ipc.localhost;"),
+            "{csp}"
+        );
+    }
+}

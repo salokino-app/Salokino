@@ -1,0 +1,25 @@
+{
+  "id": "org.example.tally",
+  "name": "Tally",
+  "version": "1.0.0",
+  "author": "Example",
+  "description": "Counts something from a home screen tile.",
+  "type": "widget",
+  "permissions": ["storage", "ui.home-widget"],
+  "entry": "tally.wasm",
+  "settings": [
+    {
+      "key": "label",
+      "label": "What to count",
+      "type": "text",
+      "default": "Cups of tea"
+    },
+    {
+      "key": "step",
+      "label": "Add at a time",
+      "type": "choice",
+      "choices": ["1", "5"],
+      "default": "1"
+    }
+  ]
+}

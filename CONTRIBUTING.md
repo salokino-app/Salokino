@@ -27,7 +27,7 @@ See the [quick start](README.md#quick-start) and [manual prerequisites](README.m
 * Follow the [commit convention](docs/conventions/commits.md): use `<type>(<scope>): <short description>`; the scope is optional.
 * Follow the [pull request convention](docs/conventions/pull-requests.md): link the issue, explain the change and checks, and get approval from another teammate.
 * Follow the [Scrumban convention](docs/conventions/scrumban.md) for status changes, work limits and blockers.
-* The [delivered extensions](extensions/) are WebAssembly guests: the tests build and package them, which needs the `wasm32-unknown-unknown` target (`rust-toolchain.toml` installs it with rustup). `pnpm extensions:package` writes their packages and catalogue to `extensions/dist/`.
+* The [delivered extensions](extensions/) are WebAssembly guests: the tests build and package them, which needs the `wasm32-unknown-unknown` target (`rust-toolchain.toml` installs it with rustup). `pnpm extensions:package` writes their packages and catalogue to `extensions/dist/`. To write one, follow the [extension guide](docs/guides/extension-development.md).
 * Run `pnpm lint` and `pnpm test` before opening a pull request; use `pnpm format` to fix formatting.
 * Record user-facing changes in the [changelog](CHANGELOG.md#maintaining-release-notes) in the same pull request.
 * Follow the [code of conduct](CODE_OF_CONDUCT.md) and use its private reporting process for conduct concerns.

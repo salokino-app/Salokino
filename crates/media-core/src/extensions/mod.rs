@@ -7,6 +7,7 @@ mod host;
 mod manifest;
 mod messages;
 mod net;
+pub mod package;
 mod storage;
 
 pub use host::{Application, Clock, Library, Playback, Profiles, SystemClock};
@@ -161,6 +162,11 @@ impl Runtime {
             }),
             extensions: Mutex::default(),
         })
+    }
+
+    /// Whether `module` can be loaded by this host.
+    pub fn check(&self, module: &[u8]) -> Result<(), String> {
+        self.engine.compile(module, &self.shared.limits).map(drop)
     }
 
     /// Makes an enabled extension callable, replacing any loaded version. On

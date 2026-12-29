@@ -63,6 +63,43 @@ pub(super) fn store(
     Ok(Some(key))
 }
 
+/// Width of the poster copies shown in tiles.
+const TILE_WIDTH: u32 = 185;
+
+/// The copy of a poster for tiles, made once and kept in the `thumbnails` folder
+/// next to `posters`. A poster that already fits, or cannot be decoded, is served
+/// as it is.
+pub(super) fn thumbnail(poster: &Path) -> std::io::Result<Vec<u8>> {
+    let folder = poster.with_file_name("").with_file_name("thumbnails");
+    let cached = folder.join(poster.file_name().unwrap_or_default());
+    if let Ok(bytes) = fs::read(&cached) {
+        return Ok(bytes);
+    }
+    let bytes = fs::read(poster)?;
+    let Ok(picture) = image::load_from_memory_with_format(&bytes, image::ImageFormat::Jpeg) else {
+        return Ok(bytes);
+    };
+    if picture.width() <= TILE_WIDTH {
+        return Ok(bytes);
+    }
+    let mut small = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut small, 85);
+    if picture
+        .thumbnail(TILE_WIDTH, u32::MAX)
+        .write_with_encoder(encoder)
+        .is_err()
+    {
+        return Ok(bytes);
+    }
+    // A copy that cannot be saved is still shown. The name is per thread: two
+    // tiles may ask for the same poster at once.
+    let partial = cached.with_extension(format!("{:?}.part", std::thread::current().id()));
+    let _ = fs::create_dir_all(&folder)
+        .and_then(|()| fs::write(&partial, &small))
+        .and_then(|()| fs::rename(&partial, &cached));
+    Ok(small)
+}
+
 /// Whether `access` may see a track or a podcast that uses this picture: the
 /// key alone must not reveal the cover of a restricted one.
 fn visible(conn: &Connection, access: Access, key: &str) -> rusqlite::Result<bool> {
@@ -123,5 +160,32 @@ mod tests {
                 .is_none()
         );
         assert!(!valid_key("../library.db"));
+    }
+
+    #[test]
+    fn keeps_a_narrow_copy_of_wide_posters_for_tiles() {
+        let data = tempfile::tempdir().unwrap();
+        let posters = data.path().join("posters");
+        fs::create_dir_all(&posters).unwrap();
+        let mut bytes = Vec::new();
+        let encoder = image::codecs::jpeg::JpegEncoder::new(&mut bytes);
+        image::DynamicImage::new_rgb8(342, 513)
+            .write_with_encoder(encoder)
+            .unwrap();
+        fs::write(posters.join("wide.jpg"), &bytes).unwrap();
+        fs::write(posters.join("broken.jpg"), b"not a picture").unwrap();
+
+        let small = thumbnail(&posters.join("wide.jpg")).unwrap();
+        let picture = image::load_from_memory(&small).unwrap();
+        assert_eq!((picture.width(), picture.height()), (185, 278));
+        assert_eq!(
+            fs::read(data.path().join("thumbnails/wide.jpg")).unwrap(),
+            small
+        );
+        assert_eq!(fs::read(posters.join("wide.jpg")).unwrap(), bytes);
+        assert_eq!(
+            thumbnail(&posters.join("broken.jpg")).unwrap(),
+            b"not a picture"
+        );
     }
 }

@@ -31,4 +31,4 @@ Definition of "scan time":
 
 ## Measurements
 
-The first measurements, in a Linux container rather than on target hardware, are in [Performance](../operations/performance.md). Scan, start and focus budgets were met; the memory budgets were not. No budget is changed until Linux and Windows computers have been measured.
+The first measurements, in a Linux container rather than on target hardware, are in [Performance](../operations/performance.md). Scan, start and focus budgets were met; the memory budgets were not. Smaller poster copies for tiles brought the memory after browsing 1,000 posters from about 930 to 985 MiB down to 770 to 790 MiB, still over the 500 MB budget. The expected virtualized lists are not implemented. No budget is changed until Linux and Windows computers have been measured.

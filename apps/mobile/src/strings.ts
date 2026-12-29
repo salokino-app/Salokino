@@ -152,6 +152,5 @@ export const strings = {
     'The pairing could not be removed. Try again, or clear the app storage in Android settings.',
   showAbout: 'About',
   hideAbout: 'Hide about',
-  about:
-    'Android remote for the Salokino media centre. Pair it with your TV to control playback and browse the library.',
+  about: 'Android remote for the Salokino media centre.',
 };

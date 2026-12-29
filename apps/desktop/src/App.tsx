@@ -13,6 +13,7 @@ import { TextField } from './input/TextField';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
 import { MyList } from './lists/MyList';
+import { CorrectionScreen } from './correction/CorrectionScreen';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
 import { SettingsScreen } from './settings/SettingsScreen';
@@ -48,6 +49,7 @@ function App({
   const [settings, setSettings] = useState(false);
   const [detail, setDetail] = useState<BrowseItem | null>(null);
   const [season, setSeason] = useState<number | null>(null);
+  const [correcting, setCorrecting] = useState<number | null>(null);
   const [playing, setPlaying] = useState<{
     path: string;
     title: string;
@@ -196,6 +198,12 @@ function App({
     setSettings(false);
     refresh();
   };
+  const closeCorrection = () => {
+    setCorrecting(null);
+    // The corrected title may now be another film, or part of a series.
+    setDetail(null);
+    refresh();
+  };
   const screenName = detail ? 'detail-' + (detail.seriesId ?? detail.id) : page;
   function back() {
     const target = document.activeElement as HTMLElement | null;
@@ -280,7 +288,16 @@ function App({
 
   return (
     <main className="browse-app" role="application" aria-label="Media centre">
-      {settings ? (
+      {correcting !== null ? (
+        <NavScreen
+          key="correction"
+          name="correction"
+          onBack={closeCorrection}
+          className="browse"
+        >
+          <CorrectionScreen fileId={correcting} onBack={closeCorrection} />
+        </NavScreen>
+      ) : settings ? (
         <NavScreen
           key="settings"
           name="settings"
@@ -306,6 +323,11 @@ function App({
               recent={recentPaths}
               onPlay={play}
               onBack={() => setDetail(null)}
+              onCorrect={
+                profile?.role === 'admin'
+                  ? item => setCorrecting(item.id)
+                  : undefined
+              }
             />
           ) : (
             <>

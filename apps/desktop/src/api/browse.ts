@@ -18,6 +18,8 @@ export interface BrowseItem {
   seriesSummary: string | null;
   season: number | null;
   episode: number | null;
+  /** Where the shown information comes from. */
+  provenance?: string | null;
 }
 
 export interface BrowseQuery {

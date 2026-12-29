@@ -15,6 +15,7 @@ export function Detail({
   onSeason,
   onPlay,
   onBack,
+  onCorrect,
 }: {
   item: BrowseItem;
   catalog: BrowseItem[];
@@ -24,6 +25,8 @@ export function Detail({
   onSeason: (season: number) => void;
   onPlay: (item: BrowseItem, fromStart?: boolean) => void;
   onBack: () => void;
+  /** Offered to admins. */
+  onCorrect?: (item: BrowseItem) => void;
 }) {
   const episodes = item.seriesId
     ? catalog
@@ -96,7 +99,20 @@ export function Detail({
           )}
           {saved?.finished && <span>Watched</span>}
           {unavailable && <span>Source unavailable</span>}
+          {(picked ?? target).provenance && (
+            <p>{(picked ?? target).provenance}</p>
+          )}
           <ItemActions item={item} target={picked ?? target} />
+          {onCorrect && (
+            <button
+              data-nav-id="correct"
+              onClick={() => onCorrect(picked ?? target)}
+            >
+              {item.seriesId
+                ? `Correct information of episode ${(picked ?? target).episode}`
+                : 'Correct information'}
+            </button>
+          )}
           <button data-nav-id="back" onClick={onBack}>
             Back
           </button>

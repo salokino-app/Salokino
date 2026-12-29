@@ -27,4 +27,37 @@ Accounts are local to one desktop installation. Each account has a profile and a
 - **Age restrictions** remain separate from roles. An adult viewer is not an admin; account switching must enforce profile locks and child-mode restrictions.
 - **Offline copies** retain the same access restrictions as their library items ([Architecture > Downloads](offline-downloads.md)).
 
-Credential handling follows [ADR-008](../adr/008-credential-storage-and-cryptography.md). Admin sessions must end on logout or account switch. First-admin setup, authentication details, session expiry and recovery remain to be specified.
+Credential handling follows [ADR-008](../adr/008-credential-storage-and-cryptography.md). Admin sessions must end on logout or account switch.
+
+## Admin authentication
+
+Status: **Proposed, to be confirmed by the team** ([#62](https://github.com/salokino-app/Salokino/issues/62)).
+
+### Secret
+
+An admin authenticates with the 4-digit PIN of their profile (`lock_pin_hash`), the same PIN that opens it, as drawn in the [wireframes](../design/wireframes.html). No separate password: it could not be typed comfortably with a remote. Four digits resist someone sitting at the TV only through the wrong-try limit; they do not protect against someone who can copy the database.
+
+- Every profile may set or remove its own PIN; changing it needs the current one.
+- An admin profile always has a PIN. Another admin can set it, or that of any profile.
+- After 5 consecutive wrong tries, that profile's PIN is blocked for 60 s, whether it was typed to open the profile or to sign in ([API reference](api-reference.md#select-the-tv-profile)). The counter is kept in memory and restarts with the application.
+
+### First admin
+
+On the first launch, the only possible action is creating the first profile, which is the admin and needs a PIN. An admin profile that has none, such as `Profile 1` made from earlier playback data, can sign in only after setting one; until then anyone who opens that profile can set it.
+
+### Sessions
+
+- Opening a profile does not sign in: admin sections ask the PIN again, once per visit of Settings.
+- A session belongs to one client (the TV, or later one phone) and to the active profile.
+- It ends on leaving Settings, on a profile switch, when the profile is demoted, disabled, deleted or gets a new PIN, when the application quits, and after 10 minutes without an admin operation.
+
+### Recovery of a forgotten PIN
+
+- When an admin sets their own PIN (the first launch included), a 16-character recovery code is shown once. Only its Argon2id hash is stored.
+- On the PIN screen of an admin profile, the code allows choosing a new PIN. It is used up and replaced by a new one. Wrong codes are limited like wrong PINs.
+- Another admin can set the PIN without the code.
+- A single admin who loses both the PIN and the code cannot recover them in the application; deleting `library.db` starts over, without the library, progress or history.
+
+### Operations checked
+
+Rust has one authorization entry point, `Auth::authorize(connection, client, active profile, permission)`. It succeeds only with a live session of an enabled admin who is the active profile. It guards profile management, sources and scans, source credentials, and creating, locking or deleting the credential vault. Unlocking the vault needs its master password only.

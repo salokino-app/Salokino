@@ -423,6 +423,7 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 - No profile is active after launch: the picker opens with the profile selected last focused, stored as the `app_setting` key `profile.last_active`.
 - Switching saves and stops playback, then the interface reads everything personal again.
 - Rust refuses to delete, demote or disable the last enabled admin, and to delete or disable the active profile.
+- Since #62, profile management needs an [admin session](users-and-permissions.md#admin-authentication). The development fixture `SALOKINO_SPIKE_FILE` plays with the remembered or first profile that has no PIN.
 - Not implemented yet: avatars, per-profile language and theme preferences, child profiles with `parental_control`, and the `favorite` and `playlist` tables.
 
 ## Indexes
@@ -441,4 +442,4 @@ Checking the keyring round trip needs a running keyring service: `cargo test os_
 ## Open points
 
 - The media reference and the library entities it points to are defined in [Data model: library](data-model-library.md); the conventions above match that model.
-- Admin authentication (first-admin setup, secret, session expiry) is defined by [#62](https://github.com/salokino-app/Salokino/issues/62) and may add fields to `profile`.
+- Admin authentication is [proposed](users-and-permissions.md#admin-authentication), to be confirmed by the team. It adds `recovery_code_hash` (TEXT, nullable: Argon2id hash of an admin's recovery code) to `profile`, in schema version 7.

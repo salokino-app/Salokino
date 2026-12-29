@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Announcer } from '../Announcer';
+import { onShare } from '../api/downloads';
 import type { MediaRef } from '../api/lists';
 import type { Track } from '../api/music';
 import { queueAdd, queuePlayItems } from '../api/queue';
+import { DownloadButton } from '../downloads/DownloadButton';
 import { AddToPlaylist } from '../lists/AddToPlaylist';
 import { FavouriteButton } from '../lists/FavouriteButton';
 import { useFavourites } from '../lists/useFavourites';
@@ -83,6 +85,14 @@ export function TrackList({
             >
               Add to a playlist
             </button>
+            {onShare(track.path) && (
+              <DownloadButton
+                navId={'download-track-' + track.id}
+                media={{ mediaKind: 'track', mediaId: track.id }}
+                name={track.title}
+                announce={announce}
+              />
+            )}
           </li>
         ))}
       </ul>

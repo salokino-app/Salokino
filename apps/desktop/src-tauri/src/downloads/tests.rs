@@ -23,6 +23,7 @@ use super::{
 };
 use crate::{
     auth::Auth,
+    library::credentials::{self, SourceCredential},
     parental::Rules,
     profiles::{self, Role},
     secrets::{MemoryKeyring, Secrets},
@@ -394,8 +395,7 @@ fn a_viewer_manages_only_their_own_downloads() {
     assert_eq!(list(&fx.conn(), None).unwrap()[0].profile, "Alex");
 }
 
-/// Needs the Samba fixture of `library/smb_source/tests.rs`, whose guest share
-/// `open` serves the same folder.
+/// Needs the Samba fixture and account of `library/smb_source/tests.rs`.
 #[test]
 #[ignore = "needs a Samba server"]
 fn copies_a_file_of_a_share_byte_for_byte() {
@@ -407,7 +407,7 @@ fn copies_a_file_of_a_share_byte_for_byte() {
     let rt = runtime();
     let fx = Fixture::new(&rt);
     let conn = fx.conn();
-    let root = format!("smb://{}/open", var("SALOKINO_SMB_SERVER"));
+    let root = format!("smb://{}/demo", var("SALOKINO_SMB_SERVER"));
     conn.execute(
         "INSERT INTO source (name, path, kind) VALUES ('nas', ?1, 'smb')",
         [&root],
@@ -423,11 +423,23 @@ fn copies_a_file_of_a_share_byte_for_byte() {
         media_kind: MediaKind::Film,
         media_id: conn.last_insert_rowid(),
     };
+    let source: i64 = conn
+        .query_row("SELECT id FROM source", [], |r| r.get(0))
+        .unwrap();
+    let login = SourceCredential {
+        username: "demo".into(),
+        password: "demo-password".to_owned().into(),
+        domain: None,
+    };
+    credentials::save(&conn, &fx.app.state::<Secrets>(), source, &login).unwrap();
     let id = add(&conn, fx.viewer, item).unwrap();
     fx.run();
 
     assert_eq!(fx.job(id), ("complete".into(), None));
-    let source = list(&conn, Some(fx.viewer)).unwrap()[0].path.clone().unwrap();
+    let source = list(&conn, Some(fx.viewer)).unwrap()[0]
+        .path
+        .clone()
+        .unwrap();
     let copy = offline_copy(&conn, fx.viewer, &source).unwrap();
     assert_eq!(std::fs::read(copy).unwrap(), original);
     // The original is never touched.

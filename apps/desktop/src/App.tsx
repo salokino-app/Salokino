@@ -20,6 +20,7 @@ import { PodcastsPage } from './podcasts/PodcastsPage';
 import { NavScreen } from './nav/NavScreen';
 import { focusElement } from './nav/focus';
 import { MyList } from './lists/MyList';
+import { DownloadsPage } from './downloads/DownloadsPage';
 import { CorrectionScreen } from './correction/CorrectionScreen';
 import { titleFromPath } from './player/format';
 import { PlayerScreen } from './player/PlayerScreen';
@@ -34,6 +35,7 @@ const tabs = [
   'Music',
   'Podcasts',
   'My list',
+  'Downloads',
   'Search',
 ] as const;
 type Page = (typeof tabs)[number] | 'Extensions';
@@ -519,15 +521,17 @@ function App({
                   />
                 </>
               )}
-              {!library &&
-                !['Home', 'Search', 'My list', 'Music', 'Podcasts'].includes(
-                  page,
-                ) && (
-                  <>
-                    <h1>{page}</h1>
-                    <p>Coming soon.</p>
-                  </>
-                )}
+              {page === 'Downloads' && (
+                <DownloadsPage
+                  onPlay={({ path, title }) => setPlaying({ path, title })}
+                />
+              )}
+              {page === 'Extensions' && (
+                <>
+                  <h1>{page}</h1>
+                  <p>Coming soon.</p>
+                </>
+              )}
             </>
           )}
           <Announcer id={revision} message={announcement} />

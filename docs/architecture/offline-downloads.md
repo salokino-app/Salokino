@@ -28,6 +28,21 @@ Sources may be SMB shares or direct HTTP(S) media. Only sources offering a finit
 - Failed, cancelled or interrupted transfers are never marked available offline. Rust cleans up abandoned partial files; retry is available after a failure or restart.
 - Download bytes stay on disk, outside Tauri events and SQLite. Credentials follow the [Architecture > Interfaces](interfaces.md).
 
-Initial scope is progress, cancellation, retry, removal and completed-file playback. Pause/resume and playback while saving are later improvements, dependent on source capabilities. Job schema, source interface and completion checks remain to be defined.
+Initial scope is progress, cancellation, retry, removal and completed-file playback. Pause/resume and playback while saving are later improvements, dependent on source capabilities.
+
+## Implementation (#81)
+
+Code is in `apps/desktop/src-tauri/src/downloads`. Downloadable resources are files of an SMB source and podcast enclosures, the only HTTP(S) resources the library has; local files are already offline.
+
+`download_job` (migration 16) holds one row per profile and original, keyed by `(profile_id, source_path)`: the SMB library path or the enclosure address. It has `media_kind`, `media_id`, `source_id`, `title`, `status`, `total_bytes`, `done_bytes`, `local_path`, `error` and timestamps. It references neither the media nor the source, so it outlives both. Status goes `queued`, `downloading`, then `complete`, `failed` or `cancelled`; `removed` keeps the history. Deleting a profile deletes its jobs and copies.
+
+- One transfer runs at a time. It writes `salokino-dl-<job>.<ext>.part`, syncs it and renames it. Only files with that pattern are ever deleted from the folder.
+- A copy is complete when the bytes match the size the share or server announced (or the chunked response ended), the share file still has that size, and, at playback, the local file does too. Content is not hashed: neither source gives a checksum.
+- HTTP accepts `http` and `https` without embedded logins, follows at most five redirects to such addresses, and refuses HTML answers and responses whose end cannot be told. Thirty silent seconds abandon a transfer.
+- The limit (20 GiB until changed) counts every profile's copies. The folder defaults to `downloads` in the app data directory; an admin may choose another existing folder outside every local source. Copies made earlier stay where they are.
+- Parental rules are checked when a job is added, again when it starts, and at playback.
+- A profile plays its own complete copy in place of the original. Jobs interrupted by closing the app become `failed`; Retry starts them from the beginning.
+
+Not implemented: a "Downloaded" library filter, copying subtitle and lyrics sidecars, and pause/resume.
 
 Related decisions: [ADR-004](../adr/004-local-persistence.md), [ADR-005](../adr/005-network-media-source-protocol.md), [ADR-002](../adr/002-media-playback-engine.md).

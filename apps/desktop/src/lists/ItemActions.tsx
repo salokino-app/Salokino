@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Announcer } from '../Announcer';
 import type { BrowseItem } from '../api/browse';
+import { onShare } from '../api/downloads';
+import { DownloadButton } from '../downloads/DownloadButton';
 import {
   favouriteSet,
   favouritesList,
@@ -76,6 +78,17 @@ export function ItemActions({
           ? `Add episode ${target.episode} to a playlist`
           : 'Add to a playlist'}
       </button>
+      {onShare(target.path) && (
+        <DownloadButton
+          navId="download"
+          label={
+            item.seriesId ? `Download episode ${target.episode}` : undefined
+          }
+          media={fileRef(target)}
+          name={target.title}
+          announce={announce}
+        />
+      )}
       {adding && (
         <AddToPlaylist
           media={fileRef(target)}

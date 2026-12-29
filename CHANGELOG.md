@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* A film, episode or track of a share, or a podcast episode, can be downloaded and played without its source. Downloads shows progress and disk usage with cancel, retry and remove; an admin sets the folder and storage limit and can remove any copy ([#81](https://github.com/salokino-app/Salokino/issues/81)).
 * A source that cannot be reached is marked offline, login refused or share not found, with a Retry button; the library stays browsable, and playback that loses its share stops cleanly and returns to the library ([#59](https://github.com/salokino-app/Salokino/issues/59)).
 * SMB shares of a NAS, Windows computer or Samba server can be added as sources under Settings, typed in or picked from the servers found on the network, then scanned and played with seeking. The login is kept in the credential store ([#58](https://github.com/salokino-app/Salokino/issues/58)).
 * An admin can subscribe to podcasts by RSS feed address under Settings; they can be browsed offline and played ([#80](https://github.com/salokino-app/Salokino/issues/80)).

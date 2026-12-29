@@ -4,6 +4,7 @@ import type { Profile } from '../api/profiles';
 import { AdminArea } from './AdminArea';
 import { AutoplaySetting } from './AutoplaySetting';
 import { CredentialStorage } from './CredentialStorage';
+import { DownloadSettings } from './DownloadSettings';
 import { MyPin } from './MyPin';
 import { PodcastsSettings } from './PodcastsSettings';
 import { ProfilesSettings } from './ProfilesSettings';
@@ -43,6 +44,7 @@ export function SettingsScreen({
         <AdminArea hasPin={profile.hasPin}>
           <SourcesSettings />
           <PodcastsSettings />
+          <DownloadSettings />
           <ProfilesSettings />
           <CredentialStorage />
         </AdminArea>
